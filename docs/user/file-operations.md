@@ -6,7 +6,9 @@ Copy, move, create and rename files, and watch running jobs in the File Operatio
 
 Select items, press `Ctrl+C` to copy or `Ctrl+X` to cut, open the destination folder and press `Ctrl+V`. Paste is also in the context menus, including List view. Clipboard transfers and drag and drop work between Luciole windows and with other applications.
 
-Files on a phone or camera connected over MTP or PTP can be copied or cut into a local folder, by clipboard or drag and drop; dragging copies by default. Folders arrive file by file, so if the phone disconnects, the finished files stay and **Retry** copies only the rest. Copying or pasting onto the device is not supported. Unlock the phone and choose **File transfer** in its USB settings first.
+Files on a phone or camera connected over MTP or PTP can be copied or cut into a local folder, by clipboard or drag and drop; dragging copies by default. Folders arrive file by file, so if the phone disconnects, the finished files stay and **Retry** copies only the rest. Unlock the phone and choose **File transfer** in its USB settings first.
+
+Local files and folders can also be copied or moved onto a phone, and items moved or copied within the same phone. Open one of the phone's storages, such as **Internal shared storage**, first: the phone's top level only lists them. Each item is written under a hidden name and takes its real name only once it has fully arrived, so a cancelled or failed copy leaves nothing behind, and **Replace** removes the old file only after the new one is complete. Phones keep no modified dates for copied files; they show when the copy was made. Cameras, and copies between two different phones, are not supported, and clipboard images can only be pasted into local folders.
 
 When copying or moving to removable storage or mounted network shares, progress follows the destination's writeback rather than racing ahead into the page cache. On removable storage, File Operations also shows **Writing to device…** while the filesystem finishes writing. Wait for completion before ejecting the drive. If writing fails after a file appears in the destination, the report marks the transfer partial and lists any retained replacement.
 
@@ -15,6 +17,8 @@ To copy paths as text, use **Copy Location**: **Path** (`Ctrl+Alt+C`) or **URI**
 ## Administrator access
 
 Right-click a local folder, or the background of the current local folder, and choose **Open as Administrator**. **Alt+Shift+Enter** performs the same action for a selected folder, uses the current folder when nothing is selected, and returns an administrator pane to normal access. Change **Administrator Access** in Settings → Keybinds to rebind or disable it. Your desktop authentication agent asks for authorization when required. Luciole opens the folder through `admin:///`; the window continues running under your account.
+
+Cancelling authorization stops the remaining automatic requests for that folder load. Refresh or open the folder again to retry. Your desktop may report cancelled authorization as permission denied.
 
 The location bar shows **Administrator** (a shield badge in a small window). Click it, or choose **Return to Normal Access** in the folder background menu, to open the same folder with your ordinary permissions. Each pane has its own location. Returning one pane does not revoke cached system authorization or change another administrator pane. Running jobs continue until they finish or you cancel them in File Operations.
 
@@ -75,7 +79,7 @@ Choose **Regex** to replace every match of an ECMAScript regular expression. In 
 
 ## File Operations popover
 
-The toolbar **File Operations** button shows the number of active jobs. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole: progress, bytes transferred, transfer speed, file counts, remaining time and the item being worked on, pending decisions and results. A local copy measures its sources first, so a large folder starts with a total that keeps growing while the measurement runs and only then transfers. A move that stays on the same drive renames the folder instead of copying it, and a job whose size cannot be measured, such as creating links or working in a remote location, keeps an indeterminate bar until it finishes.
+The toolbar **File Operations** button shows the number of active jobs, with a thin bar along its bottom edge while every running job's progress is known. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole: progress, bytes transferred, transfer speed, file counts, remaining time and the item being worked on, pending decisions and results. A copy from a local folder, phone or camera measures its sources first, so a large folder starts with a total that keeps growing while the measurement runs and only then transfers. A move that stays on the same drive renames the folder instead of copying it, and a job whose size cannot be measured, such as creating links or working in a remote location, keeps an indeterminate bar until it finishes.
 
 - **Cancel** stops remaining work; finished effects remain. Closing the popover does not cancel.
 - **Pause** parks a local copy or move at its next chunk, item or measurement boundary; **Resume** continues the same job. Data already handed to the filesystem still lands. Remote jobs, link creation and history replay have no pause point. A paused job can still be cancelled.
