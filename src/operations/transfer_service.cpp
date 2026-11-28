@@ -182,7 +182,6 @@ struct luciole::TransferService::State {
   std::shared_ptr<transfer::PauseState> pause = std::make_shared<transfer::PauseState>();
   // True while a native, non-link run offers pause; provider, link and replay paths have no park points.
   bool pauseCapable = false;
-  bool replay = false;
   std::vector<TransferResult> results;
   Gate gate;
   std::uint64_t jobId = 0;
@@ -214,12 +213,11 @@ struct luciole::TransferService::State {
     );
     flush.store(TransferFlush::None);
     token = CancelToken{};
-    // A fresh pause control releases any reader of the previous run before its worker unwinds.
+    // Each run starts unpaused, whatever the previous run left behind.
     pause = std::make_shared<transfer::PauseState>();
     pauseCapable = request.action != TransferAction::Link
         && request.destination.isNative()
         && std::ranges::all_of(request.sources, [](const auto& source) { return source.isNative(); });
-    replay = false;
     receipt.reset();
     copyReceipt.reset();
     historyRetired = false;
@@ -680,7 +678,6 @@ bool luciole::TransferService::canPause() const {
   // Provider, link and replay paths have no pause checkpoints; a flush runs to its end once started.
   return m_state->active
       && m_state->pauseCapable
-      && !m_state->replay
       && m_state->flush.load() == TransferFlush::None
       && !m_state->gate.pending();
 }
@@ -1452,7 +1449,7 @@ bool luciole::TransferService::replay(const std::shared_ptr<const MoveReceipt>& 
     return false;
   }
   m_state->active = true;
-  m_state->replay = true;
+  m_state->pauseCapable = false;
   m_state->action = TransferAction::Move;
   m_state->total = receipt->size();
   m_state->bytes.store(0);
@@ -1478,7 +1475,6 @@ bool luciole::TransferService::replay(const std::shared_ptr<const MoveReceipt>& 
           owner->results = receipt->unconfirmed(result.error());
         }
         owner->report = jobReport(owner->results);
-        owner->replay = false;
         owner->active = false;
         const auto callback = owner->changed;
         if (callback) {
@@ -1498,7 +1494,7 @@ bool luciole::TransferService::replayCopy(const std::shared_ptr<const CopyReceip
     return false;
   }
   m_state->active = true;
-  m_state->replay = true;
+  m_state->pauseCapable = false;
   m_state->action = receipt->action();
   m_state->total = receipt->size();
   m_state->bytes.store(0);
@@ -1524,7 +1520,6 @@ bool luciole::TransferService::replayCopy(const std::shared_ptr<const CopyReceip
           owner->results = receipt->unconfirmed(result.error());
         }
         owner->report = jobReport(owner->results);
-        owner->replay = false;
         owner->active = false;
         const auto callback = owner->changed;
         if (callback) {

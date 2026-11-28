@@ -297,11 +297,11 @@ namespace {
       activity.canPause = service.canPause();
       activity.paused = service.paused();
       // The running row shows the meters line instead of the summary.
-      activity.meters = (service.paused() ? "Paused · " : "") + transferMetersText(measured);
-      activity.state = service.paused()
+      activity.meters = (activity.paused ? "Paused · " : "") + transferMetersText(measured);
+      activity.state = activity.paused
           ? ActivityState::Paused
           : (measured.bytes || measured.completed ? ActivityState::Working : ActivityState::Preparing);
-      activity.summary = (service.paused() ? "Paused · " : "")
+      activity.summary = (activity.paused ? "Paused · " : "")
           + std::format("{} transferred · {} of {} source items", sizeText(measured.bytes), measured.completed,
                         measured.total);
       // A measured byte total divides the job far more finely than item counts, but a fraction only
