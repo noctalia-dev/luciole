@@ -156,6 +156,10 @@ private:
   luciole::PathCompletion m_pathCompletion;
   luciole::PathSuggestions m_completionItems;
   std::string m_completionText;
+  // Last value seen by requestCompletions(), to tell typing from deleting.
+  std::string m_typedText;
+  // Full field value while an inline completion suffix is shown.
+  std::string m_inlineText;
   std::uint64_t m_completionContext = 0;
   std::optional<std::size_t> m_completionIndex;
   bool m_completionDirty = false;
