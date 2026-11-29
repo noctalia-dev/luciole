@@ -8,7 +8,7 @@ By default, the location bar shows clickable folder breadcrumbs. Double-click a 
 
 Home and its descendants use Home as the breadcrumb root. You can still navigate above it.
 
-Enable **Settings → General → Always Show Full Path** to keep the current folder’s absolute path or location URI visible. Click the field to edit it, or press `Ctrl+L` to select the whole address. Press `Enter` to open a location or `Escape` to restore the current address.
+Enable **Settings → General → Always Show Full Path** to keep the current folder's absolute path or location URI visible. Click the field to edit it, or press `Ctrl+L` to select the whole address. Press `Enter` to open a location or `Escape` to restore the current address.
 
 > [!TIP]
 > When breadcrumbs are shown, enable **Settings → General → Single-Click Location Bar to Edit** to start editing with one click on the current breadcrumb or unused space.
