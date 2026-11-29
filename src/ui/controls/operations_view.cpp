@@ -45,7 +45,6 @@ public:
             button(&m_retry, "Retry Failed", ActivityAction::Retry)
         )
     );
-    addChild(ui::separator({}));
     m_title->setUseMarkup(false);
     m_summary->setUseMarkup(false);
   }
@@ -141,6 +140,10 @@ void OperationsView::syncRows() {
       (void)m_scroll->content()->removeChild(m_scroll->content()->children().back().get());
     }
     for (const auto& activity : m_activities) {
+      // Separators sit between rows only; the popover footer draws its own edge below the last one.
+      if (!m_rows.empty()) {
+        m_scroll->content()->addChild(ui::separator({}));
+      }
       auto row = std::make_unique<Row>(activity.id, m_action);
       m_rows.push_back(row.get());
       m_scroll->content()->addChild(std::move(row));
