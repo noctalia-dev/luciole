@@ -346,7 +346,7 @@ namespace {
     service.pause();
     const auto paused = workspace.hub.activities().front();
     TEST_CHECK(paused.paused && paused.canPause && paused.state == ActivityState::Paused);
-    TEST_CHECK(paused.meters.starts_with("Paused · ") && paused.summary.starts_with("Paused · "));
+    TEST_CHECK(paused.meters.contains(" · Paused") && paused.summary.starts_with("Paused · "));
     TEST_CHECK(workspace.hub.resumeActivity(job->id()) && !service.paused());
     service.cancel();
     pump.until([&] { return !service.busy(); });
