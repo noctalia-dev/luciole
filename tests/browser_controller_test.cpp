@@ -1067,6 +1067,69 @@ namespace {
     TEST_CHECK(probeCalls == settle && browser.folderSize(refusalId) != nullptr);
   }
 
+  void testFolderSizeSort() {
+    // A folder's own size is its directory record: on ext4 one block for nearly any folder, on tmpfs it grows with
+    // the entries. The totals here order the folders against both: many empty files, one large file.
+    Fixture fixture;
+    fs::create_directory(fixture.path / "bulky");
+    fs::create_directory(fixture.path / "bulky" / "nested");
+    std::ofstream(fixture.path / "bulky" / "data") << std::string(4000, 'x');
+    std::ofstream(fixture.path / "bulky" / "nested" / "more") << std::string(1000, 'y');
+    fs::create_directory(fixture.path / "crowded");
+    for (int i = 0; i < 40; ++i) {
+      std::ofstream(fixture.path / "crowded" / ("empty-" + std::to_string(i)));
+    }
+    fs::create_directory(fixture.path / ".stash");
+    std::ofstream(fixture.path / ".stash" / "kept") << std::string(9000, 's');
+    Pump pump;
+    BrowserController browser({}, false);
+    browser.open(Location::fromPath(fixture.path.native()));
+    pump.ready(browser);
+    const auto bulkyId = id(browser, "bulky");
+    const auto childId = id(browser, "child");
+    const auto crowdedId = id(browser, "crowded");
+    const auto fileId = id(browser, "file");
+    const auto position = [&](EntryId entry) {
+      const auto& rows = browser.model().rows();
+      return std::ranges::find(rows, entry) - rows.begin();
+    };
+    const auto totals = [&] {
+      return browser.folderSize(bulkyId) && browser.folderSize(childId) && browser.folderSize(crowdedId);
+    };
+    // Sorting by name walks nothing until a view binds a row.
+    pump.drainFor(150ms);
+    TEST_CHECK(!browser.folderSize(bulkyId) && !browser.folderSize(childId) && !browser.folderSize(crowdedId));
+    // Sorting by Size alone walks every listed folder, then re-sorts by the totals.
+    browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
+    pump.until(totals);
+    TEST_CHECK(
+        browser.folderSize(bulkyId)->bytes == 5000
+        && browser.folderSize(childId)->bytes == 13
+        && browser.folderSize(crowdedId)->bytes == 0
+    );
+    pump.until([&] { return position(bulkyId) < position(childId) && position(childId) < position(crowdedId); });
+    TEST_CHECK(position(crowdedId) < position(fileId));
+    // A hidden folder is walked once it is listed.
+    const auto stashId = id(browser, ".stash");
+    TEST_CHECK(!browser.folderSize(stashId));
+    browser.toggleHidden();
+    pump.until([&] { return browser.model().rows().front() == stashId; });
+    TEST_CHECK(browser.folderSize(stashId)->bytes == 9000);
+    // Cached totals order the other direction at once.
+    browser.setDefaultSort({.field = luciole::SortField::Size});
+    TEST_CHECK(position(crowdedId) < position(childId) && position(childId) < position(bulkyId));
+    // A folder that changed is walked again and moves to its new place.
+    browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
+    std::ofstream(fixture.path / "child" / "grown") << std::string(6000, 'z');
+    browser.refresh();
+    pump.ready(browser);
+    pump.until([&] { return browser.folderSize(childId) && browser.folderSize(childId)->bytes == 6013; });
+    pump.until([&] { return position(childId) < position(bulkyId) && position(bulkyId) < position(crowdedId); });
+    // Back to names: the totals no longer order anything.
+    browser.setDefaultSort({});
+    TEST_CHECK(position(bulkyId) < position(childId) && position(childId) < position(crowdedId));
+  }
+
 } // namespace
 
 int main() {
@@ -1082,6 +1145,7 @@ int main() {
     testSearchLifetimeAndPartialFailure();
     testFolderSizes();
     testFolderSizeNetworkRefusal();
+    testFolderSizeSort();
     testLocationPresentation();
     testHistoryState();
     testDemandMetadataAndBulkFallback();

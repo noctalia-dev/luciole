@@ -52,6 +52,12 @@ namespace luciole {
     std::size_t treeDepth(EntryId id) const;
     void setChangedCallback(std::function<void()> callback);
     void setMetadataRequestedCallback(std::function<void(std::size_t, EntryId, std::uint8_t)> callback);
+    // Sorting by Size orders folders by this total (the Size column's recursive size) instead of the folder entry's
+    // own size, which is only its directory record; nullopt while unknown, which sorts last like any unknown value.
+    using FolderSizeLookup = std::function<std::optional<std::uint64_t>(EntryId)>;
+    void setFolderSizeLookup(FolderSizeLookup lookup);
+    // Re-sorts after folder totals arrived or changed while sorting by Size.
+    void folderSizesChanged();
     bool metadataPending(std::span<const EntryId> ids, std::uint8_t details = 0) const;
     void requestDetails(EntryId id, std::uint8_t details) const;
     void setSort(SortOptions options);
@@ -122,8 +128,10 @@ namespace luciole {
       bool directory; // A folder or a link to one, for Folders first.
       bool hidden;
       const Presentation* presentation;
-      const DirectoryEntry* entry;
+      // The value a numeric sort field compares, nullopt while unknown.
+      std::optional<std::uint64_t> number;
     };
+    std::optional<std::uint64_t> sortNumber(EntryId id, const DirectoryEntry* known) const;
     bool less(const SortItem& left, const SortItem& right, std::vector<std::string>& tieUris) const;
 
     DirectorySnapshot m_snapshot;
@@ -155,5 +163,6 @@ namespace luciole {
     EntryFilter m_entryFilter;
     std::function<void()> m_changed;
     std::function<void(std::size_t, EntryId, std::uint8_t)> m_requestMetadata;
+    FolderSizeLookup m_folderSizes;
   };
 } // namespace luciole

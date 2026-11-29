@@ -109,7 +109,9 @@ namespace luciole {
     bool treeKey(bool expand);
     TreeRowInfo treeRow(EntryId id) const;
 
-    // Folder sizes for the list view's bound rows: lazily walked, cached per entry, invalidated on publication.
+    // Folder sizes for the list view's bound rows, and for every listed folder while sorting by Size (the model then
+    // orders folders by these totals and re-sorts as they arrive): lazily walked, cached per entry, invalidated on
+    // publication. A bound row goes ahead of folders queued only for the sort.
     void requestFolderSize(EntryId id);
     const FolderTotalsSnapshot* folderSize(EntryId id) const;
 
@@ -157,6 +159,14 @@ namespace luciole {
     void folderSizeSlotChanged(std::size_t index);
     void syncFolderSizes();
     void releaseFolderSizesUnder(const Location& root);
+    // Sorting by Size: queue every listed folder without a total (on each publication, a switch to Size or more
+    // rows); arriving totals re-sort at most every 250 ms.
+    void requestSortFolderSizes();
+    void scheduleFolderSort();
+    void cancelFolderSort();
+    GSource* m_folderSortTimeout = nullptr;
+    bool m_sortingBySize = false;
+    std::size_t m_sortRowCount = 0;
     bool m_updatingMetadata = false;
     bool m_restoreBulkMetadata = false;
     CancelToken m_duplicateToken;
