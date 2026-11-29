@@ -262,9 +262,10 @@ void SettingsDialog::addGeneralPage() {
        {"Move Here", luciole::DropAction::Move}},
       "Without a modifier key"
   );
+  addBool(P::AlwaysShowFullPath, "Always Show Full Path", "Use an editable path in the location bar");
   addBool(
       P::SingleClickLocationEdit, "Single-Click Location Bar to Edit",
-      "Otherwise double-click the current folder or empty space"
+      "With breadcrumbs shown, click the current folder or empty space once to edit"
   );
   card("Tabs and Windows");
   addBool(P::SwitchToNewTab, "Switch to New Folder Tabs", "Otherwise keep browsing the current tab");
