@@ -16,7 +16,7 @@ Select one item and press `Space`. Press `Space` or `Escape` to close it.
 
 In the quick preview, `Left` and `Right` step one item. `Up` and `Down` step one list item or one grid row.
 
-Images, video stills, the first PDF page and embedded audio artwork depend on available decoders and helpers. Video previews are still images, not playback. See [optional features](installation.md#optional-features).
+Images, video stills or embedded video covers, the first PDF page and embedded audio artwork depend on available decoders and helpers. Video previews are still images, not playback. See [optional features](installation.md#optional-features).
 
 ## Use custom thumbnailers
 
@@ -53,6 +53,8 @@ The other facts and permission controls describe the link itself, and a folder l
 ## Change permissions and ownership
 
 Properties edits permissions and ownership on local files. With several items selected, changes apply to all of them. Recursive changes are explicit: selecting a folder never changes its contents by itself.
+
+Enable **Include Folder Contents**, choose separate file and folder changes, then click **Apply** to start a recursive job. **Details…** shows the per-item results in the same-sized dialog, with a scrolling list above the summary and buttons. **Back** returns to the editor; **Copy Report** copies the results.
 
 **Advanced Permissions** opens the POSIX ACL editor on supported local filesystems. Luciole reports changes the system refuses or does not support instead of claiming success.
 
