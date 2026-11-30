@@ -1,4 +1,5 @@
 #include "event_loop/glib_poll_source.h"
+#include "fs/file_query.h"
 #include "fs/gio_interop.h"
 #include "fs/trash_availability.h"
 #include "operations/empty_trash_service.h"
@@ -128,6 +129,38 @@ namespace {
     TEST_CHECK(service.snapshot().status == Status::Finished && service.snapshot().outsideTrash);
     TEST_CHECK(!fs::exists(folder) && read(fixture.root / "keep") == "preserve");
     TEST_CHECK(service.snapshot().results.size() == 1 && service.snapshot().results[0].outcome == Outcome::Deleted);
+  }
+  // Disk Usage deletes items it only knows by location: an entry built from a fresh query must pass the identity
+  // check, and one without identity must be refused.
+  void queriedNativeDeletion(Pump& pump) {
+    Fixture fixture;
+    const auto path = fixture.root / "du-delete";
+    write(path, "x");
+    const auto location = luciole::Location::fromPath(path.native());
+    const auto entryFor = [&](bool identified) {
+      const auto details = luciole::readFileDetails(location, {});
+      luciole::DirectoryEntry entry{
+          .place = location,
+          .name = "du-delete",
+          .type = details.type,
+          .size = details.size,
+          .modifiedSeconds = details.modifiedSeconds,
+      };
+      entry.symlink = details.linkTarget.has_value();
+      if (identified) {
+        entry.setIdentity(details.identity);
+        entry.setEtag(details.etag);
+      }
+      return entry;
+    };
+    luciole::EmptyTrashService service;
+    TEST_CHECK(service.deleteSelection({entryFor(false)}));
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().status == Status::Error && fs::exists(path));
+    TEST_CHECK(service.deleteSelection({entryFor(true)}));
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().status == Status::Finished);
+    TEST_CHECK(service.snapshot().results.front().outcome == Outcome::Deleted && !fs::exists(path));
   }
   // A mount inside the deleted folder must survive: deletion refuses it instead of emptying it.
   void mountInsideDeletion(Pump& pump) {
@@ -453,6 +486,7 @@ int main(int argc, char** argv) {
     } else {
       TEST_CHECK(argc == 1);
       nativeDeletion(pump);
+      queriedNativeDeletion(pump);
       unavailableAndLifetime(pump);
       unavailableTrashAvailability(pump);
     }

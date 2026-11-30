@@ -666,6 +666,8 @@
       "cut": "Cut",
       "delete-permanently": "Delete Permanently…",
       "descending": "Descending",
+      "disk-usage": "Disk Usage",
+      "disk-usage-requires-local-folder": "Disk Usage requires a local folder.",
       "edit-location": "Edit Location",
       "empty-file": "Empty File…",
       "empty-trash": "Empty Trash…",
@@ -1050,6 +1052,12 @@
       "remote-change-monitoring-not-implemented-yet": "Remote change monitoring is not implemented yet.",
       "trash-browsing-unavailable-desktop-trash-service": "Trash browsing is unavailable. The desktop trash service is not accessible.",
       "tree-entry-limit-reached-open": "Tree entry limit reached. Open this folder to see all items."
+    },
+    "disk-usage": {
+      "network-filesystems-are-not-supported": "Network filesystems are not supported."
+    },
+    "disk-usage-walk": {
+      "only-local-folders-can-be-analyzed": "Only local folders can be analyzed."
     },
     "drive-monitor": {
       "authentication-failed": "Authentication failed.",
@@ -2223,6 +2231,38 @@
       "unsaved-acl-changes-unrelated-rules": "Unsaved ACL changes. Unrelated rules will be preserved.",
       "user": "User",
       "write": "Write"
+    },
+    "disk-usage-view": {
+      "allocated-space-note": "Sizes show allocated disk space on this filesystem, counting hardlinks once.",
+      "close": "Close Disk Usage",
+      "disk-usage": "Disk Usage",
+      "empty-folder": "This folder is empty.",
+      "files-count": "{count} file",
+      "files-count-plural": "{count} files",
+      "folders-count": "{count} folder",
+      "folders-count-plural": "{count} folders",
+      "free-of-total": "{free} free of {total}",
+      "item-limit-reached": "Item limit reached",
+      "move-item-to-trash": "Move {name} to Trash",
+      "move-to-trash": "Move to Trash",
+      "open-folder": "Open Folder",
+      "other-items": "{count} other item",
+      "other-items-plural": "{count} other items",
+      "parent-folder": "Parent Folder",
+      "rescan": "Rescan",
+      "scan-cancelled": "Scan cancelled.",
+      "scanning-folder": "Scanning folder…",
+      "scanning-progress": "{size} · {files} files · {folders} folders",
+      "selected-item": "Selected: {name} ({size})",
+      "skipped-mounts-count": "{count} mount skipped",
+      "skipped-mounts-count-plural": "{count} mounts skipped",
+      "sunburst": "Sunburst",
+      "title-with-folder": "Disk Usage · {folder}",
+      "treemap": "Treemap",
+      "unable-to-analyze": "Unable to analyze folder.",
+      "unavailable-count": "{count} item unavailable",
+      "unavailable-count-plural": "{count} items unavailable",
+      "unreadable": "unreadable"
     },
     "file-error-text": {
       "folder-cannot-be-placed-inside-itself": "A folder cannot be placed inside itself.",

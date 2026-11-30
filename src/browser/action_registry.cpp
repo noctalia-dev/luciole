@@ -938,6 +938,21 @@ namespace {
                  r.folder && r.folder->isAdmin(), "browser.action-registry.this-folder-is-already-open-with"
              );
            }},
+      {.action = A::DiskUsage,
+       .labelKey = "browser.action-registry.disk-usage",
+       .glyph = "chart-pie",
+       .scope = S::Location,
+       .rule =
+           [](const C&, const R& r) {
+             return require(
+                 r.folder
+                     && r.folder->isNative()
+                     && !r.folder->isTrash()
+                     && !r.folder->isRecent()
+                     && *r.folder != luciole::Location::network(),
+                 "browser.action-registry.disk-usage-requires-local-folder"
+             );
+           }},
       {.action = A::KeyboardShortcuts,
        .labelKey = "browser.action-registry.keyboard-shortcuts",
        .glyph = "keyboard",
@@ -1079,6 +1094,7 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::OpenAdmin:
   case A::OpenCurrentAdmin:
   case A::LeaveAdmin:
+  case A::DiskUsage:
     return false;
   }
   return false;
@@ -1173,6 +1189,7 @@ bool luciole::recentAction(BrowserAction action) {
   case A::TargetTerminal:
   case A::OpenAdmin:
   case A::OpenCurrentAdmin:
+  case A::DiskUsage:
     return false;
   }
   return false;

@@ -126,6 +126,8 @@ public:
   // Runs `action` on the current selection, or on the folder for folder-scoped actions.
   virtual void dispatchAction(luciole::BrowserAction action) = 0;
   virtual void dispatchAction(luciole::BrowserAction action, const luciole::ActionRequest& request) = 0;
+  // Opens the Disk Usage Analyzer overlay for `location` (native local folders only).
+  virtual void openDiskUsage(const luciole::Location& location) = 0;
   // True while the window shows another pane next to this one.
   virtual bool hasOtherPane() const = 0;
   // True while the page chooses files for a FileChooser portal request: no launching, menus, drags or jobs.

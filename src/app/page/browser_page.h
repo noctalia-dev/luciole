@@ -9,6 +9,7 @@
 #include "app/page/create_controller.h"
 #include "app/page/details_header_controller.h"
 #include "app/page/dialog_dropdown.h"
+#include "app/page/disk_usage_controller.h"
 #include "app/page/drag_drop_controller.h"
 #include "app/page/file_keyboard_controller.h"
 #include "app/page/folder_icon_controller.h"
@@ -177,6 +178,8 @@ public:
   bool popup() const;
   bool dimsWindow() const;
   bool overlay() const override;
+  // Mouse Back/Forward while an overlay covers the page: Disk Usage walks its own folder history.
+  void overlayNavigate(bool back);
   bool previewVisible() const;
   int previewWidth() const;
   float previewAreaWidth() const;
@@ -235,6 +238,7 @@ private:
   luciole::ActionContext actionContextExcluding(const OperationJob* ignoreJob) const;
   luciole::ActionRequest actionRequest(bool withTargets) const override;
   luciole::ActionRequest requestFor(const std::vector<luciole::DirectoryEntry>& entries) const override;
+  void openDiskUsage(const luciole::Location& location) override;
   luciole::ActionState actionState(Action action, const luciole::ActionRequest& request) const override;
   void dispatchAction(Action action) override;
   void dispatchAction(Action action, const luciole::ActionRequest& request) override;
@@ -452,6 +456,7 @@ private:
   CreateController m_createController{*this, m_templates, m_submenus};
   MountController m_mountController{*this};
   ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection};
+  DiskUsageController m_diskUsageController{*this, m_icons, m_trashController};
   TransferController m_transferController{*this, [this] { operationProgressTick(); }, m_createController};
   OperationsController m_operations{*this, m_hub, [this](luciole::JobId id, bool retry) {
                                       if (m_operationRequest) {

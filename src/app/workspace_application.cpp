@@ -841,7 +841,7 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
     const bool back = event.button == BTN_SIDE || event.button == BTN_BACK;
     const bool forward = event.button == BTN_EXTRA || event.button == BTN_FORWARD;
     if (back || forward) {
-      if (event.pressed && !host->pressedTab && !active.overlay()) {
+      if (event.pressed && !host->pressedTab) {
         active.commitInlineRename();
         auto target = window.active;
         for (auto tab : host->mounted) {
@@ -851,7 +851,9 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
           }
         }
         auto& page = *m_pages.at(target);
-        if (!page.overlay()) {
+        if (page.overlay()) {
+          page.overlayNavigate(back);
+        } else {
           if (target != window.active) {
             m_model.focus(host->id, target);
             host->surface.requestLayout();

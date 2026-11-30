@@ -258,6 +258,7 @@ BrowserPage::~BrowserPage() {
   m_renameController.cancelFileRename(false);
   closePopup();
   m_archiveController.close();
+  m_diskUsageController.close();
   unmount();
   m_root = nullptr;
   m_detachedRoot.reset();
@@ -341,12 +342,14 @@ void BrowserPage::jobChanged(OperationJob& job) {
     m_createController.changed(job);
     break;
   }
+  m_diskUsageController.jobsChanged();
   if (job.kind() == JobKind::Trash) {
     const auto status = job.service<luciole::TrashService>().snapshot().status;
     if (status == luciole::TrashStatus::Finished
         || status == luciole::TrashStatus::Error
         || status == luciole::TrashStatus::Cancelled) {
       m_sidebar.refreshTrashAvailabilityAfterJob(job.id());
+      m_diskUsageController.onTrashFinished(job.id());
     }
   } else if (job.kind() == JobKind::EmptyTrash) {
     const auto status = job.service<luciole::EmptyTrashService>().snapshot().status;
@@ -354,6 +357,7 @@ void BrowserPage::jobChanged(OperationJob& job) {
         || status == luciole::EmptyTrashStatus::Error
         || status == luciole::EmptyTrashStatus::Cancelled) {
       m_sidebar.refreshTrashAvailabilityAfterJob(job.id());
+      m_diskUsageController.onTrashFinished(job.id());
     }
   } else if (job.kind() == JobKind::Restore && !job.service<luciole::RestoreService>().busy()) {
     m_sidebar.refreshTrashAvailabilityAfterJob(job.id());
@@ -634,7 +638,13 @@ bool BrowserPage::dimsWindow() const {
       && (m_popupDismiss == PopupDismiss::Explicit || m_activePopup.kind() == ActivePopup::Kind::QuickPreview);
 }
 
-bool BrowserPage::overlay() const { return m_archiveController.open(); }
+bool BrowserPage::overlay() const { return m_archiveController.open() || m_diskUsageController.open(); }
+
+void BrowserPage::overlayNavigate(bool back) {
+  if (m_diskUsageController.open()) {
+    m_diskUsageController.navigateHistory(back);
+  }
+}
 
 bool BrowserPage::previewEnabled() const {
   return choosing() ? m_savedSettings.chooserShowPreview : m_savedSettings.showPreview;
@@ -1248,7 +1258,7 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
     m_menuController.key(event);
     return;
   }
-  if (m_archiveController.key(event)) {
+  if (m_archiveController.key(event) || m_diskUsageController.key(event)) {
     return;
   }
   if (choosing()
@@ -1610,6 +1620,17 @@ void BrowserPage::dispatchAction(Action action, const luciole::ActionRequest& re
   m_surface->requestUpdate();
 }
 
+void BrowserPage::openDiskUsage(const luciole::Location& location) {
+  if (choosing()
+      || !location.isNative()
+      || location.isTrash()
+      || location.isRecent()
+      || location == luciole::Location::network()) {
+    return;
+  }
+  m_diskUsageController.open(location);
+}
+
 void BrowserPage::runAction(
     Action action, const luciole::ActionRequest& request, const std::vector<luciole::DirectoryEntry>& targets
 ) {
@@ -1774,6 +1795,8 @@ void BrowserPage::runAction(
       {Action::LeaveAdmin, [](BrowserPage& page, const Call& call) {
         if (const auto target = call.request.folder->unprivilegedLocation()) { page.browser().open(*target); }
       }},
+      {Action::DiskUsage,
+       [](BrowserPage& page, const Call& call) { page.m_diskUsageController.open(*call.request.folder); }},
       {Action::KeyboardShortcuts, [](BrowserPage& page, const Call&) { page.m_shortcutsController.open(); }},
   });
   static_assert(luciole::actionTableInOrder(kHandlers));
@@ -1964,12 +1987,21 @@ void BrowserPage::openPatternSelection(const luciole::ActionRequest& request) {
 }
 
 void BrowserPage::actionError(std::string message) {
+  // The Disk Usage overlay hides the status bar, so it shows the message itself.
+  if (m_diskUsageController.open()) {
+    m_diskUsageController.notice(message);
+  }
   m_statusBar.setMessage(std::move(message));
   m_browserDirty = true;
   m_surface->requestUpdate();
 }
 
-void BrowserPage::setActionMessage(std::string message) { m_statusBar.setMessage(std::move(message)); }
+void BrowserPage::setActionMessage(std::string message) {
+  if (m_diskUsageController.open()) {
+    m_diskUsageController.notice(message);
+  }
+  m_statusBar.setMessage(std::move(message));
+}
 
 void BrowserPage::revealOnReload(std::vector<luciole::Location> targets) {
   m_revealTargets = std::move(targets);
@@ -2829,6 +2861,7 @@ void BrowserPage::prepareFrame(bool, bool layout) {
   m_sidebar.onFrame();
   m_mountController.onFrame();
   m_archiveController.onFrame();
+  m_diskUsageController.onFrame();
   m_transferController.onFrame();
   m_transferController.syncConflict();
   m_trashController.onFrame();
@@ -2907,6 +2940,7 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
   m_body->setVisible(!overlay());
   m_body->arrange(renderer, m_pageBounds);
   m_archiveController.layout(renderer, m_pageBounds);
+  m_diskUsageController.layout(renderer, m_pageBounds);
   if (m_detailsHeader.layoutColumns(m_miller.enabled())) {
     m_root->arrange(renderer, {0, 0, static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height())});
     m_body->arrange(renderer, m_pageBounds);
@@ -2927,9 +2961,7 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
     m_textInput.notifyClientStateChanged(client, TextInputChangeCause::Other);
   }
   m_thumbnails.endFrame();
-  m_sidebar.restoreFocus(
-      m_popupSurface != nullptr || m_archiveController.open() || m_renameController.editingFile() || !m_active
-  );
+  m_sidebar.restoreFocus(m_popupSurface != nullptr || overlay() || m_renameController.editingFile() || !m_active);
   m_fileKeys.notifyStateChanged();
   if (placesLate) {
     m_surface->requestUpdate();
