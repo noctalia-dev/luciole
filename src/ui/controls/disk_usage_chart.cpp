@@ -35,6 +35,24 @@ namespace {
     }
     return pct >= 10.0 ? std::format("{:.0f}%", pct) : std::format("{:.1f}%", pct);
   }
+
+  // Tiles too small for a label are drawn muted, as texture rather than items.
+  bool labelled(const luciole::TreemapRect& r) { return r.width >= 56.0F && r.height >= 22.0F; }
+
+  // One corner radius per level, reduced on small tiles so they never turn into blobs.
+  float tileRadius(const luciole::TreemapRect& r) {
+    return std::min(r.depth == 0 ? 6.0F : 4.0F, std::min(r.width, r.height) * 0.25F);
+  }
+
+  // Palette text instead of pure black or white: lib's readableTextColorForBackground() says whether `fill` wants dark
+  // or light text, and the darker or lighter of the slot's text and accent colors provides it.
+  Color tileTextColor(const Palette& pal, std::uint8_t slot, const Color& fill) {
+    const Color on = luciole::diskUsageSlotTextColor(pal, slot);
+    const Color accent = luciole::diskUsageSlotColor(pal, slot, 0);
+    const bool wantsDark = relativeLuminance(readableTextColorForBackground(fill)) < 0.5F;
+    const bool onIsDarker = relativeLuminance(on) < relativeLuminance(accent);
+    return wantsDark == onIsDarker ? on : accent;
+  }
 } // namespace
 
 class luciole::DiskUsageChart::SunburstNode final : public CustomDrawNode {
@@ -307,10 +325,10 @@ void luciole::DiskUsageChart::rebuildTreemapNodes() {
     auto tile = std::make_unique<RectNode>();
     tile->setHitTestVisible(false);
     tile->setClipChildren(true);
-    const Color textColor = readableTextColorForBackground(diskUsageSlotColor(pal, r.colorSlot, r.depth));
+    const Color textColor = tileTextColor(pal, r.colorSlot, diskUsageSlotColor(pal, r.colorSlot, r.depth));
     TileLabels labels;
 
-    if (r.width >= 56.0F && r.height >= 22.0F) {
+    if (labelled(r)) {
       const std::string title = r.aggregated
           ? i18n::trp("ui.disk-usage-view.other-items", static_cast<std::int64_t>(r.aggregatedCount))
           : m_tree->nodes[r.nodeIndex].name;
@@ -329,13 +347,7 @@ void luciole::DiskUsageChart::rebuildTreemapNodes() {
           )
       );
 
-      const bool hasNestedRoom = r.depth == 0
-          && !r.aggregated
-          && m_tree->nodes[r.nodeIndex].directory
-          && m_tree->nodes[r.nodeIndex].childCount > 0
-          && r.width >= 72.0F
-          && r.height >= 56.0F;
-      if (!hasNestedRoom && r.height >= 40.0F) {
+      if (!r.container && r.height >= 40.0F) {
         tile->addChild(
             ui::label(
                 {.out = &labels.size,
@@ -387,27 +399,31 @@ void luciole::DiskUsageChart::updateHighlights() {
           (!r.aggregated && m_hoveredNode && *m_hoveredNode == r.nodeIndex) || (m_hoveredRect && *m_hoveredRect == i);
       const bool emphasized = !focus || (!r.aggregated && isWithin(r.nodeIndex, *m_selectedNode));
       Color fill = diskUsageSlotColor(pal, r.colorSlot, r.depth);
+      if (r.container) {
+        // A deeper tone behind a folder's contents, so the tiles inside read on top of it.
+        fill = lerpColor(fill, pal.surface, 0.55F);
+      } else if (!labelled(r)) {
+        fill = lerpColor(fill, pal.surface, 0.3F);
+      }
+      const Color text = tileTextColor(pal, r.colorSlot, fill);
       if (hovered) {
-        fill = brighten(fill, 1.12F);
+        // A wash toward the text color instead of an outline, which could match the fill.
+        fill = lerpColor(fill, text, 0.2F);
       } else if (!emphasized) {
         fill = dim(fill);
       }
-      // The selected tile's own border is the inner, background-colored half of its double ring.
-      const bool selected = focus && !r.aggregated && *m_selectedNode == r.nodeIndex;
       RoundedRectStyle style;
       style.fill = fill;
-      style.radius = r.depth == 0 ? 5.0F : 3.0F;
-      style.border = hovered && !selected ? pal.primary : pal.surface;
-      style.borderWidth = selected || hovered ? 2.0F : 1.0F;
+      style.border = fill;
+      style.borderWidth = 0.0F;
+      style.radius = tileRadius(r);
       m_tileNodes[i]->setStyle(style);
-      Color text = readableTextColorForBackground(fill);
-      if (!emphasized && !hovered) {
-        text = lerpColor(text, fill, 0.35F);
+      const Color name = emphasized || hovered ? text : lerpColor(text, fill, 0.45F);
+      if (auto* label = m_tileLabels[i].name) {
+        label->setColor(fixedColorSpec(name));
       }
-      for (Label* label : {m_tileLabels[i].name, m_tileLabels[i].size}) {
-        if (label != nullptr) {
-          label->setColor(fixedColorSpec(text));
-        }
+      if (auto* label = m_tileLabels[i].size) {
+        label->setColor(fixedColorSpec(lerpColor(name, fill, 0.3F)));
       }
     }
     positionSelectionRing();
@@ -422,7 +438,7 @@ void luciole::DiskUsageChart::updateHighlights() {
       const bool emphasized = !focus || isWithin(s.nodeIndex, *m_selectedNode);
       Color fill = diskUsageSlotColor(pal, s.colorSlot, s.depth);
       if (hovered) {
-        fill = brighten(fill, 1.12F);
+        fill = lerpColor(fill, diskUsageSlotTextColor(pal, s.colorSlot), 0.2F);
       } else if (!emphasized) {
         fill = dim(fill);
       }
@@ -432,10 +448,8 @@ void luciole::DiskUsageChart::updateHighlights() {
           .innerRadius = s.innerRadius,
           .outerRadius = s.outerRadius,
           .fill = fill,
-          .border = hovered && !selected ? pal.primary : pal.surface,
-          .borderWidth = selected ? 5.0F
-              : hovered           ? 2.0F
-                                  : 1.0F
+          .border = pal.surface,
+          .borderWidth = selected ? 5.0F : 1.0F
       };
       if (selected) {
         // Double ring: an unfilled outline over the outer 3px of the 5px background-colored border.
@@ -464,16 +478,16 @@ void luciole::DiskUsageChart::positionSelectionRing() {
     m_selectionRing->setVisible(false);
     return;
   }
-  // The 3px ring sits fully outside the tile, so the tile's 2px background border shows as the inner ring.
-  constexpr float kRingOutset = 3.0F;
+  // A 2px ring in the gap around the tile, leaving a sliver of background between ring and tile.
+  const float outset = found->depth == 0 ? 3.0F : 2.5F;
   RoundedRectStyle style;
   style.fill = clearColor();
   style.border = palette.onSurface;
-  style.borderWidth = 3.0F;
-  style.radius = (found->depth == 0 ? 5.0F : 3.0F) + kRingOutset;
+  style.borderWidth = 2.0F;
+  style.radius = tileRadius(*found) + outset;
   m_selectionRing->setStyle(style);
-  m_selectionRing->setPosition(Style::spaceSm + found->x - kRingOutset, Style::spaceSm + found->y - kRingOutset);
-  m_selectionRing->setSize(found->width + kRingOutset * 2.0F, found->height + kRingOutset * 2.0F);
+  m_selectionRing->setPosition(Style::spaceSm + found->x - outset, Style::spaceSm + found->y - outset);
+  m_selectionRing->setSize(found->width + outset * 2.0F, found->height + outset * 2.0F);
   m_selectionRing->setVisible(true);
 }
 

@@ -57,7 +57,7 @@ private:
   luciole::DiskUsageService m_service;
   std::optional<luciole::Location> m_root;
   luciole::DiskUsageView* m_view = nullptr;
-  luciole::DiskUsageChartMode m_chartMode = luciole::DiskUsageChartMode::Treemap;
+  luciole::DiskUsageChartMode m_chartMode = luciole::DiskUsageChartMode::Sunburst;
   bool m_wanted = false;
   bool m_dirty = false;
   std::optional<luciole::JobId> m_pendingRemoveJob;

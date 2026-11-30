@@ -227,7 +227,7 @@ public:
     };
     const bool selected = directChildOf(m_view.m_selectedNode) == nodeIdx;
     const bool chartHovered = directChildOf(m_view.m_hoveredNode) == nodeIdx;
-    const Color slotColor = diskUsageSlotColor(palette, static_cast<std::uint8_t>(index % 6), 0);
+    const Color slotColor = diskUsageSlotColor(palette, static_cast<std::uint8_t>(index % kDiskUsageSlotCount), 0);
     RoundedRectStyle swatchStyle;
     swatchStyle.fill = slotColor;
     swatchStyle.radius = kSwatchSize * 0.5F;
@@ -289,11 +289,11 @@ luciole::DiskUsageView::DiskUsageView(FileIconCache& icons, DiskUsageChartMode i
   addChild(std::move(focusArea));
 
   auto modeSwitch = std::make_unique<Segmented>();
-  modeSwitch->addOption(i18n::tr("ui.disk-usage-view.treemap"), "chart-treemap");
   modeSwitch->addOption(i18n::tr("ui.disk-usage-view.sunburst"), "chart-donut");
-  modeSwitch->setSelectedIndex(initialMode == DiskUsageChartMode::Sunburst ? 1U : 0U);
+  modeSwitch->addOption(i18n::tr("ui.disk-usage-view.treemap"), "chart-treemap");
+  modeSwitch->setSelectedIndex(initialMode == DiskUsageChartMode::Treemap ? 1U : 0U);
   modeSwitch->setOnChange([this](std::size_t idx) {
-    const auto mode = idx == 1U ? DiskUsageChartMode::Sunburst : DiskUsageChartMode::Treemap;
+    const auto mode = idx == 1U ? DiskUsageChartMode::Treemap : DiskUsageChartMode::Sunburst;
     m_chart->setMode(mode);
     if (m_callbacks.chartModeChanged) {
       m_callbacks.chartModeChanged(mode);
