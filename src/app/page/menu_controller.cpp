@@ -1145,7 +1145,7 @@ void MenuController::openColumnsMenu(const LayoutRect& anchor, std::optional<luc
       for (const auto candidate : columns) {
         submenu.push_back(
             {.id = static_cast<int>(candidate) + 1,
-             .label = std::string(luciole::detailsColumnLabel(candidate)),
+             .label = i18n::tr(luciole::detailsColumnLabelKey(candidate)),
              .checkmark = true,
              .toggleState = luciole::detailsColumnVisible(m_columns.columnVisibility(), candidate) ? 1 : 0,
              .glyph = std::string(luciole::detailsColumnGlyph(candidate))}

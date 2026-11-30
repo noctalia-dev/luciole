@@ -1346,6 +1346,24 @@ bool luciole::recentAction(BrowserAction action) {
   case A::SortPermissions:
   case A::SortLocation:
   case A::SortItems:
+  case A::SortDimensions:
+  case A::SortDuration:
+  case A::SortBitRate:
+  case A::SortAudioCodec:
+  case A::SortVideoCodec:
+  case A::SortDatePhotographed:
+  case A::SortWidth:
+  case A::SortHeight:
+  case A::SortOrientation:
+  case A::SortAlbum:
+  case A::SortArtist:
+  case A::SortGenre:
+  case A::SortReleaseYear:
+  case A::SortTrack:
+  case A::SortAspectRatio:
+  case A::SortColorSpace:
+  case A::SortFrameRate:
+  case A::SortPixelFormat:
   case A::Ascending:
   case A::Descending:
   case A::FoldersFirst:
