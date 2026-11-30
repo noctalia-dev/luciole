@@ -693,7 +693,12 @@ void luciole::BrowserController::publish(DirectorySnapshot snapshot) {
     ready.push_back(std::move(request));
     return true;
   });
-  syncFolderSizes();
+  if (syncFolderSizes()) {
+    // The snapshot was sorted by totals counted before these folders changed; they wait after the counted ones.
+    m_publishing = true;
+    m_model.folderSizesChanged();
+    m_publishing = false;
+  }
   m_sortingBySize = m_model.sort().field == SortField::Size;
   m_sortRowCount = m_model.rows().size();
   requestSortFolderSizes();
@@ -745,11 +750,15 @@ const luciole::FolderTotalsSnapshot* luciole::BrowserController::folderSize(Entr
   return found == m_folderSizeCache.end() ? nullptr : &found->second.totals;
 }
 
-void luciole::BrowserController::syncFolderSizes() {
+bool luciole::BrowserController::syncFolderSizes() {
+  bool resort = false;
   for (auto iterator = m_folderSizeCache.begin(); iterator != m_folderSizeCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
     if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
+      if (entry && cached.totals.phase == FolderTotalsPhase::Complete && m_model.visible(iterator->first)) {
+        resort = true;
+      }
       iterator = m_folderSizeCache.erase(iterator);
     } else {
       ++iterator;
@@ -763,6 +772,7 @@ void luciole::BrowserController::syncFolderSizes() {
   }
   // Rows that left the listing (navigation, a filter) no longer wait for a walk.
   std::erase_if(m_folderSizeQueue, [this](EntryId id) { return !m_model.visible(id); });
+  return resort;
 }
 
 void luciole::BrowserController::requestSortFolderSizes() {

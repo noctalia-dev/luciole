@@ -157,7 +157,8 @@ namespace luciole {
     bool folderSizeEligible(const DirectoryEntry& entry) const;
     void pumpFolderSizes();
     void folderSizeSlotChanged(std::size_t index);
-    void syncFolderSizes();
+    // Drops the totals of folders that changed or left. True when a listed folder lost the total it was sorted by.
+    bool syncFolderSizes();
     void releaseFolderSizesUnder(const Location& root);
     // Sorting by Size: queue every listed folder without a total (on each publication, a switch to Size or more
     // rows); arriving totals re-sort at most every 250 ms.

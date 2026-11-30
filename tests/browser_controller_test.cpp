@@ -1118,11 +1118,17 @@ namespace {
     // Cached totals order the other direction at once.
     browser.setDefaultSort({.field = luciole::SortField::Size});
     TEST_CHECK(position(crowdedId) < position(childId) && position(childId) < position(bulkyId));
-    // A folder that changed is walked again and moves to its new place.
+    // A folder that changed loses its total: it sorts after the counted ones until it is walked again, then moves
+    // to its new place.
     browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
     std::ofstream(fixture.path / "child" / "grown") << std::string(6000, 'z');
     browser.refresh();
-    pump.ready(browser);
+    pump.until([&] {
+      const auto* size = browser.folderSize(childId);
+      return !size || size->bytes != 13;
+    });
+    TEST_CHECK(browser.model().snapshot().status == DirectoryStatus::Ready);
+    TEST_CHECK(position(bulkyId) < position(crowdedId) && position(crowdedId) < position(childId));
     pump.until([&] { return browser.folderSize(childId) && browser.folderSize(childId)->bytes == 6013; });
     pump.until([&] { return position(childId) < position(bulkyId) && position(bulkyId) < position(crowdedId); });
     // Back to names: the totals no longer order anything.
