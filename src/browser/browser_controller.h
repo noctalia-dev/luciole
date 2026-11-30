@@ -249,6 +249,7 @@ namespace luciole {
     FolderItemRules m_folderItemRules; // What m_folderItemsCache was counted under.
     bool m_sortingByItems = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
+    DirectorySession::MediaFactsCheck m_mediaFacts;
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;
     DirectorySession m_session;
