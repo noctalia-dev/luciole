@@ -666,6 +666,8 @@
       "cut": "Вирізати",
       "delete-permanently": "Видалити назавжди…",
       "descending": "За спаданням",
+      "disk-usage": "Використання диска",
+      "disk-usage-requires-local-folder": "Для перегляду використання диска потрібна локальна тека.",
       "edit-location": "Редагувати адресу",
       "empty-file": "Порожній файл…",
       "empty-trash": "Очистити смітник…",
@@ -1050,6 +1052,12 @@
       "remote-change-monitoring-not-implemented-yet": "Відстеження віддалених змін ще не реалізовано.",
       "trash-browsing-unavailable-desktop-trash-service": "Перегляд смітника недоступний. Служба стільничного смітника недоступна.",
       "tree-entry-limit-reached-open": "Досягнуто обмеження записів дерева. Відкрийте цю теку, щоб побачити всі елементи."
+    },
+    "disk-usage": {
+      "network-filesystems-are-not-supported": "Мережеві файлові системи не підтримуються."
+    },
+    "disk-usage-walk": {
+      "only-local-folders-can-be-analyzed": "Аналізувати можна лише локальні теки."
     },
     "drive-monitor": {
       "authentication-failed": "Автентифікація не вдалася.",
@@ -2223,6 +2231,38 @@
       "unsaved-acl-changes-unrelated-rules": "Незбережені зміни ACL. Непов’язані правила буде збережено.",
       "user": "Користувач",
       "write": "Запис"
+    },
+    "disk-usage-view": {
+      "allocated-space-note": "Розміри показують виділений дисковий простір у цій файловій системі; жорсткі посилання враховуються один раз.",
+      "close": "Закрити використання диска",
+      "disk-usage": "Використання диска",
+      "empty-folder": "Ця тека порожня.",
+      "files-count": "{count} файл",
+      "files-count-plural": "Файлів: {count}",
+      "folders-count": "{count} тека",
+      "folders-count-plural": "Тек: {count}",
+      "free-of-total": "Вільно {free} із {total}",
+      "item-limit-reached": "Досягнуто обмеження кількості елементів",
+      "move-item-to-trash": "Перемістити «{name}» до смітника",
+      "move-to-trash": "Перемістити до смітника",
+      "open-folder": "Відкрити теку",
+      "other-items": "{count} інший елемент",
+      "other-items-plural": "Інших елементів: {count}",
+      "parent-folder": "Батьківська тека",
+      "rescan": "Пересканувати",
+      "scan-cancelled": "Сканування скасовано.",
+      "scanning-folder": "Сканування теки…",
+      "scanning-progress": "{size} · файлів: {files} · тек: {folders}",
+      "selected-item": "Вибрано: {name} ({size})",
+      "skipped-mounts-count": "Пропущено {count} точку монтування",
+      "skipped-mounts-count-plural": "Пропущено точок монтування: {count}",
+      "sunburst": "Кільцева діаграма",
+      "title-with-folder": "Використання диска · {folder}",
+      "treemap": "Деревоподібна карта",
+      "unable-to-analyze": "Не вдалося проаналізувати теку.",
+      "unavailable-count": "{count} елемент недоступний",
+      "unavailable-count-plural": "Недоступних елементів: {count}",
+      "unreadable": "не читається"
     },
     "file-error-text": {
       "folder-cannot-be-placed-inside-itself": "Теку неможливо помістити всередину неї самої.",
