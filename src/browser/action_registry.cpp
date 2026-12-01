@@ -3,6 +3,7 @@
 #include "fs/archive_type.h"
 #include "fs/entry_access.h"
 #include "fs/transfer_types.h"
+#include "fs/trash_info.h"
 
 #include <algorithm>
 #include <array>
@@ -167,23 +168,22 @@ namespace {
     if (const auto state = writable(c); !state.enabled) {
       return state;
     }
-    if (r.folder != luciole::Location::trash() || !c.query.empty() || !ready(c)) {
+    const bool trashView =
+        r.folder && (*r.folder == luciole::Location::trash() || luciole::physicalTrashFolders(*r.folder).has_value());
+    if (!trashView || !c.query.empty() || !ready(c)) {
       return unavailable("browser.action-registry.select-items-directly-in-trash-first");
     }
     if (!all(c, r, [](const DirectoryEntry& entry) {
           const auto location = entry.location();
           const auto parent = location.parent();
-          return location.isTrash()
-              && parent
-              && *parent == luciole::Location::trash()
+          const auto topLevel = location.isTrash() && parent && *parent == luciole::Location::trash();
+          return (topLevel || luciole::isPhysicalTrashItem(location))
               && entry.identity().has_value()
               && entry.access.remove.value_or(true);
         })) {
       return unavailable("browser.action-registry.these-items-cannot-be-changed-by");
     }
-    if (restore && !all(c, r, [](const DirectoryEntry& entry) {
-          return entry.trashInfo().original && entry.trashInfo().original->nativePath().has_value();
-        })) {
+    if (restore && !all(c, r, [](const DirectoryEntry& entry) { return entry.trashInfo().original.has_value(); })) {
       return unavailable("browser.action-registry.original-location-is-unavailable-for-one");
     }
     return {};
@@ -707,7 +707,7 @@ namespace {
        .destructive = true,
        .rule =
            [](const C& c, const R& r) {
-             if (r.folder && r.folder->isTrash()) {
+             if (r.folder && (r.folder->isTrash() || luciole::physicalTrashFolders(*r.folder).has_value())) {
                return trashItems(c, r, false);
              }
              if (const auto state = writable(c); !state.enabled) {

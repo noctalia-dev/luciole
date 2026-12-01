@@ -5,6 +5,7 @@
 #include "clipboard/text_clipboard.h"
 #include "core/timer_manager.h"
 #include "fs/transfer_types.h"
+#include "operations/transfer_service.h"
 #include "platform/extraction_launcher.h"
 
 #include <cstdint>
@@ -69,6 +70,7 @@ public:
   void updateOperationProgress();
   // Retries a completed owned transfer, preserving the clipboard move claim workflow.
   void retry(luciole::JobId target);
+  void showPermanentDeleteOffer(OperationJob& job, const luciole::TransferConflict& conflict);
 
   // Page teardown: stop the tick.
   void stopProgress();

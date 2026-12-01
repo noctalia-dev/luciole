@@ -3,6 +3,7 @@
 #include "fs/gio_interop.h"
 #include "i18n/i18n.h"
 
+#include <filesystem>
 #include <set>
 #include <string_view>
 
@@ -58,6 +59,15 @@ bool luciole::isTopLevelTrashItem(const Location& location) {
   return location.isTrash() && location.parent() == Location::trash();
 }
 
+namespace {
+  std::optional<std::string> originalToken(const luciole::Location& location) {
+    if (const auto path = location.nativePath()) {
+      return path;
+    }
+    return location.uri();
+  }
+} // namespace
+
 luciole::TrashItemIdentity luciole::readTrashItemIdentity(const DirectoryEntry& entry) {
   auto identity = entry.identity();
   if (!identity || entry.type == FileType::Unknown) {
@@ -70,7 +80,7 @@ luciole::TrashItemIdentity luciole::readTrashItemIdentity(const DirectoryEntry& 
       .type = entry.type,
       .symlink = entry.symlink,
       .etag = entry.etag(),
-      .original = entry.trashInfo().original ? entry.trashInfo().original->nativePath() : std::nullopt,
+      .original = entry.trashInfo().original ? originalToken(*entry.trashInfo().original) : std::nullopt,
       .deleted = entry.trashInfo().deletionDate
   };
 }
@@ -85,7 +95,20 @@ luciole::TrashItemInfo luciole::queryTrashItem(const Location& location, const C
   if (!info) {
     throwGio(error, i18n::tr("operations.trash-item.could-not-read-item"));
   }
-  return readInfo(info.get());
+  auto result = readInfo(info.get());
+  if (!result.original && isPhysicalTrashItem(location)) {
+    const auto parent = location.parent();
+    const auto name = location.basename();
+    if (parent && name) {
+      if (const auto dirs = physicalTrashFolders(*parent)) {
+        if (const auto trash = readPhysicalTrashInfo(*dirs, *name)) {
+          result.original = trash->original ? originalToken(*trash->original) : std::nullopt;
+          result.deleted = trash->deletionDate;
+        }
+      }
+    }
+  }
+  return result;
 }
 
 std::vector<luciole::TrashItem> luciole::listTrashItems(const CancelToken& token) {

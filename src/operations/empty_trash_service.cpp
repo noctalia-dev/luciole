@@ -3,6 +3,8 @@
 #include "fs/background_job.h"
 #include "fs/gio_interop.h"
 #include "fs/system_mounts.h"
+#include "fs/transfer_types.h"
+#include "fs/trash_info.h"
 #include "i18n/i18n.h"
 #include "operations/provider_item.h"
 #include "operations/transfer_copy.h"
@@ -377,7 +379,8 @@ bool luciole::EmptyTrashService::prepareTargets(
         std::set<std::string> seen;
         for (const auto& entry : *selection) {
           const auto location = entry.location();
-          if (!(outsideTrash ? (location.isNative() || location.isAdmin()) && location.parent().has_value()
+          if (!(outsideTrash ? ((location.isNative() || location.isAdmin() || transferLocationSupported(location))
+                                && location.parent().has_value())
                              : isTopLevelTrashItem(location))
               || !seen.insert(location.uri()).second) {
             throwFileError(
@@ -429,24 +432,27 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
           const auto& target = (*targets)[index];
           auto& result = results[index];
           try {
-            if (outsideTrash && target.location.isAdmin()) {
+            if (outsideTrash && !target.location.isNative()) {
               if (target.identity != queryTrashItem(target.location, token).identity()) {
                 throwFileError(
                     FileErrorKind::Changed,
                     i18n::tr("operations.empty-trash-service.item-changed-after-confirmation-select-it")
                 );
               }
-              const auto native = *target.location.unprivilegedLocation();
-              if (const auto childMount = automountInside(native, configured)) {
-                throwFileError(
-                    FileErrorKind::NotMounted,
-                    i18n::tr("operations.empty-trash-service.cannot-delete-folder-containing-automount")
-                );
+              if (target.location.isAdmin()) {
+                const auto native = *target.location.unprivilegedLocation();
+                if (const auto childMount = automountInside(native, configured)) {
+                  throwFileError(
+                      FileErrorKind::NotMounted,
+                      i18n::tr("operations.empty-trash-service.cannot-delete-folder-containing-automount")
+                  );
+                }
               }
               bool changed = false;
               try {
                 deleteProviderTree(ProviderItem(target.location, token), token, changed);
                 result.outcome = EmptyTrashOutcome::Deleted;
+                removePhysicalTrashInfo(target.location);
               } catch (...) {
                 result.error = currentFileError();
                 result.outcome = changed                             ? EmptyTrashOutcome::Unconfirmed
@@ -507,6 +513,7 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
               const GErrorPtr error(raw);
               if (removed) {
                 result.outcome = EmptyTrashOutcome::Deleted;
+                removePhysicalTrashInfo(target.location);
               } else {
                 result.error = error
                     ? fileError(*error)

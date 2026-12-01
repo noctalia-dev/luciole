@@ -540,6 +540,25 @@ namespace {
   }
 } // namespace
 
+void remoteSelectionsStageServerSide(const Fixture& fixture, Pump& pump) {
+  (void)fixture;
+  luciole::TrashService service;
+  const std::vector sources{
+      luciole::Location::fromUri("sftp://example.invalid/share/file"),
+      luciole::Location::fromUri("smb://example.invalid/share/other")
+  };
+  TEST_CHECK(service.prepare(sources));
+  pump.until([&] { return !service.busy(); });
+  TEST_CHECK(service.snapshot().status == luciole::TrashStatus::Ready && service.canTrash());
+  TEST_CHECK(service.trash());
+  pump.until([&] { return !service.busy(); });
+  const auto& snapshot = service.snapshot();
+  TEST_CHECK(snapshot.results.size() == 2);
+  TEST_CHECK(std::ranges::all_of(snapshot.results, [](const auto& result) {
+    return result.outcome == luciole::TrashOutcome::Failed;
+  }));
+}
+
 int main() {
   try {
     Fixture fixture;
@@ -552,6 +571,7 @@ int main() {
     rawNames(fixture, pump);
     staleTargetsAndPartialResults(fixture, pump);
     rejectsInvalidRequests(fixture, pump);
+    remoteSelectionsStageServerSide(fixture, pump);
     cancellationAndLifetime(fixture, pump);
     permissionFailure(fixture, pump);
     monitoredSelection(fixture, pump);

@@ -8,6 +8,7 @@
 #include "operations/trash_item.h"
 
 #include <atomic>
+#include <filesystem>
 #include <set>
 #include <unistd.h>
 
@@ -119,6 +120,43 @@ struct luciole::RestoreService::State {
     );
     return choice.value_or(TransferConflictChoice::Cancel);
   }
+  bool offerPermanentDeletion(
+      const std::shared_ptr<State>& owner, const CancelToken& token, const DirectoryEntry& entry,
+      const Location& destination
+  ) {
+    const auto source = entry.location();
+    const auto choice = owner->gate.ask(
+        TransferConflict{
+            0,
+            source,
+            destination,
+            entry.name.empty() ? entry.location().displayName().value_or(i18n::tr("operations.restore-service.item"))
+                               : entry.displayName(),
+            entry.type == FileType::Directory,
+            false,
+            entry.size,
+            std::nullopt,
+            entry.modifiedSeconds,
+            std::nullopt,
+            false,
+            false,
+            {},
+            true
+        },
+        token, [&owner] { notify(owner); }
+    );
+    if (choice != TransferConflictChoice::Replace) {
+      return false;
+    }
+    GError* raw = nullptr;
+    const gboolean removed = g_file_delete(gioFile(source).get(), gioCancellable(token), &raw);
+    const GErrorPtr removeError(raw);
+    if (removed == FALSE) {
+      return false;
+    }
+    removePhysicalTrashInfo(source);
+    return true;
+  }
   static void restore(
       const std::shared_ptr<State>& owner, const CancelToken& token, const DirectoryEntry& entry, RestoreResult& result,
       const std::optional<Location>& folder, const std::optional<FileIdentity>& expectedParent
@@ -126,7 +164,7 @@ struct luciole::RestoreService::State {
     const auto expected = readTrashItemIdentity(entry);
     const auto& trash = entry.trashInfo();
     const auto source = entry.location();
-    if (!isTopLevelTrashItem(source) || (!folder && (!trash.original || !trash.original->nativePath()))) {
+    if ((!isTopLevelTrashItem(source) && !isPhysicalTrashItem(source)) || (!folder && !trash.original)) {
       throwFileError(
           FileErrorKind::InvalidArgument, i18n::tr("operations.restore-service.this-item-has-no-usable-original")
       );
@@ -176,17 +214,30 @@ struct luciole::RestoreService::State {
         return;
       }
       GError* raw = nullptr;
-      auto flags = static_cast<GFileCopyFlags>(
-          G_FILE_COPY_NOFOLLOW_SYMLINKS
-          | G_FILE_COPY_NO_FALLBACK_FOR_MOVE
-          | (replace ? G_FILE_COPY_OVERWRITE : G_FILE_COPY_NONE)
+      const auto baseFlags = static_cast<GFileCopyFlags>(
+          G_FILE_COPY_NOFOLLOW_SYMLINKS | (replace ? G_FILE_COPY_OVERWRITE : G_FILE_COPY_NONE)
       );
-      // Observe cancellation between complete provider moves, never midway through publication.
-      const bool moved =
-          g_file_move(gioFile(source).get(), gioFile(destination).get(), flags, nullptr, nullptr, nullptr, &raw);
+      auto moved = g_file_move(
+          gioFile(source).get(), gioFile(destination).get(),
+          static_cast<GFileCopyFlags>(baseFlags | G_FILE_COPY_NO_FALLBACK_FOR_MOVE), gioCancellable(token), nullptr,
+          nullptr, &raw
+      );
+      auto boundaryMove = false;
+      if (!moved
+          && raw != nullptr
+          && raw->domain == G_IO_ERROR
+          && raw->code == G_IO_ERROR_NOT_SUPPORTED
+          && !token.cancelled()) {
+        g_clear_error(&raw);
+        boundaryMove = true;
+        moved = g_file_move(
+            gioFile(source).get(), gioFile(destination).get(), baseFlags, gioCancellable(token), nullptr, nullptr, &raw
+        );
+      }
       const GErrorPtr error(raw);
       if (moved) {
         result.outcome = RestoreOutcome::Restored;
+        removePhysicalTrashInfo(source);
         return;
       }
       auto failure = error
@@ -198,6 +249,9 @@ struct luciole::RestoreService::State {
             };
       if (!collision(failure.kind)) {
         result.outcome = failedMove(failure.kind);
+        if (result.outcome == RestoreOutcome::Failed && !token.cancelled() && boundaryMove) {
+          owner->offerPermanentDeletion(owner, token, entry, destination);
+        }
         result.error = std::move(failure);
         return;
       }
@@ -298,7 +352,7 @@ bool luciole::RestoreService::startSelection(
   std::set<std::string> sources;
   for (const auto& entry : selection) {
     const auto location = entry.location();
-    if (!isTopLevelTrashItem(location) || !sources.insert(location.uri()).second) {
+    if ((!isTopLevelTrashItem(location) && !isPhysicalTrashItem(location)) || !sources.insert(location.uri()).second) {
       return false;
     }
   }
@@ -343,7 +397,12 @@ bool luciole::RestoreService::startSelection(
               entry.modifiedSeconds = info.modified;
               entry.setIdentity(info.identity().id);
               entry.setEtag(info.etag);
-              const auto original = info.original ? std::optional(Location::fromPath(*info.original)) : std::nullopt;
+              const auto original = info.original
+                  ? std::optional(
+                        info.original->contains("://") ? Location::fromUri(*info.original)
+                                                       : Location::fromPath(*info.original)
+                    )
+                  : std::nullopt;
               entry.setTrash(TrashInfo{.original = original, .deletionDate = info.deleted});
               entry.name = original ? original->basename().value_or("") : entry.location().basename().value_or("");
               const GString display(g_utf8_make_valid(entry.name.data(), static_cast<gssize>(entry.name.size())));

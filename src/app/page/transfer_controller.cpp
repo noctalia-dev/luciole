@@ -676,6 +676,10 @@ void TransferController::syncConflict() {
   if (!conflict) {
     return;
   }
+  if (conflict->permanentDeleteOffer) {
+    showPermanentDeleteOffer(*job, *conflict);
+    return;
+  }
   const bool archive = job->kind() == JobKind::Archive;
   const bool restore = job->kind() == JobKind::Restore;
   const bool permanentReplace = !archive && !restore;
@@ -842,6 +846,75 @@ void TransferController::syncConflict() {
     m_page.popupDispatcher().setFocus(keepBoth->inputArea());
   } else {
     (void)job->resolve(conflict->id, luciole::TransferConflictChoice::Cancel);
+  }
+}
+
+void TransferController::showPermanentDeleteOffer(OperationJob& job, const luciole::TransferConflict& conflict) {
+  const ActiveConflict active{.job = job.id(), .conflict = conflict.id};
+  const float width = m_page.dialogWidth(DialogWidth::Medium);
+  const auto choose = [this, active](luciole::TransferConflictChoice choice) {
+    auto* owner = m_page.jobs().find(active.job);
+    if (owner && owner->resolve(active.conflict, choice, false)) {
+      m_activeConflict.reset();
+      m_page.dismissPopup();
+    }
+  };
+  Button* keepButton = nullptr;
+  auto root = ui::column(
+      {.align = FlexAlign::Stretch},
+      luciole::dialogHeader(
+          i18n::tr("app.transfer-controller.could-not-restore-the-item"), "alert-triangle",
+          [choose] { choose(luciole::TransferConflictChoice::Cancel); }
+      ),
+      ui::label(
+          {.text = conflict.name,
+           .maxWidth = width - 24.0F,
+           .maxLines = 2,
+           .configure = [](Label& name) { name.setUseMarkup(false); }}
+      ),
+      ui::label(
+          {.text = luciole::locationEditText(conflict.destination),
+           .fontSize = Style::fontSizeCaption,
+           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+           .maxWidth = width - 24.0F,
+           .maxLines = 2,
+           .configure = [](Label& path) { path.setUseMarkup(false); }}
+      ),
+      ui::separator({}),
+      ui::label(
+          {.text = i18n::tr("app.transfer-controller.item-still-in-trash-keep-or-delete"),
+           .maxWidth = width - 24.0F,
+           .maxLines = 3}
+      ),
+      ui::row(
+          {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
+          ui::button(
+              {.out = &keepButton,
+               .text = i18n::tr("app.transfer-controller.keep-in-trash"),
+               .variant = ButtonVariant::Primary,
+               .onClick = [choose] { choose(luciole::TransferConflictChoice::Skip); }}
+          ),
+          ui::button(
+              {.text = i18n::tr("browser.action-registry.delete-permanently"),
+               .variant = ButtonVariant::Destructive,
+               .onClick = [choose] { choose(luciole::TransferConflictChoice::Replace); }}
+          )
+      )
+  );
+  luciole::applyDialogStyle(*root);
+  m_page.showDialog(std::move(root), DialogWidth::Medium);
+  if (m_page.popupSurface() != nullptr) {
+    m_page.activePopup().bind(ActivePopup::Kind::TransferConflict, [this] {
+      if (const auto shown = std::exchange(m_activeConflict, std::nullopt)) {
+        if (auto* owner = m_page.jobs().find(shown->job)) {
+          (void)owner->resolve(shown->conflict, luciole::TransferConflictChoice::Cancel);
+        }
+      }
+    });
+    m_activeConflict = active;
+    m_page.popupDispatcher().setFocus(keepButton->inputArea());
+  } else {
+    (void)job.resolve(conflict.id, luciole::TransferConflictChoice::Cancel);
   }
 }
 

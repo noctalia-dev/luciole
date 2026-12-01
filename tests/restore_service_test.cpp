@@ -380,6 +380,69 @@ namespace {
         && read(backing(redirected)) == "restore here"
     );
   }
+  void physicalTrashRestore(Pump& pump) {
+    Fixture fixture;
+    const auto trashRoot = fixture.root / ".Trash-1000";
+    fs::create_directories(trashRoot / "files");
+    fs::create_directories(trashRoot / "info");
+    fs::create_directory(fixture.root / "sub");
+    write(trashRoot / "files" / "note.txt", "trashed body");
+    write(
+        trashRoot / "info" / "note.txt.trashinfo", "[Trash Info]\nPath=sub/note.txt\nDeletionDate=2026-01-02T03:04:05\n"
+    );
+    auto entries = pump.listing(luciole::Location::fromPath(trashRoot / "files"));
+    TEST_CHECK(entries.size() == 1);
+    const auto& entry = entries.front();
+    TEST_CHECK(entry.trashInfo().original == luciole::Location::fromPath((fixture.root / "sub/note.txt").native()));
+    TEST_CHECK(entry.trashInfo().deletionDate == std::optional<std::string>("2026-01-02T03:04:05"));
+    luciole::RestoreService service;
+    TEST_CHECK(service.start({entry}));
+    pump.done(service);
+    TEST_CHECK(service.results().front().outcome == O::Restored);
+    TEST_CHECK(read(fixture.root / "sub/note.txt") == "trashed body");
+    TEST_CHECK(!fs::exists(trashRoot / "files/note.txt"));
+    TEST_CHECK(!fs::exists(trashRoot / "info/note.txt.trashinfo"));
+  }
+  void crossDeviceRestore(Pump& pump) {
+    const fs::path shm = "/dev/shm/luciole-restore-" + std::to_string(::getpid());
+    std::error_code ec;
+    fs::remove_all(shm, ec);
+    const Fixture fixture;
+    write(fixture.root / "far.txt", "cross device body");
+    trash(fixture.root / "far.txt");
+    const auto entry = pump.trashed(fixture.root / "far.txt");
+    fs::create_directories(shm / "target", ec);
+    fs::permissions(shm / "target", fs::perms::owner_read | fs::perms::owner_exec, ec);
+    fs::create_directories(shm / "open");
+    luciole::RestoreService service;
+    TEST_CHECK(service.move({entry.location()}, luciole::Location::fromPath((shm / "target").native())));
+    pump.until([&] { return service.conflict().has_value() || !service.busy(); });
+    TEST_CHECK(service.conflict() && service.conflict()->permanentDeleteOffer);
+    TEST_CHECK(service.resolve(service.conflict()->id, C::Replace));
+    pump.done(service);
+    TEST_CHECK(service.results().front().outcome == O::Failed);
+    const auto emptied = pump.listing(luciole::Location::trash());
+    TEST_CHECK(std::ranges::none_of(emptied, [&](const auto& item) {
+      return item.trashInfo().original == luciole::Location::fromPath((fixture.root / "far.txt").native());
+    }));
+    fs::permissions(shm / "target", fs::perms::owner_all, ec);
+    TEST_CHECK(fs::is_empty(shm / "target", ec));
+    write(fixture.root / "kept.txt", "kept body");
+    trash(fixture.root / "kept.txt");
+    const auto kept = pump.trashed(fixture.root / "kept.txt");
+    TEST_CHECK(service.move({kept.location()}, luciole::Location::fromPath((shm / "target").native())));
+    pump.until([&] { return service.conflict().has_value() || !service.busy(); });
+    TEST_CHECK(service.conflict() && service.conflict()->permanentDeleteOffer);
+    TEST_CHECK(service.resolve(service.conflict()->id, C::Skip));
+    pump.done(service);
+    TEST_CHECK(service.results().front().outcome == O::Failed);
+    TEST_CHECK(read(backing(kept)) == "kept body");
+    TEST_CHECK(service.move({kept.location()}, luciole::Location::fromPath((shm / "open").native())));
+    pump.done(service);
+    TEST_CHECK(service.results().front().outcome == O::Restored);
+    TEST_CHECK(read(shm / "open/kept.txt") == "kept body");
+    fs::remove_all(shm, ec);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -392,6 +455,8 @@ int main(int argc, char** argv) {
       changedMoveDestination(pump);
       conflicts(pump);
       failuresAndCancellation(pump);
+      physicalTrashRestore(pump);
+      crossDeviceRestore(pump);
     } else {
       TEST_CHECK(argc == 1);
       guardsAndUnavailable(pump);

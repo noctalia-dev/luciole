@@ -303,6 +303,11 @@ namespace luciole {
       auto trash = readTrashInfo(info);
       entry.setParentDisplayName(trashOriginalParentText(trash));
       entry.setTrash(std::move(trash));
+    } else if (const auto trashDirs = physicalTrashFolders(*folder)) {
+      if (const auto trash = readPhysicalTrashInfo(*trashDirs, name)) {
+        entry.setParentDisplayName(trashOriginalParentText(*trash));
+        entry.setTrash(trash);
+      }
     }
     entry.details = readEntryMetadata(info);
     if (folder->isRecent()) {
