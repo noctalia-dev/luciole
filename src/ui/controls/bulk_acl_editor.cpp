@@ -1,5 +1,6 @@
 #include "ui/controls/bulk_acl_editor.h"
 
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/card_style.h"
 #include "ui/controls/input.h"
@@ -7,7 +8,6 @@
 #include "ui/controls/segmented.h"
 
 #include <algorithm>
-#include <format>
 
 namespace {
   constexpr std::array tags{
@@ -25,10 +25,10 @@ namespace {
     }
     return {value, mask};
   }
-  std::vector<ui::SegmentedOption> options(std::initializer_list<const char*> labels) {
+  std::vector<ui::SegmentedOption> options(std::initializer_list<const char*> labelKeys) {
     std::vector<ui::SegmentedOption> result;
-    for (const auto* label : labels) {
-      result.push_back({.label = label, .glyph = {}, .tooltip = {}});
+    for (const auto* key : labelKeys) {
+      result.push_back({.label = i18n::tr(key), .glyph = {}, .tooltip = {}});
     }
     return result;
   }
@@ -39,8 +39,7 @@ BulkAclEditor::BulkAclEditor(std::function<void()> changed) : m_changed(std::mov
   setGap(Style::spaceMd);
   addChild(
       ui::label(
-          {.text = "Keep preserves each item's rules. Changes apply only to the selected items, without visiting "
-                   "folder contents.",
+          {.text = i18n::tr("ui.bulk-acl-editor.keep-preserves-each-items-rules"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxLines = 3}
@@ -56,7 +55,7 @@ BulkAclEditor::BulkAclEditor(std::function<void()> changed) : m_changed(std::mov
 }
 void BulkAclEditor::changed(bool rebuild) {
   m_rebuild |= rebuild;
-  m_status->setText(canApply() ? "Unsaved ACL changes. Unrelated rules will be preserved." : "");
+  m_status->setText(canApply() ? i18n::tr("ui.bulk-acl-editor.unsaved-acl-changes-unrelated-rules") : "");
   m_status->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
   m_changed();
 }
@@ -121,9 +120,9 @@ void BulkAclEditor::sync(const luciole::PermissionSnapshot& snapshot) {
     m_rebuild = true;
   }
   m_summary->setText(
-      std::format(
-          "{} readable ACLs · {} editable · {} unavailable or unknown", inspected, editable,
-          snapshot.results ? snapshot.results->size() - inspected : 0
+      i18n::tr(
+          "ui.bulk-acl-editor.readable-acls-editable-unavailable-or-unknown", "readable", inspected, "editable",
+          editable, "unknown", snapshot.results ? snapshot.results->size() - inspected : 0
       )
   );
   m_summary->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
@@ -139,19 +138,20 @@ void BulkAclEditor::rebuild() {
                            Flex& parent, const std::array<std::size_t, 3>& values, bool enabled,
                            const std::function<void(std::size_t, std::size_t)>& change
                        ) {
-    constexpr std::array names{"Read", "Write", "Execute"};
+    constexpr std::array names{"ui.bulk-acl-editor.read", "ui.bulk-acl-editor.write", "ui.bulk-acl-editor.execute"};
     for (std::size_t bit = 0; bit < names.size(); ++bit) {
       parent.addChild(
           ui::row(
               {.align = FlexAlign::Center, .gap = Style::spaceSm, .paddingV = 2.0F},
               ui::label(
-                  {.text = names[bit],
+                  {.text = i18n::tr(names[bit]),
                    .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
                    .minWidth = 104,
                    .maxWidth = 104}
               ),
               ui::segmented(
-                  {.options = options({"Keep", "Allow", "Deny"}),
+                  {.options =
+                       options({"ui.bulk-acl-editor.keep", "ui.bulk-acl-editor.allow", "ui.bulk-acl-editor.deny"}),
                    .selectedIndex = values[bit],
                    .enabled = m_ready && enabled,
                    .equalSegmentWidths = true,
@@ -166,9 +166,9 @@ void BulkAclEditor::rebuild() {
       );
     }
   };
-  const auto caption = [](const char* text) {
+  const auto caption = [](const char* key) {
     return ui::label(
-        {.text = text,
+        {.text = i18n::tr(key),
          .fontSize = Style::fontSizeCaption,
          .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
          .maxLines = 4}
@@ -184,11 +184,19 @@ void BulkAclEditor::rebuild() {
   for (std::size_t index = 0; index < m_lists.size(); ++index) {
     auto& list = m_lists[index];
     Flex* body = nullptr;
-    m_rows->addChild(luciole::card(index == 0 ? "Rules" : "Defaults for New Items in Folders", &body));
+    m_rows->addChild(
+        luciole::card(
+            i18n::tr(index == 0 ? "ui.bulk-acl-editor.rules" : "ui.bulk-acl-editor.defaults-for-new-items-in-folders"),
+            &body
+        )
+    );
     if (index == 1) {
       body->addChild(
           ui::segmented(
-              {.options = options({"Keep", "Edit Existing", "Create", "Remove"}),
+              {.options = options(
+                   {"ui.bulk-acl-editor.keep", "ui.bulk-acl-editor.edit-existing", "common.create",
+                    "ui.bulk-acl-editor.remove"}
+               ),
                .selectedIndex = static_cast<std::size_t>(m_defaults),
                .enabled = m_ready,
                .equalSegmentWidths = true,
@@ -198,10 +206,7 @@ void BulkAclEditor::rebuild() {
                }}
           )
       );
-      body->addChild(caption(
-          "Edit existing preserves absent defaults. Create starts from each folder's updated rules when defaults are "
-          "absent. Files and existing children are unaffected."
-      ));
+      body->addChild(caption("ui.bulk-acl-editor.edit-existing-preserves-absent-defaults"));
       if (m_defaults == luciole::AclDefaultPolicy::Keep || m_defaults == luciole::AclDefaultPolicy::Remove) {
         continue;
       }
@@ -212,9 +217,16 @@ void BulkAclEditor::rebuild() {
         *roles,
         ui::row(
             {.align = FlexAlign::Center, .gap = Style::spaceSm, .paddingV = 2.0F},
-            ui::label({.text = "Mask", .fontWeight = FontWeight::SemiBold, .minWidth = 104, .maxWidth = 104}),
+            ui::label(
+                {.text = i18n::tr("ui.bulk-acl-editor.mask"),
+                 .fontWeight = FontWeight::SemiBold,
+                 .minWidth = 104,
+                 .maxWidth = 104}
+            ),
             ui::segmented(
-                {.options = options({"Keep", "Recalculate", "Remove Unused"}),
+                {.options = options(
+                     {"ui.bulk-acl-editor.keep", "ui.bulk-acl-editor.recalculate", "ui.bulk-acl-editor.remove-unused"}
+                 ),
                  .selectedIndex = static_cast<std::size_t>(list.mask),
                  .enabled = m_ready,
                  .equalSegmentWidths = true,
@@ -226,16 +238,16 @@ void BulkAclEditor::rebuild() {
             )
         )
     );
-    roles->addChild(caption(
-        "Keep preserves masks; a newly required mask starts with owning-group rights. Recalculate may widen effective "
-        "access. Remove unused requires no named rules and restores owning-group rights."
-    ));
-    constexpr std::array names{"Owner", "Owning Group", "Others", "Mask Rights"};
+    roles->addChild(caption("ui.bulk-acl-editor.keep-preserves-masks-newly-required-mask"));
+    constexpr std::array names{
+        "ui.bulk-acl-editor.owner", "ui.bulk-acl-editor.owning-group", "ui.bulk-acl-editor.others",
+        "ui.bulk-acl-editor.mask-rights"
+    };
     for (std::size_t role = 0; role < tags.size(); ++role) {
       if (tags[role] == luciole::AclTag::Mask && list.mask != luciole::AclMaskPolicy::Keep) {
         continue;
       }
-      section(*roles, ui::label({.text = names[role], .fontWeight = FontWeight::SemiBold}));
+      section(*roles, ui::label({.text = i18n::tr(names[role]), .fontWeight = FontWeight::SemiBold}));
       bitRows(*roles, list.bits[role], true, [this, index, role](std::size_t bit, std::size_t value) {
         m_lists[index].bits[role][bit] = value;
         changed(false);
@@ -248,14 +260,16 @@ void BulkAclEditor::rebuild() {
           ui::row(
               {.align = FlexAlign::Center, .gap = Style::spaceSm},
               ui::label(
-                  {.text = value.tag == luciole::AclTag::User ? "User" : "Group",
+                  {.text = i18n::tr(
+                       value.tag == luciole::AclTag::User ? "ui.bulk-acl-editor.user" : "ui.bulk-acl-editor.group"
+                   ),
                    .fontWeight = FontWeight::SemiBold,
                    .minWidth = 104,
                    .maxWidth = 104}
               ),
               ui::input(
                   {.value = value.account,
-                   .placeholder = "Name or numeric ID",
+                   .placeholder = i18n::tr("ui.bulk-acl-editor.name-or-numeric-id"),
                    .enabled = m_ready,
                    .flexGrow = 1,
                    .onChange =
@@ -271,7 +285,7 @@ void BulkAclEditor::rebuild() {
                   {.glyph = "x",
                    .enabled = m_ready,
                    .variant = ButtonVariant::Ghost,
-                   .tooltip = "Discard this rule change",
+                   .tooltip = i18n::tr("ui.bulk-acl-editor.discard-this-rule-change"),
                    .onClick = [this, index, rule] {
                      if (!m_ready || m_rebuild) {
                        return;
@@ -285,7 +299,7 @@ void BulkAclEditor::rebuild() {
       );
       roles->addChild(
           ui::segmented(
-              {.options = options({"Set Bits", "Remove Rule"}),
+              {.options = options({"ui.bulk-acl-editor.set-bits", "ui.bulk-acl-editor.remove-rule"}),
                .selectedIndex = value.remove ? 1U : 0U,
                .enabled = m_ready,
                .equalSegmentWidths = true,
@@ -307,7 +321,7 @@ void BulkAclEditor::rebuild() {
     for (const bool user : {true, false}) {
       actions->addChild(
           ui::button(
-              {.text = user ? "Add User Rule" : "Add Group Rule",
+              {.text = i18n::tr(user ? "ui.bulk-acl-editor.add-user-rule" : "ui.bulk-acl-editor.add-group-rule"),
                .glyph = user ? "user-plus" : "users-plus",
                .controlHeight = Style::controlHeightSm,
                .enabled = m_ready && list.named.size() < luciole::maxAclEntries - tags.size(),

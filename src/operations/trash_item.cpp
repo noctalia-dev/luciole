@@ -1,6 +1,7 @@
 #include "operations/trash_item.h"
 
 #include "fs/gio_interop.h"
+#include "i18n/i18n.h"
 
 #include <set>
 #include <string_view>
@@ -36,7 +37,7 @@ namespace {
     };
   }
 
-  [[noreturn]] void throwGio(const luciole::GErrorPtr& error, const char* fallback) {
+  [[noreturn]] void throwGio(const luciole::GErrorPtr& error, const std::string& fallback) {
     if (error) {
       throw luciole::FileErrorException(luciole::fileError(*error));
     }
@@ -46,7 +47,9 @@ namespace {
 
 luciole::TrashItemIdentity luciole::TrashItemInfo::identity() const {
   if (!id || type == FileType::Unknown) {
-    throwFileError(FileErrorKind::Unsupported, "The trash service cannot identify these items safely.");
+    throwFileError(
+        FileErrorKind::Unsupported, i18n::tr("operations.trash-item.trash-service-cannot-identify-these-items")
+    );
   }
   return {.id = *id, .type = type, .symlink = symlink, .etag = etag, .original = original, .deleted = deleted};
 }
@@ -58,7 +61,9 @@ bool luciole::isTopLevelTrashItem(const Location& location) {
 luciole::TrashItemIdentity luciole::readTrashItemIdentity(const DirectoryEntry& entry) {
   auto identity = entry.identity();
   if (!identity || entry.type == FileType::Unknown) {
-    throwFileError(FileErrorKind::Unsupported, "The trash service cannot identify these items safely.");
+    throwFileError(
+        FileErrorKind::Unsupported, i18n::tr("operations.trash-item.trash-service-cannot-identify-these-items")
+    );
   }
   return {
       .id = std::move(*identity),
@@ -78,7 +83,7 @@ luciole::TrashItemInfo luciole::queryTrashItem(const Location& location, const C
   ));
   const GErrorPtr error(raw);
   if (!info) {
-    throwGio(error, "Could not read the item.");
+    throwGio(error, i18n::tr("operations.trash-item.could-not-read-item"));
   }
   return readInfo(info.get());
 }
@@ -92,7 +97,7 @@ std::vector<luciole::TrashItem> luciole::listTrashItems(const CancelToken& token
   ));
   const GErrorPtr error(raw);
   if (!enumerator) {
-    throwGio(error, "Could not read Trash.");
+    throwGio(error, i18n::tr("operations.trash-item.could-not-read-trash"));
   }
   std::vector<TrashItem> items;
   std::set<std::string> names;
@@ -113,11 +118,11 @@ std::vector<luciole::TrashItem> luciole::listTrashItems(const CancelToken& token
         || std::string_view(name) == "."
         || std::string_view(name) == ".."
         || !names.insert(name).second) {
-      throwFileError(FileErrorKind::Other, "The trash service returned an invalid item.");
+      throwFileError(FileErrorKind::Other, i18n::tr("operations.trash-item.trash-service-returned-invalid-item"));
     }
     auto location = trash.child(name);
     if (!location.isTrash() || location.parent() != trash) {
-      throwFileError(FileErrorKind::Other, "The trash service returned an item outside Trash.");
+      throwFileError(FileErrorKind::Other, i18n::tr("operations.trash-item.trash-service-returned-item-outside-trash"));
     }
     const char* display = g_file_info_get_display_name(info.get());
     const GString valid(g_utf8_make_valid(display != nullptr ? display : name, -1));
@@ -127,7 +132,7 @@ std::vector<luciole::TrashItem> luciole::listTrashItems(const CancelToken& token
   const bool closed = g_file_enumerator_close(enumerator.get(), gioCancellable(token), &raw);
   const GErrorPtr closeError(raw);
   if (!closed) {
-    throwGio(closeError, "Could not finish reading Trash.");
+    throwGio(closeError, i18n::tr("operations.trash-item.could-not-finish-reading-trash"));
   }
   return items;
 }

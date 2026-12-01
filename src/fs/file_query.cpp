@@ -4,6 +4,7 @@
 #include "fs/custom_icons.h"
 #include "fs/gio_interop.h"
 #include "fs/native_listing.h"
+#include "i18n/i18n.h"
 
 #include <cerrno>
 #include <format>
@@ -188,7 +189,7 @@ void luciole::queryFileType(
         token,
         [path = *path, token] {
           if (token.cancelled()) {
-            throwFileError(FileErrorKind::Cancelled, "Cancelled");
+            throwFileError(FileErrorKind::Cancelled, i18n::tr("common.cancelled"));
           }
           struct stat info{};
           if (::stat(path.c_str(), &info) < 0) {
@@ -223,10 +224,7 @@ void luciole::queryFileType(
           (*done)(std::unexpected(fileError(*error)));
         } else if (g_file_info_get_file_type(info.get()) == G_FILE_TYPE_SYMBOLIC_LINK) {
           (*done)(std::unexpected(
-              FileError{
-                  FileErrorKind::Unavailable,
-                  "The symbolic link target is unavailable. It may be missing or contain a link loop."
-              }
+              FileError{FileErrorKind::Unavailable, i18n::tr("fs.file-query.symbolic-link-target-unavailable-it-may")}
           ));
         } else {
           (*done)(fileType(g_file_info_get_file_type(info.get())));
@@ -255,7 +253,9 @@ void luciole::queryFilesystemFacts(
           return;
         }
         if (error || info == nullptr) {
-          (*done)(std::unexpected(error ? fileError(*error) : FileError{FileErrorKind::Other, "Unknown error."}));
+          (*done)(std::unexpected(
+              error ? fileError(*error) : FileError{FileErrorKind::Other, i18n::tr("common.unknown-error")}
+          ));
           return;
         }
         const char* type = g_file_info_get_attribute_string(info.get(), G_FILE_ATTRIBUTE_FILESYSTEM_TYPE);

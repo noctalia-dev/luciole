@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <string>
 #include <string_view>
 #include <variant>
 
@@ -180,7 +181,7 @@ public:
   bool canUndo() const;
   bool canRedo() const;
   bool batchRenameHistory() const { return m_batchRenameReceipt != nullptr; }
-  std::string_view historyLabel(bool redo) const;
+  std::string historyLabel(bool redo) const;
   bool replayHistory(luciole::TabId page, bool redo);
   std::vector<luciole::JobActivity> activities() const;
   std::shared_ptr<const std::string> activityReport(luciole::JobId id) const;
@@ -235,7 +236,7 @@ public:
   bool owns(const OperationJob& job) const { return m_hub.owner(job) == m_page; }
   // False once the page left its window (closed tab or pane, closed window): its dialogs close for good.
   bool attached() const { return m_hub.attached(m_page); }
-  std::string_view historyLabel(bool redo) const { return m_hub.historyLabel(redo); }
+  std::string historyLabel(bool redo) const { return m_hub.historyLabel(redo); }
   // An owned job by id, or null.
   OperationJob* find(luciole::JobId id) const {
     auto* job = m_hub.find(id);

@@ -4,13 +4,13 @@
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
 #include "fs/systemd_mounts.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdlib>
 #include <fcntl.h>
-#include <format>
 #include <gio/gunixmounts.h>
 #include <linux/magic.h>
 #include <map>
@@ -42,11 +42,11 @@ namespace {
     std::unique_lock lock(mutex, std::defer_lock);
     while (!lock.try_lock_for(std::chrono::milliseconds(50))) {
       if (token.cancelled()) {
-        luciole::throwFileError(luciole::FileErrorKind::Cancelled, "Cancelled.");
+        luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
       }
     }
     if (token.cancelled()) {
-      luciole::throwFileError(luciole::FileErrorKind::Cancelled, "Cancelled.");
+      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
     }
     return lock;
   }
@@ -288,7 +288,7 @@ namespace {
     );
     auto configuration = luciole::readSystemdMounts(bus.get(), token);
     if (token.cancelled()) {
-      luciole::throwFileError(luciole::FileErrorKind::Cancelled, "Cancelled.");
+      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
     }
     const std::scoped_lock lock(cache.mutex);
     if (!cache.known) {
@@ -329,7 +329,8 @@ namespace {
     const auto slot = lockTimed(*slotMutex, token);
     if (luciole::mountState(config, luciole::readMountedFilesystems()) == luciole::SystemMountState::Unavailable) {
       luciole::throwFileError(
-          luciole::FileErrorKind::NotMounted, std::format("The system automount at {} is unavailable.", config.path)
+          luciole::FileErrorKind::NotMounted,
+          i18n::tr("fs.system-mounts.system-automount-at-unavailable", "path", config.path)
       );
     }
     auto directory = luciole::checkedFd(::open((config.path + "/.").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
@@ -340,11 +341,12 @@ namespace {
     if (luciole::mountState(config, luciole::readMountedFilesystems()) != luciole::SystemMountState::Mounted
         || !shareFilesystem(config.type, filesystem)) {
       luciole::throwFileError(
-          luciole::FileErrorKind::NotMounted, std::format("The expected share is not mounted at {}.", config.path)
+          luciole::FileErrorKind::NotMounted,
+          i18n::tr("fs.system-mounts.expected-share-not-mounted-at", "path", config.path)
       );
     }
     if (token.cancelled()) {
-      luciole::throwFileError(luciole::FileErrorKind::Cancelled, "Cancelled.");
+      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
     }
     return directory;
   }

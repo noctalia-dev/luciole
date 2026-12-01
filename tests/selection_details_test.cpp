@@ -39,9 +39,9 @@ namespace {
     return result;
   }
   std::string value(const luciole::SelectionDetailsService& service, const std::string& label) {
-    for (const auto& [key, text] : service.fields()) {
-      if (key == label) {
-        return text;
+    for (const auto& fact : service.fields()) {
+      if (fact.label == label) {
+        return fact.value;
       }
     }
     return {};

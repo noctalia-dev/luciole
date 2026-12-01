@@ -6,6 +6,7 @@
 #include "browser/browser_controller.h"
 #include "config/settings.h"
 #include "core/deferred_call.h"
+#include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/render_context.h"
 #include "thumbnails/preview_service.h"
@@ -77,7 +78,7 @@ void PreviewController::openPreviewed(bool with) {
       return;
     }
     if (!m_page.actionState(with ? Action::OpenWith : Action::Open, request).enabled) {
-      m_page.actionError("The previewed item changed. Select it again.");
+      m_page.actionError(i18n::tr("app.preview-controller.previewed-item-changed-select-it-again"));
       return;
     }
     if (with) {

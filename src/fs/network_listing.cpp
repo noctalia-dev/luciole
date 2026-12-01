@@ -3,6 +3,7 @@
 #include "fs/background_job.h"
 #include "fs/directory_session.h"
 #include "fs/ws_discovery.h"
+#include "i18n/i18n.h"
 
 #include <map>
 #include <set>
@@ -53,8 +54,10 @@ struct luciole::NetworkListing::State : std::enable_shared_from_this<State> {
     snapshot.loading = native.searching || (local.status == DirectoryStatus::Loading && local.entries.empty());
     snapshot.warning = native.error;
     if (!snapshot.warning && local.error) {
-      snapshot.warning =
-          FileError{FileErrorKind::Unavailable, "DNS-SD discovery is unavailable: " + local.error->message};
+      snapshot.warning = FileError{
+          FileErrorKind::Unavailable,
+          i18n::tr("fs.network-listing.dns-sd-discovery-unavailable", "error", local.error->message)
+      };
     }
     std::set<std::string> destinations;
     for (const auto& server : native.servers) {

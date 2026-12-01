@@ -33,6 +33,9 @@ jobs:
       - name: Check palette role alpha
         run: just role-alpha-check
 
+      - name: Check translation keys
+        run: just i18n-check
+
   build:
     name: Build and test (debug)
     runs-on: ubuntu-latest

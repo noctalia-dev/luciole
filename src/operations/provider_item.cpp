@@ -1,6 +1,7 @@
 #include "operations/provider_item.h"
 
 #include "fs/filename.h"
+#include "i18n/i18n.h"
 
 #include <set>
 #include <string_view>
@@ -13,7 +14,7 @@ namespace {
                                      "etag::value,time::modified,time::modified-usec,time::changed,time::changed-usec";
   void check(const CancelToken& token) {
     if (token.cancelled()) {
-      throwFileError(FileErrorKind::Cancelled, "Operation cancelled.");
+      throwFileError(FileErrorKind::Cancelled, i18n::tr("operations.provider-item.operation-cancelled"));
     }
   }
   [[noreturn]] void fail(GError* raw) {
@@ -31,7 +32,9 @@ namespace {
       fail(error);
     }
     if (!readFileIdentity(info.get())) {
-      throwFileError(FileErrorKind::Unsupported, "The provider cannot identify this item safely.");
+      throwFileError(
+          FileErrorKind::Unsupported, i18n::tr("operations.provider-item.provider-cannot-identify-this-item-safely")
+      );
     }
     return info;
   }
@@ -72,7 +75,7 @@ void luciole::ProviderItem::requireCurrent(const CancelToken& token, bool conten
   if (readFileIdentity(m_info.get()) != readFileIdentity(now.get())
       || g_file_info_get_file_type(m_info.get()) != g_file_info_get_file_type(now.get())
       || readIsSymlink(m_info.get()) != readIsSymlink(now.get())) {
-    throwFileError(FileErrorKind::Changed, "The item was moved or replaced. Reopen this action.");
+    throwFileError(FileErrorKind::Changed, i18n::tr("operations.provider-item.item-was-moved-or-replaced-reopen"));
   }
   if (!content) {
     return;
@@ -84,7 +87,7 @@ void luciole::ProviderItem::requireCurrent(const CancelToken& token, bool conten
       const GString before(g_file_info_get_attribute_as_string(m_info.get(), attribute));
       const GString after(g_file_info_get_attribute_as_string(now.get(), attribute));
       if (!after || std::string_view(before.get()) != after.get()) {
-        throwFileError(FileErrorKind::Changed, "The item changed. Reopen this action.");
+        throwFileError(FileErrorKind::Changed, i18n::tr("operations.provider-item.item-changed-reopen-this-action"));
       }
     }
   }
@@ -97,7 +100,7 @@ luciole::Location luciole::createProviderItem(
   nameCheck(name);
   parent.requireCurrent(token, false);
   if (!parent.directory()) {
-    throwFileError(FileErrorKind::NotDirectory, "The destination is not a folder.");
+    throwFileError(FileErrorKind::NotDirectory, i18n::tr("operations.provider-item.destination-is-not-folder"));
   }
   const auto destination = parent.location().child(name);
   GError* error = nullptr;
@@ -132,12 +135,19 @@ luciole::Location luciole::createProviderItem(
     (void)g_output_stream_close(G_OUTPUT_STREAM(stream.get()), nullptr, nullptr);
     try {
       if (!owned) {
-        throwFileError(FileErrorKind::Changed, "The temporary file could not be identified.");
+        throwFileError(
+            FileErrorKind::Changed, i18n::tr("operations.provider-item.temporary-file-could-not-be-identified")
+        );
       }
       parent.requireCurrent(CancelToken{}, false);
       erase(*owned, CancelToken{});
     } catch (...) {
-      throwFileError(FileErrorKind::Other, original.message + " Temporary data remains at " + temporary.uri());
+      throwFileError(
+          FileErrorKind::Other,
+          original.message
+              + " "
+              + i18n::tr("operations.provider-item.temporary-data-remains-at", "path", temporary.uri())
+      );
     }
     throw FileErrorException(original);
   }
@@ -148,7 +158,9 @@ luciole::renameProviderItem(const ProviderItem& source, const std::string& name,
   nameCheck(name);
   const auto parentLocation = source.location().parent();
   if (!parentLocation) {
-    throwFileError(FileErrorKind::InvalidArgument, "The filesystem root cannot be renamed.");
+    throwFileError(
+        FileErrorKind::InvalidArgument, i18n::tr("operations.provider-item.filesystem-root-cannot-be-renamed")
+    );
   }
   const ProviderItem parent(*parentLocation, token, true);
   const auto destination = parentLocation->child(name);
@@ -180,11 +192,16 @@ void luciole::deleteProviderTree(const ProviderItem& root, const CancelToken& to
     const auto identity = *readFileIdentity(query(tree[index].item.location(), token, false).get());
     // Refuse before deleting anything: a mounted filesystem inside the tree is never emptied.
     if (identity.filesystem != rootFilesystem.value_or(identity.filesystem)) {
-      throwFileError(FileErrorKind::NotMounted, "Cannot permanently delete a folder containing a mount point.");
+      throwFileError(
+          FileErrorKind::NotMounted,
+          i18n::tr("operations.provider-item.cannot-permanently-delete-folder-containing-mount")
+      );
     }
     rootFilesystem = identity.filesystem;
     if (!folders.emplace(identity.filesystem, identity.file).second) {
-      throwFileError(FileErrorKind::WouldRecurse, "The folder contains a filesystem cycle.");
+      throwFileError(
+          FileErrorKind::WouldRecurse, i18n::tr("operations.provider-item.folder-contains-filesystem-cycle")
+      );
     }
     const auto location = tree[index].item.location();
     GError* error = nullptr;
@@ -208,7 +225,9 @@ void luciole::deleteProviderTree(const ProviderItem& root, const CancelToken& to
           || std::string_view(name) == "."
           || std::string_view(name) == ".."
           || std::string_view(name).contains('/')) {
-        throwFileError(FileErrorKind::InvalidArgument, "The provider returned an invalid filename.");
+        throwFileError(
+            FileErrorKind::InvalidArgument, i18n::tr("operations.provider-item.provider-returned-invalid-filename")
+        );
       }
       tree.push_back({ProviderItem(location.child(name), token), index});
     }

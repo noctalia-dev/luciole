@@ -1,12 +1,17 @@
 #pragma once
 
 #include "fs/directory_session.h"
+#include "model/metadata_role.h"
 
 #include <span>
 #include <utility>
 
 namespace luciole {
-  using SelectionFacts = std::vector<std::pair<std::string, std::string>>;
+  struct SelectionFact {
+    std::string label, value;
+    MetadataRole role = MetadataRole::Other;
+  };
+  using SelectionFacts = std::vector<SelectionFact>;
   // Reads selected entries only, with one worker and one replaceable latest request.
   // Large selections explicitly report the 4096-item inspection limit. No folder traversal.
   class SelectionDetailsService {

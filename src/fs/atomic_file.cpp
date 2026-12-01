@@ -5,6 +5,7 @@
 #include <array>
 #include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <fcntl.h>
 #include <format>
 #include <string_view>
@@ -89,6 +90,27 @@ namespace {
         && a.st_mode == b.st_mode
         && a.st_nlink == b.st_nlink
         && a.st_uid == b.st_uid;
+  }
+
+  // Lock files live in the private, per-login runtime directory, so config folders (and dotfiles they link to) hold
+  // only the target. The parent directory's device and inode name the lock, so every path to one file shares it.
+  // Without a runtime directory the lock sits beside the target.
+  std::expected<Descriptor, std::string> openLock(int parent, const std::string& name) {
+    constexpr int kFlags = O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK;
+    const char* runtime = std::getenv("XDG_RUNTIME_DIR");
+    if (runtime == nullptr || runtime[0] != '/') {
+      return Descriptor(::openat(parent, std::format(".{}.lock", name).c_str(), kFlags, 0600));
+    }
+    struct stat folder{};
+    if (::fstat(parent, &folder) < 0) {
+      return std::unexpected(failure("inspect parent directory"));
+    }
+    auto locks = openParent(std::filesystem::path(runtime) / "luciole" / "locks");
+    if (!locks) {
+      return std::unexpected(std::move(locks.error()));
+    }
+    const auto lockName = std::format("{:x}-{:x}-{}.lock", folder.st_dev, folder.st_ino, name);
+    return Descriptor(::openat(locks->fd, lockName.c_str(), kFlags, 0600));
   }
 
   struct CurrentFile {
@@ -213,10 +235,11 @@ luciole::updateTextFileAtomic(const std::filesystem::path& path, const AtomicTra
     return {.error = std::move(parent.error())};
   }
   const auto name = path.filename().native();
-  const auto lockName = std::format(".{}.lock", name);
-  const Descriptor lock(
-      ::openat(parent->fd, lockName.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600)
-  );
+  auto opened = openLock(parent->fd, name);
+  if (!opened) {
+    return {.error = std::move(opened.error())};
+  }
+  const Descriptor lock = std::move(*opened);
   if (lock.fd < 0) {
     return {.error = failure("open private file lock")};
   }

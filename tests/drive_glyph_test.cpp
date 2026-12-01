@@ -1,9 +1,7 @@
-#include "core/files/resource_paths.h"
 #include "fs/drive_monitor.h"
 #include "test_check.h"
 #include "ui/browser/drive_glyph.h"
 
-#include <cstdlib>
 #include <print>
 
 int main() {
@@ -21,9 +19,6 @@ int main() {
   TEST_CHECK(deviceGlyph("device-watch").empty());
   TEST_CHECK(deviceGlyph("").empty());
 
-  const char* assets = std::getenv("LUCIOLE_ASSETS_DIR");
-  TEST_CHECK(assets != nullptr);
-  paths::setAssetRoots({.application = assets, .library = assets});
   luciole::Drive drive;
   drive.glyph = "server";
   TEST_CHECK(luciole::driveGlyph(drive) == "server");

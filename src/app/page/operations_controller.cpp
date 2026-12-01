@@ -4,6 +4,7 @@
 #include "app/page/active_popup.h"
 #include "app/page/page_context.h"
 #include "clipboard/text_clipboard.h"
+#include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/builders.h"
@@ -21,7 +22,8 @@
 OperationsController::OperationsController(
     PageContext& page, OperationHub& hub, std::function<void(std::uint64_t, bool)> route
 )
-    : m_page(page), m_hub(hub), m_route(std::move(route)) {}
+    : m_page(page), m_hub(hub), m_route(std::move(route)),
+      m_tooltip(i18n::tr("app.operations-controller.file-operations")) {}
 
 std::unique_ptr<Button> OperationsController::buildButton() {
   auto button = ui::button(
@@ -152,8 +154,8 @@ void OperationsController::onFrame() {
   showButtonSpinner(progressing);
   const auto running = std::ranges::find_if(activities, [](const auto& item) { return !item.finished; });
   m_tooltip = active == 1 ? std::format("{} · {}", running->title, running->summary)
-      : active            ? std::format("File operations · {} active", active)
-                          : "File operations";
+      : active            ? i18n::tr("app.operations-controller.file-operations-active", "count", active)
+                          : i18n::tr("app.operations-controller.file-operations");
   // A file picker never shows the button.
   if (!m_page.choosing()) {
     const bool shown = m_buttonMode == luciole::OperationsButton::Always
@@ -207,19 +209,20 @@ void OperationsController::open() {
   // Clear acts now, on the jobs already finished, so it sits with the header controls rather than in a footer.
   auto clearButton = ui::button(
       {.out = &clear,
-       .text = "Clear",
+       .text = i18n::tr("app.operations-controller.clear"),
        .glyph = "clear-all",
        .glyphSize = Style::baseGlyphSize,
        .controlHeight = 24.0F,
        .variant = ButtonVariant::Ghost,
-       .tooltip = "Remove finished operations from the list",
+       .tooltip = i18n::tr("app.operations-controller.remove-finished-operations-from-list"),
        .padding = Style::spaceXs,
        .onClick = [this] { m_hub.clearFinishedActivities(); }}
   );
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
       luciole::dialogHeader(
-          "File Operations", "progress", [this] { m_page.dismissPopup(); }, nullptr, std::move(clearButton)
+          i18n::tr("app.operations-controller.file-operations-2"), "progress", [this] { m_page.dismissPopup(); },
+          nullptr, std::move(clearButton)
       ),
       std::move(view)
   );
@@ -335,12 +338,14 @@ void OperationsController::details(std::uint64_t id) {
   );
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
-      luciole::dialogHeader("Operation Details", "info-circle", [this] { m_page.dismissPopup(); }), std::move(body),
-      ui::separator({}),
+      luciole::dialogHeader(
+          i18n::tr("app.operations-controller.operation-details"), "info-circle", [this] { m_page.dismissPopup(); }
+      ),
+      std::move(body), ui::separator({}),
       ui::row(
           {.justify = FlexJustify::End, .gap = Style::spaceSm},
           ui::button(
-              {.text = "Back",
+              {.text = i18n::tr("common.back"),
                .controlHeight = Style::controlHeightSm,
                .variant = ButtonVariant::Default,
                .onClick =
@@ -350,7 +355,7 @@ void OperationsController::details(std::uint64_t id) {
                    }}
           ),
           ui::button(
-              {.text = "Copy Report",
+              {.text = i18n::tr("common.copy-report"),
                .controlHeight = Style::controlHeightSm,
                .enabled = m_page.clipboard().available() && report != nullptr,
                .variant = ButtonVariant::Default,

@@ -10,6 +10,7 @@
 #include "core/ui_phase.h"
 #include "fs/file_query.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "operations/permission_service.h"
 #include "platform/desktop_integration.h"
 #include "render/scene/input_dispatcher.h"
@@ -93,17 +94,18 @@ namespace {
     } else {
       const auto folders = static_cast<std::size_t>(std::ranges::count_if(targets, isFolder));
       const auto files = targets.size() - folders;
-      const auto count = [](std::size_t n, std::string_view one, std::string_view many) {
-        return std::format("{} {}", n, n == 1 ? one : many);
-      };
       icon->bind(
           {.names = {files == 0 ? "folder" : "text-x-generic"}, .filePath = {}, .desktopFile = {}},
           colorSpecFromRole(ColorRole::OnSurface)
       );
-      title = std::format("{} items", targets.size());
-      caption = folders == 0 ? count(files, "file", "files")
-          : files == 0       ? count(folders, "folder", "folders")
-                             : count(files, "file", "files") + ", " + count(folders, "folder", "folders");
+      title = i18n::trp("app.properties-controller.items-count", static_cast<long>(targets.size()));
+      const auto fileCount = [&] {
+        return i18n::trp("app.properties-controller.files-count", static_cast<long>(files));
+      };
+      const auto folderCount = [&] {
+        return i18n::trp("app.properties-controller.folders-count", static_cast<long>(folders));
+      };
+      caption = folders == 0 ? fileCount() : files == 0 ? folderCount() : fileCount() + ", " + folderCount();
     }
     return ui::row(
         {.align = FlexAlign::Center, .gap = Style::spaceMd}, std::move(icon),
@@ -127,7 +129,7 @@ namespace {
              .visible = onChangeIcon != nullptr,
              .participatesInLayout = onChangeIcon != nullptr},
             ui::button({
-                .text = "Change Icon…",
+                .text = i18n::tr("app.properties-controller.change-icon"),
                 .variant = ButtonVariant::Default,
                 .onClick = [onChangeIcon] {
                   if (onChangeIcon) {
@@ -150,7 +152,9 @@ void PropertiesController::showDetails(bool shown) {
   m_permissionResults->setParticipatesInLayout(shown);
   m_permissionScroll->setVisible(!shown);
   m_permissionScroll->setParticipatesInLayout(!shown);
-  m_permissionDetails->setText(shown ? "Back" : "Details…");
+  m_permissionDetails->setText(
+      shown ? i18n::tr("common.back") : i18n::tr("app.properties-controller.details-ellipsis")
+  );
   m_permissionDetails->setGlyph(shown ? "chevron-left" : "");
   m_permissionReport->setVisible(shown);
   m_permissionReport->setParticipatesInLayout(shown);
@@ -209,47 +213,53 @@ void PropertiesController::syncMetadata() {
   }
   auto fields = m_multiple ? luciole::MetadataFields{} : m_metadata.fields();
   if (m_multiple) {
-    for (const auto& [label, value] : m_selectionMetadata.fields()) {
-      fields.push_back({label, value, false});
+    for (const auto& fact : m_selectionMetadata.fields()) {
+      fields.push_back({fact.label, fact.value, false, false, fact.role});
     }
   }
   if (m_job) {
     const auto& snapshot = m_job->service<luciole::PermissionService>().snapshot();
     if (snapshot.info && snapshot.info->current) {
       const auto& info = *snapshot.info;
-      const auto replace = [&](std::string label, std::string value) {
-        const auto found = std::ranges::find(fields, label, &luciole::MetadataField::label);
+      const auto replace = [&](luciole::MetadataRole role, std::string label, std::string value) {
+        const auto found = std::ranges::find(fields, role, &luciole::MetadataField::role);
         if (found != fields.end()) {
           found->value = std::move(value);
         } else {
-          fields.push_back({std::move(label), std::move(value), false});
+          fields.push_back({std::move(label), std::move(value), false, false, role});
         }
       };
       if (!snapshot.multiple || !m_selectionMetadata.busy()) {
-        const char* const unknown = snapshot.unknownItems ? " (some unknown)" : "";
+        const auto withUnknown = [&](const std::string& value) {
+          return snapshot.unknownItems ? i18n::tr("app.properties-controller.value-some-unknown", "value", value)
+                                       : value;
+        };
+        const auto mixed = [] { return i18n::tr("app.properties-controller.mixed"); };
         replace(
-            "Owner",
-            (snapshot.mixedOwner          ? "Mixed"
-                 : info.ownerName.empty() ? std::to_string(info.owner)
-                                          : info.ownerName)
-                + std::string(unknown)
+            luciole::MetadataRole::Owner, i18n::tr("common.owner"),
+            withUnknown(
+                snapshot.mixedOwner          ? mixed()
+                    : info.ownerName.empty() ? std::to_string(info.owner)
+                                             : info.ownerName
+            )
         );
         replace(
-            "Group",
-            (snapshot.mixedGroup          ? "Mixed"
-                 : info.groupName.empty() ? std::to_string(info.group)
-                                          : info.groupName)
-                + std::string(unknown)
+            luciole::MetadataRole::Group, i18n::tr("common.group"),
+            withUnknown(
+                snapshot.mixedGroup          ? mixed()
+                    : info.groupName.empty() ? std::to_string(info.group)
+                                             : info.groupName
+            )
         );
         replace(
-            "Permissions",
-            (snapshot.mixedMode ? "Mixed" : std::format("{:04o}", info.mode & 07777U)) + std::string(unknown)
+            luciole::MetadataRole::Permissions, i18n::tr("common.permissions"),
+            withUnknown(snapshot.mixedMode ? mixed() : std::format("{:04o}", info.mode & 07777U))
         );
       }
     }
   }
   if (m_folderTotals) {
-    std::erase_if(fields, [](const auto& field) { return field.label == "Folder Contents"; });
+    std::erase_if(fields, [](const auto& field) { return field.role == luciole::MetadataRole::FolderContents; });
     if (m_driveRoot) {
       m_folderTotals->setFreeSpace(driveFreeSpace());
     }
@@ -326,30 +336,36 @@ void PropertiesController::sync() {
       m_bulkAclEditor->sync(snapshot);
     }
     m_permissionSave->setEnabled(canApply() && !m_page.operationsBusy());
-    m_permissionSave->setText(snapshot.phase == luciole::PermissionPhase::Saving ? "Saving…" : "Apply");
+    const bool saving = snapshot.phase == luciole::PermissionPhase::Saving;
+    m_permissionSave->setText(saving ? i18n::tr("common.saving") : i18n::tr("app.properties-controller.apply"));
     if (m_permissionResults) {
       m_permissionResults->sync(snapshot.results);
-      const bool saving = snapshot.phase == luciole::PermissionPhase::Saving;
-      m_permissionStatus->setText(
-          permissions.busy()
-              ? (snapshot.cancelRequested ? "Cancelling…"
-                                          : std::format(
-                                                "{} · {} items completed",
-                                                permissions.collecting() ? "Collecting targets (total unknown)"
-                                                    : saving             ? "Applying changes"
-                                                                         : "Reading selection",
-                                                permissions.completed()
-                                            ))
-              : permissionStatusText(snapshot)
-      );
+      if (!permissions.busy()) {
+        m_permissionStatus->setText(permissionStatusText(snapshot));
+      } else if (snapshot.cancelRequested) {
+        m_permissionStatus->setText(i18n::tr("app.properties-controller.cancelling"));
+      } else {
+        const std::string phase = permissions.collecting()
+            ? i18n::tr("app.properties-controller.collecting-targets-total-unknown")
+            : saving ? i18n::tr("app.properties-controller.applying-changes")
+                     : i18n::tr("app.properties-controller.reading-selection");
+        m_permissionStatus->setText(
+            phase
+            + " · "
+            + i18n::trp("app.properties-controller.items-completed", static_cast<long>(permissions.completed()))
+        );
+      }
       if (permissions.collecting() && !snapshot.cancelRequested) {
         m_permissionStatus->setText(
-            std::format("Collecting targets… {} found · total unknown", permissions.completed())
+            i18n::tr("app.properties-controller.collecting-targets-found-total", "count", permissions.completed())
         );
       }
       if (snapshot.recursive && permissions.busy() && !permissions.collecting() && !snapshot.cancelRequested) {
         m_permissionStatus->setText(
-            std::format("Applying changes · {} of {} collected items", permissions.completed(), permissions.total())
+            i18n::tr(
+                "app.properties-controller.applying-changes-of-collected-items", "count", permissions.completed(),
+                "total", permissions.total()
+            )
         );
       }
       m_permissionStatus->setColor(
@@ -422,22 +438,25 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
   if (targets.size() == 1) {
     const auto& entry = targets.front();
     const auto location = entry.location();
-    field("Location", luciole::locationEditText(location));
+    field(i18n::tr("common.location"), luciole::locationEditText(location));
     if (entry.contentType) {
       field("MIME", *entry.contentType);
     }
     if (location.isTrash()) {
       const auto& trash = entry.trashInfo();
-      field("Original", trash.original ? luciole::locationEditText(*trash.original) : "Unknown");
-      field("Deleted", trash.deletionDate.value_or("Unknown"));
+      field(
+          i18n::tr("app.properties-controller.original"),
+          trash.original ? luciole::locationEditText(*trash.original) : i18n::tr("common.unknown")
+      );
+      field(i18n::tr("app.properties-controller.deleted"), trash.deletionDate.value_or(i18n::tr("common.unknown")));
     }
     if (entry.type != luciole::FileType::Directory) {
       const luciole::GString size(entry.size ? g_format_size_full(*entry.size, G_FORMAT_SIZE_IEC_UNITS) : nullptr);
-      field("Size", size ? size.get() : "Unknown");
+      field(i18n::tr("common.size"), size ? size.get() : i18n::tr("common.unknown"));
     }
     if (m_driveRoot) {
       const std::string filesystem = m_driveFilesystemInfo ? m_driveFilesystemInfo->type : std::string{};
-      field("File System", filesystem.empty() ? "Unknown" : filesystem);
+      field(i18n::tr("common.file-system"), filesystem.empty() ? i18n::tr("common.unknown") : filesystem);
     }
     if (entry.modifiedSeconds && *entry.modifiedSeconds <= static_cast<std::uint64_t>(G_MAXINT64)) {
       const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
@@ -445,14 +464,14 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
       );
       if (date) {
         const luciole::GString text(g_date_time_format(date.get(), "%Y-%m-%d %H:%M:%S"));
-        field("Modified", text.get());
+        field(i18n::tr("common.modified"), text.get());
       }
     }
   } else if (!editable) {
-    field("Permissions", "Select at most 4096 items for permission editing.");
+    field(i18n::tr("common.permissions"), i18n::tr("app.properties-controller.select-at-most-4096-items"));
   }
   Flex* details = nullptr;
-  general->addChild(luciole::card("Details", &details));
+  general->addChild(luciole::card(i18n::tr("common.details"), &details));
   auto metadata = std::make_unique<FileMetadataView>();
   auto* metadataView = metadata.get();
   details->addChild(std::move(metadata));
@@ -460,7 +479,7 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
   if (std::ranges::any_of(targets, [](const auto& entry) {
         return entry.type == luciole::FileType::Directory && !entry.symlink;
       })) {
-    auto view = std::make_unique<FolderTotalsView>(targets, [this] {
+    auto view = std::make_unique<FolderTotalsView>(targets, m_page.settings().calculateFolderSizes, [this] {
       m_metadataDirty = true;
       m_page.requestSync();
     });
@@ -469,6 +488,22 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
     Flex* contents = nullptr;
     general->addChild(luciole::card({}, &contents));
     contents->addChild(std::move(view));
+    if (targets.size() == 1 && !m_page.choosing()) {
+      const auto location = targets.front().location();
+      if (location.isNative() && !location.isTrash() && !location.isRecent()) {
+        contents->addChild(
+            ui::row(
+                {.align = FlexAlign::Center, .justify = FlexJustify::Start},
+                ui::button(
+                    {.text = i18n::tr("browser.action-registry.disk-usage"),
+                     .glyph = "chart-pie",
+                     .variant = ButtonVariant::Secondary,
+                     .onClick = [this, location] { m_page.openDiskUsage(location); }}
+                )
+            )
+        );
+      }
+    }
   }
   Body result;
   result.general = generalGroup;
@@ -515,16 +550,19 @@ PropertiesController::Body PropertiesController::buildBody(
             {.align = FlexAlign::Center, .gap = Style::spaceSm, .paddingV = 2.0F},
             ui::column(
                 {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .flexGrow = 1.0F},
-                ui::label({.text = "Access Control List", .fontWeight = FontWeight::SemiBold}),
                 ui::label(
-                    {.text = "Grant rights to more users and groups.",
+                    {.text = i18n::tr("app.properties-controller.access-control-list"),
+                     .fontWeight = FontWeight::SemiBold}
+                ),
+                ui::label(
+                    {.text = i18n::tr("app.properties-controller.grant-rights-to-more-users"),
                      .fontSize = Style::fontSizeCaption,
                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant)}
                 )
             ),
             ui::button(
                 {.out = &advancedOpen,
-                 .text = "Advanced Permissions…",
+                 .text = i18n::tr("app.properties-controller.advanced-permissions"),
                  .controlHeight = Style::controlHeightSm,
                  .variant = ButtonVariant::Default,
                  .onClick = [this] { showAdvanced(true, true); }}
@@ -566,12 +604,16 @@ PropertiesController::Body PropertiesController::buildBody(
                  .glyph = "chevron-left",
                  .controlHeight = Style::controlHeightSm,
                  .variant = ButtonVariant::Ghost,
-                 .tooltip = "Back to permissions",
+                 .tooltip = i18n::tr("app.properties-controller.back-to-permissions"),
                  .minWidth = Style::controlHeightSm,
                  .maxWidth = Style::controlHeightSm,
                  .onClick = [this] { showAdvanced(false, true); }}
             ),
-            ui::label({.text = "Access Control List", .fontSize = Style::fontSizeTitle, .fontWeight = FontWeight::Bold})
+            ui::label(
+                {.text = i18n::tr("app.properties-controller.access-control-list"),
+                 .fontSize = Style::fontSizeTitle,
+                 .fontWeight = FontWeight::Bold}
+            )
         ),
         std::move(aclControl)
     );
@@ -622,7 +664,7 @@ void PropertiesController::show(
   if (m_page.jobs().newest([](const OperationJob& job) {
         return job.kind() == JobKind::Permission && job.running();
       })) {
-    m_page.actionError("A Properties request is still finishing.");
+    m_page.actionError(i18n::tr("app.properties-controller.properties-request-still-finishing"));
     return;
   }
   m_driveRoot.reset();
@@ -687,9 +729,9 @@ void PropertiesController::show(
       identityLocation = location;
     }
   }
+  const auto dismiss = [this] { m_page.dismissPopup(); };
   auto root = ui::column(
-      {.align = FlexAlign::Stretch},
-      luciole::dialogHeader("Properties", "file-info", [this] { m_page.dismissPopup(); }),
+      {.align = FlexAlign::Stretch}, luciole::dialogHeader(i18n::tr("common.properties"), "file-info", dismiss),
       identityRow(targets, m_icons, width, &identity, changeIcon),
       ui::row(
           {.justify = FlexJustify::Center, .visible = editable, .participatesInLayout = editable},
@@ -697,8 +739,8 @@ void PropertiesController::show(
               {.out = &tabs,
                .options =
                    std::vector<ui::SegmentedOption>{
-                       {.label = "General", .glyph = {}, .tooltip = {}},
-                       {.label = "Permissions", .glyph = {}, .tooltip = {}}
+                       {.label = i18n::tr("app.properties-controller.general"), .glyph = {}, .tooltip = {}},
+                       {.label = i18n::tr("common.permissions"), .glyph = {}, .tooltip = {}}
                    },
                .equalSegmentWidths = true,
                .width = kTabWidth * 2.0F,
@@ -720,7 +762,7 @@ void PropertiesController::show(
             // Per-item outcomes of the last bulk or recursive job; shown only once there are some.
             ui::button(
                 {.out = &detailsButton,
-                 .text = "Details…",
+                 .text = i18n::tr("app.properties-controller.details-ellipsis"),
                  .variant = ButtonVariant::Default,
                  .visible = false,
                  .participatesInLayout = false,
@@ -728,7 +770,7 @@ void PropertiesController::show(
             ),
             ui::button(
                 {.out = &reportButton,
-                 .text = "Copy Report",
+                 .text = i18n::tr("common.copy-report"),
                  .enabled = false,
                  .variant = ButtonVariant::Default,
                  .visible = false,
@@ -739,7 +781,7 @@ void PropertiesController::show(
                          return;
                        }
                        if (!m_page.clipboard().available()) {
-                         m_page.actionError("The clipboard is not available.");
+                         m_page.actionError(i18n::tr("app.properties-controller.clipboard-not-available"));
                          return;
                        }
                        m_page.clipboard().setClipboardText(
@@ -750,7 +792,7 @@ void PropertiesController::show(
             ui::spacer(),
             ui::button(
                 {.out = &cancelButton,
-                 .text = "Cancel",
+                 .text = i18n::tr("common.cancel"),
                  .variant = ButtonVariant::Default,
                  .visible = false,
                  .participatesInLayout = false,
@@ -761,12 +803,10 @@ void PropertiesController::show(
                        }
                      }}
             ),
-            ui::button(
-                {.text = "Close", .variant = ButtonVariant::Default, .onClick = [this] { m_page.dismissPopup(); }}
-            ),
+            ui::button({.text = i18n::tr("common.close"), .variant = ButtonVariant::Default, .onClick = dismiss}),
             ui::button(
                 {.out = &save,
-                 .text = "Apply",
+                 .text = i18n::tr("app.properties-controller.apply"),
                  .enabled = false,
                  .variant = ButtonVariant::Primary,
                  .visible = false,
@@ -868,11 +908,11 @@ void PropertiesController::show(
 
 std::string PropertiesController::driveFreeSpace() const {
   if (!m_driveFilesystemInfo) {
-    return "Calculating…";
+    return i18n::tr("app.properties-controller.calculating");
   }
   const auto size = m_driveFilesystemInfo->size;
   if (size == 0) {
-    return "Unknown";
+    return i18n::tr("common.unknown");
   }
   return luciole::driveSpaceText({.used = size - m_driveFilesystemInfo->free, .size = size});
 }
@@ -898,7 +938,7 @@ void PropertiesController::queryDriveFilesystem(const luciole::Location& root) {
           }
         };
         const std::string filesystem = m_driveFilesystemInfo->type;
-        replace("File System", filesystem.empty() ? "Unknown" : filesystem);
+        replace(i18n::tr("common.file-system"), filesystem.empty() ? i18n::tr("common.unknown") : filesystem);
         m_metadataDirty = true;
         m_page.requestSync();
       }

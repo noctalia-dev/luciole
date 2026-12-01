@@ -1,6 +1,7 @@
 #include "operations/permission_target.h"
 
 #include "fs/gio_interop.h"
+#include "i18n/i18n.h"
 #include "operations/permission_accounts.h"
 
 #include <fcntl.h>
@@ -8,7 +9,9 @@
 #include <unistd.h>
 
 namespace {
-  [[noreturn]] void changed(const char* message) { luciole::throwFileError(luciole::FileErrorKind::Changed, message); }
+  [[noreturn]] void changed(const std::string& message) {
+    luciole::throwFileError(luciole::FileErrorKind::Changed, message);
+  }
   luciole::FileType typeFromMode(mode_t mode) {
     return S_ISDIR(mode) ? luciole::FileType::Directory
         : S_ISLNK(mode)  ? luciole::FileType::Symlink
@@ -43,20 +46,22 @@ bool luciole::PermissionTarget::current() const {
 void luciole::PermissionTarget::validate() const {
   for (const auto& ancestor : ancestors) {
     if (!ancestor->current() || !samePermissions(statFd(ancestor->fd.get()), ancestor->baseline)) {
-      changed("A containing folder changed. Reopen Properties.");
+      changed(i18n::tr("operations.permission-target.containing-folder-changed-reopen-properties"));
     }
   }
   if (!identified) {
-    throwFileError(FileErrorKind::Unsupported, "The captured item has no provider identity; editing is unavailable.");
+    throwFileError(
+        FileErrorKind::Unsupported, i18n::tr("operations.permission-target.captured-item-has-no-provider-identity")
+    );
   }
   if (!current()) {
-    changed("The item moved or was replaced. Reopen Properties.");
+    changed(i18n::tr("operations.permission-target.item-moved-or-was-replaced-reopen"));
   }
   if (!samePermissions(statFd(fd.get()), baseline)) {
-    changed("Permissions or ownership changed elsewhere. Reopen Properties.");
+    changed(i18n::tr("operations.permission-target.permissions-or-ownership-changed-elsewhere-reopen"));
   }
   if (aclBaseline && aclBaseline->supported && !sameAcl(inspectAcl(fd.get()), *aclBaseline)) {
-    changed("Access control changed elsewhere. Reopen Properties.");
+    changed(i18n::tr("operations.permission-target.access-control-changed-elsewhere-reopen-properties"));
   }
 }
 
@@ -97,15 +102,15 @@ luciole::PermissionInfo luciole::PermissionTarget::inspect(bool names) const {
   } catch (const std::exception&) {
   }
   if (!valid) {
-    info.reason = "The item moved or was replaced. Reopen Properties.";
+    info.reason = i18n::tr("operations.permission-target.item-moved-or-was-replaced-reopen");
   } else if (!identified) {
-    info.reason = "This provider does not identify the captured item; editing is unavailable.";
+    info.reason = i18n::tr("operations.permission-target.this-provider-does-not-identify-captured");
   } else if (readOnly) {
-    info.reason = "This filesystem is read-only.";
+    info.reason = i18n::tr("operations.permission-target.this-filesystem-is-read-only");
   } else if (!root && !owned) {
-    info.reason = "Only the owner or an administrator can change these permissions.";
+    info.reason = i18n::tr("operations.permission-target.only-owner-or-administrator-can-change");
   } else if (info.symlink) {
-    info.reason = "Link permissions cannot be edited. Ownership applies to the link itself.";
+    info.reason = i18n::tr("operations.permission-target.link-permissions-cannot-be-edited-ownership");
   }
   return info;
 }
@@ -118,7 +123,9 @@ void luciole::PermissionTarget::loadAcl(bool adopt) {
       && samePermissions(statFd(fd.get()), baseline)
       && (adopt || (aclBaseline && sameAcl(value, *aclBaseline)));
   if (value.supported && !value.editable) {
-    value.message = basic.reason.empty() ? "Access control changed. Reopen Properties." : basic.reason;
+    value.message = basic.reason.empty()
+        ? i18n::tr("operations.permission-target.access-control-changed-reopen-properties")
+        : basic.reason;
   }
   if (adopt) {
     aclBaseline = value;
@@ -130,7 +137,9 @@ std::shared_ptr<luciole::PermissionTarget>
 luciole::preparePermissionTarget(const DirectoryEntry& entry, bool captureCurrentLocation) {
   const auto location = entry.location();
   if (!location.nativePath() || location.isTrash()) {
-    throwFileError(FileErrorKind::Unsupported, "Permission editing is available for native items outside Trash.");
+    throwFileError(
+        FileErrorKind::Unsupported, i18n::tr("operations.permission-target.permission-editing-is-available-for-native")
+    );
   }
   auto target = std::make_shared<PermissionTarget>(entry);
   const GioPtr<GFileInfo> info(g_file_query_info(
@@ -139,13 +148,13 @@ luciole::preparePermissionTarget(const DirectoryEntry& entry, bool captureCurren
   ));
   const auto identity = entry.identity();
   if (!info || !target->current() || (identity && readFileIdentity(info.get()) != identity)) {
-    changed("The item changed. Reopen Properties.");
+    changed(i18n::tr("operations.permission-target.item-changed-reopen-properties"));
   }
   if (g_file_info_has_attribute(info.get(), "unix::device")
       && g_file_info_has_attribute(info.get(), "unix::inode")
       && (g_file_info_get_attribute_uint32(info.get(), "unix::device") != target->baseline.st_dev
           || g_file_info_get_attribute_uint64(info.get(), "unix::inode") != target->baseline.st_ino)) {
-    changed("The item changed. Reopen Properties.");
+    changed(i18n::tr("operations.permission-target.item-changed-reopen-properties"));
   }
   target->identified = identity.has_value() || (captureCurrentLocation && readFileIdentity(info.get()).has_value());
   return target;

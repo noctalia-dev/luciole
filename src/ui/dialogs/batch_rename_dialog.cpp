@@ -1,5 +1,6 @@
 #include "ui/dialogs/batch_rename_dialog.h"
 
+#include "i18n/i18n.h"
 #include "ui/browser/file_error_text.h"
 #include "ui/builders.h"
 #include "ui/controls/input.h"
@@ -13,12 +14,48 @@
 
 #include <algorithm>
 #include <array>
-#include <format>
 
 namespace {
   using luciole::BatchRenameMode;
   constexpr std::array renameModes{BatchRenameMode::Numbering, BatchRenameMode::Replace, BatchRenameMode::Regex};
-  constexpr std::array outcomeNames{"Renamed", "Unchanged", "Failed", "Cancelled", "Needs attention", "Unconfirmed"};
+  using Outcome = luciole::BatchRenameOutcome;
+  constexpr std::array kOutcomes{Outcome::Renamed,   Outcome::Unchanged,      Outcome::Failed,
+                                 Outcome::Cancelled, Outcome::NeedsAttention, Outcome::Unconfirmed};
+  std::string outcomeLabel(Outcome outcome) {
+    switch (outcome) {
+    case Outcome::Renamed:
+      return i18n::tr("ui.batch-rename-dialog.renamed");
+    case Outcome::Unchanged:
+      return i18n::tr("ui.batch-rename-dialog.unchanged");
+    case Outcome::Failed:
+      return i18n::tr("common.failed");
+    case Outcome::Cancelled:
+      return i18n::tr("common.cancelled");
+    case Outcome::NeedsAttention:
+      return i18n::tr("ui.batch-rename-dialog.needs-attention");
+    case Outcome::Unconfirmed:
+      return i18n::tr("ui.batch-rename-dialog.unconfirmed");
+    }
+    return {};
+  }
+  // "3 Renamed" for the finished summary.
+  std::string outcomeCount(Outcome outcome, long count) {
+    switch (outcome) {
+    case Outcome::Renamed:
+      return i18n::trp("ui.batch-rename-dialog.count-renamed", count);
+    case Outcome::Unchanged:
+      return i18n::trp("ui.batch-rename-dialog.count-unchanged", count);
+    case Outcome::Failed:
+      return i18n::trp("ui.batch-rename-dialog.count-failed", count);
+    case Outcome::Cancelled:
+      return i18n::trp("ui.batch-rename-dialog.count-cancelled", count);
+    case Outcome::NeedsAttention:
+      return i18n::trp("ui.batch-rename-dialog.count-needs-attention", count);
+    case Outcome::Unconfirmed:
+      return i18n::trp("ui.batch-rename-dialog.count-unconfirmed", count);
+    }
+    return {};
+  }
   class PreviewRow final : public Flex {
   public:
     PreviewRow() {
@@ -59,9 +96,9 @@ namespace {
       ));
       m_detail->setText(
           !row.error.empty() ? row.error
-              : result       ? outcomeNames[static_cast<std::size_t>(result->outcome)]
-              : row.changed  ? ""
-                             : "Unchanged"
+              : result       ? outcomeLabel(result->outcome)
+              : row.changed  ? std::string{}
+                             : i18n::tr("ui.batch-rename-dialog.unchanged")
       );
       m_detail->setColor(colorSpecFromRole(row.error.empty() ? ColorRole::OnSurfaceVariant : ColorRole::Error));
       setFill(hovered ? colorSpecFromRole(ColorRole::SurfaceContainerHigh) : clearColorSpec());
@@ -116,7 +153,11 @@ BatchRenameDialog::BatchRenameDialog(
   setDirection(FlexDirection::Vertical);
   setAlign(FlexAlign::Stretch);
   luciole::applyDialogStyle(*this);
-  addChild(luciole::dialogHeader(std::format("Rename {} Items", count), "forms", std::move(close)));
+  addChild(
+      luciole::dialogHeader(
+          i18n::trp("ui.batch-rename-dialog.rename-count-items", static_cast<long>(count)), "forms", std::move(close)
+      )
+  );
   auto scroll =
       ui::scrollView({.out = &m_scroll, .viewportPaddingH = 0.0F, .viewportPaddingV = 0.0F, .flexGrow = 1.0F});
   scroll->content()->setAlign(FlexAlign::Stretch);
@@ -128,18 +169,18 @@ BatchRenameDialog::BatchRenameDialog(
               {.out = &m_mode,
                .options =
                    std::vector<ui::SegmentedOption>{
-                       {.label = "Numbering", .glyph = {}, .tooltip = {}},
-                       {.label = "Find/replace", .glyph = {}, .tooltip = {}},
-                       {.label = "Regex",
+                       {.label = i18n::tr("ui.batch-rename-dialog.numbering"), .glyph = {}, .tooltip = {}},
+                       {.label = i18n::tr("ui.batch-rename-dialog.find-replace"), .glyph = {}, .tooltip = {}},
+                       {.label = i18n::tr("ui.batch-rename-dialog.regex"),
                         .glyph = {},
-                        .tooltip = "Use an ECMAScript regular expression. In Replace, use $1, $2, … for captures."}
+                        .tooltip = i18n::tr("ui.batch-rename-dialog.use-ecmascript-regular-expression-in-replace")}
                    },
                .equalSegmentWidths = true,
                .flexGrow = 1.0F,
                .onChange = [this](std::size_t) { changed(); }}
           ),
           ui::toggle({.out = &m_extensions, .checkedImmediate = true, .onChange = [this](bool) { changed(); }}),
-          ui::label({.text = "Keep Extensions", .fontSize = Style::fontSizeCaption})
+          ui::label({.text = i18n::tr("ui.batch-rename-dialog.keep-extensions"), .fontSize = Style::fontSizeCaption})
       )
   );
   const auto edit = [this](const std::string&) { changed(); };
@@ -147,7 +188,8 @@ BatchRenameDialog::BatchRenameDialog(
       ui::column(
           {.out = &m_numbering, .align = FlexAlign::Stretch, .gap = Style::spaceSm},
           ui::row(
-              {.align = FlexAlign::Center, .gap = Style::spaceSm}, ui::label({.text = "Pattern", .minWidth = 64.0F}),
+              {.align = FlexAlign::Center, .gap = Style::spaceSm},
+              ui::label({.text = i18n::tr("ui.batch-rename-dialog.pattern"), .minWidth = 64.0F}),
               ui::input(
                   {.out = &m_pattern,
                    .value = "{name}_{number}",
@@ -155,15 +197,13 @@ BatchRenameDialog::BatchRenameDialog(
                    .onChange = edit,
                    .configure =
                        [](Input& input) {
-                         input.inputArea()->setTooltip(
-                             "Use {name} for the original name and {number} for its sequence number. Double braces "
-                             "produce literal braces."
-                         );
+                         input.inputArea()->setTooltip(i18n::tr("ui.batch-rename-dialog.use-name-for-original-name"));
                        }}
               )
           ),
           ui::row(
-              {.align = FlexAlign::Center, .gap = Style::spaceSm}, ui::label({.text = "Start At"}),
+              {.align = FlexAlign::Center, .gap = Style::spaceSm},
+              ui::label({.text = i18n::tr("ui.batch-rename-dialog.start-at")}),
               ui::stepper(
                   {.out = &m_start,
                    .minValue = 0,
@@ -172,7 +212,7 @@ BatchRenameDialog::BatchRenameDialog(
                    .width = 150.0F,
                    .onValueChanged = [this](int) { changed(); }}
               ),
-              ui::label({.text = "Digits"}),
+              ui::label({.text = i18n::tr("ui.batch-rename-dialog.digits")}),
               ui::stepper(
                   {.out = &m_digits,
                    .minValue = 1,
@@ -192,11 +232,13 @@ BatchRenameDialog::BatchRenameDialog(
            .visible = false,
            .participatesInLayout = false},
           ui::row(
-              {.align = FlexAlign::Center, .gap = Style::spaceSm}, ui::label({.text = "Find", .minWidth = 64.0F}),
+              {.align = FlexAlign::Center, .gap = Style::spaceSm},
+              ui::label({.text = i18n::tr("ui.batch-rename-dialog.find"), .minWidth = 64.0F}),
               ui::input({.out = &m_find, .flexGrow = 1.0F, .onChange = edit})
           ),
           ui::row(
-              {.align = FlexAlign::Center, .gap = Style::spaceSm}, ui::label({.text = "Replace", .minWidth = 64.0F}),
+              {.align = FlexAlign::Center, .gap = Style::spaceSm},
+              ui::label({.text = i18n::tr("common.replace"), .minWidth = 64.0F}),
               ui::input({.out = &m_replacement, .flexGrow = 1.0F, .onChange = edit})
           )
       )
@@ -204,8 +246,16 @@ BatchRenameDialog::BatchRenameDialog(
   body->addChild(
       ui::row(
           {.align = FlexAlign::Center, .gap = Style::spaceMd},
-          ui::label({.text = "Current Name", .fontSize = Style::fontSizeCaption, .flexGrow = 1.0F}),
-          ui::label({.text = "New Name", .fontSize = Style::fontSizeCaption, .flexGrow = 1.0F})
+          ui::label(
+              {.text = i18n::tr("ui.batch-rename-dialog.current-name"),
+               .fontSize = Style::fontSizeCaption,
+               .flexGrow = 1.0F}
+          ),
+          ui::label(
+              {.text = i18n::tr("ui.batch-rename-dialog.new-name"),
+               .fontSize = Style::fontSizeCaption,
+               .flexGrow = 1.0F}
+          )
       )
   );
   body->addChild(
@@ -226,25 +276,33 @@ BatchRenameDialog::BatchRenameDialog(
   scroll->content()->addChild(std::move(body));
   addChild(std::move(scroll));
   addChild(
-      ui::label({.out = &m_status, .text = "Preparing selection…", .fontSize = Style::fontSizeCaption, .maxLines = 1})
+      ui::label(
+          {.out = &m_status,
+           .text = i18n::tr("ui.batch-rename-dialog.preparing-selection"),
+           .fontSize = Style::fontSizeCaption,
+           .maxLines = 1}
+      )
   );
   addChild(
       ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
           ui::button(
               {.out = &m_report,
-               .text = "Copy Report",
+               .text = i18n::tr("common.copy-report"),
                .variant = ButtonVariant::Default,
                .visible = false,
                .participatesInLayout = false,
                .onClick = std::move(copyReport)}
           ),
           ui::button(
-              {.out = &m_cancel, .text = "Cancel", .variant = ButtonVariant::Default, .onClick = std::move(cancel)}
+              {.out = &m_cancel,
+               .text = i18n::tr("common.cancel"),
+               .variant = ButtonVariant::Default,
+               .onClick = std::move(cancel)}
           ),
           ui::button(
               {.out = &m_apply,
-               .text = "Rename",
+               .text = i18n::tr("common.rename"),
                .enabled = false,
                .variant = ButtonVariant::Primary,
                .onClick = std::move(apply)}
@@ -296,8 +354,8 @@ void BatchRenameDialog::sync(
   m_start->setEnabled(editable);
   m_digits->setEnabled(editable);
   m_apply->setEnabled(snapshot.canApply && snapshot.phase == P::Ready);
-  m_apply->setText(applying ? "Renaming…" : "Rename");
-  m_cancel->setText(finished ? "Close" : "Cancel");
+  m_apply->setText(applying ? i18n::tr("common.renaming") : i18n::tr("common.rename"));
+  m_cancel->setText(finished ? i18n::tr("common.close") : i18n::tr("common.cancel"));
   m_report->setVisible(finished);
   m_report->setParticipatesInLayout(finished);
   m_report->setEnabled(clipboardAvailable && !snapshot.report.empty());
@@ -306,29 +364,28 @@ void BatchRenameDialog::sync(
   bool error = !status.empty();
   if (status.empty()) {
     if (snapshot.phase == P::Preparing) {
-      status = "Preparing selection…";
+      status = i18n::tr("ui.batch-rename-dialog.preparing-selection");
     } else if (snapshot.phase == P::Previewing) {
-      status = "Checking names…";
+      status = i18n::tr("ui.batch-rename-dialog.checking-names");
     } else if (applying) {
-      status = std::format("Renaming… · {} of {} items", completed, count);
+      status = i18n::trp("ui.batch-rename-dialog.renaming-of-items", static_cast<long>(count), "completed", completed);
     } else if (finished && snapshot.results) {
-      for (std::size_t i = 0; i < outcomeNames.size(); ++i) {
-        const auto amount = std::ranges::count(
-            *snapshot.results, static_cast<luciole::BatchRenameOutcome>(i), &luciole::BatchRenameResult::outcome
-        );
+      for (const auto outcome : kOutcomes) {
+        const auto amount = std::ranges::count(*snapshot.results, outcome, &luciole::BatchRenameResult::outcome);
         if (amount > 0) {
           if (!status.empty()) {
             status += " · ";
           }
-          status += std::format("{} {}", amount, outcomeNames[i]);
+          status += outcomeCount(outcome, amount);
         }
       }
     } else if (snapshot.rows) {
       const auto errors = std::ranges::count_if(*snapshot.rows, [](const auto& row) { return !row.error.empty(); });
       const auto changes = std::ranges::count(*snapshot.rows, true, &luciole::BatchRenameRow::changed);
       error = errors > 0;
-      status = errors > 0 ? std::format("{} names need attention", errors)
-                          : std::format("{} of {} names will change", changes, count);
+      status = errors > 0
+          ? i18n::trp("ui.batch-rename-dialog.count-names-need-attention", errors)
+          : i18n::trp("ui.batch-rename-dialog.of-names-will-change", static_cast<long>(count), "changes", changes);
     }
   }
   m_status->setText(status);

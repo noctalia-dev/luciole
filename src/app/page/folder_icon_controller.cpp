@@ -7,6 +7,7 @@
 #include "config/keybinds.h"
 #include "fs/background_job.h"
 #include "fs/folder_icon.h"
+#include "i18n/i18n.h"
 #include "render/scene/input_dispatcher.h"
 #include "system/icon_resolver.h"
 #include "thumbnails/file_icon_cache.h"
@@ -53,7 +54,7 @@ void FolderIconController::showPicker(LoadResult result, std::uint64_t generatio
     return;
   }
   auto picker = std::make_unique<IconPicker>(m_icons, std::move(result.names));
-  picker->setTitle("Choose Folder Icon");
+  picker->setTitle(i18n::tr("app.folder-icon-controller.choose-folder-icon"));
   picker->setInitialIcon(std::move(result.current));
   auto* control = picker.get();
   picker->setOnCancel([this] { cancelPicker(); });
@@ -112,7 +113,8 @@ void FolderIconController::finishWrite(const WriteResult& result) {
   }
   if (!result.ok) {
     m_picker->setEnabled(true);
-    const std::string error = result.error.empty() ? "Could not change the folder icon. Try again." : result.error;
+    const std::string error =
+        result.error.empty() ? i18n::tr("app.folder-icon-controller.could-not-change-folder-icon") : result.error;
     m_picker->showError(error);
     m_page.actionError(error);
     return;

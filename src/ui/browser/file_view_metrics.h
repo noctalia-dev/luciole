@@ -8,6 +8,9 @@ namespace luciole {
   inline float treePrefixWidth(std::size_t depth, float nameWidth, float iconSize) {
     return std::min(static_cast<float>(depth) * 16.0F, std::max(0.0F, nameWidth - iconSize - 80.0F)) + 20.0F;
   }
+  // Horizontal content inset of a file list or Column view column. It replaces the pane or column side padding,
+  // so that space belongs to the list and starts area selection.
+  inline float fileListInset(bool miller) { return miller ? 4.0F : 8.0F; }
   struct FileViewMetrics {
     float inset, iconSize, nameTop, captionTop, parentTop, height, minWidth, gap;
   };

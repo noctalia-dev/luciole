@@ -4,10 +4,12 @@
 #include "browser/folder_views.h"
 #include "browser/location_presentation.h"
 #include "fs/file_query.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -53,7 +55,7 @@ luciole::BrowserController::BrowserController(
       const auto callback = m_fileActivated;
       callback(target);
     } else {
-      showMessage("Opening files is not available yet.");
+      showMessage(i18n::tr("browser.browser-controller.opening-files-not-available-yet"));
     }
   };
   m_defaultSort = sort;
@@ -102,6 +104,7 @@ luciole::BrowserController::BrowserController(
     m_folderSizeSlots[index].service.setChangedCallback([this, index] { folderSizeSlotChanged(index); });
     m_folderSizeSlots[index].service.setNetworkFilesystemCheck(networkCheck);
     m_folderSizeSlots[index].service.setSameDeviceOnly(true);
+    m_folderSizeSlots[index].service.setItemLimit(m_folderSizeLimit);
   }
   updateMetadataPolicy();
 }
@@ -110,6 +113,7 @@ luciole::BrowserController::~BrowserController() {
   m_lifetime.reset();
   m_mount.reset();
   m_duplicateToken.cancel();
+  m_typedTextToken.cancel();
   cancelSearchTimeout();
   cancelFolderSort();
   m_activation->resolved = {};
@@ -134,6 +138,7 @@ void luciole::BrowserController::advanceContext() {
   cancelSearchTimeout();
   cancelFolderSort();
   m_contextSerial = ++nextContext;
+  m_typedTextToken.cancel();
   m_activation->token.cancel();
   m_activation->token = CancelToken{};
 }
@@ -273,20 +278,59 @@ void luciole::BrowserController::open(const Location& location) {
   loadVisit();
 }
 
-bool luciole::BrowserController::openText(const std::string& text) {
+std::optional<luciole::Location> luciole::BrowserController::resolveText(const std::string& text) {
   if (text.empty()) {
-    showMessage("Enter a path or URI.");
-    return false;
+    showMessage(i18n::tr("browser.browser-controller.enter-path-or-uri"));
+    return std::nullopt;
   }
   try {
     const auto base = m_model.snapshot().location ? *m_model.snapshot().location
                                                   : Location::fromPath(std::filesystem::current_path().native());
-    open(resolveLocationText(text, base));
-    return true;
+    return resolveLocationText(text, base);
   } catch (const std::exception& error) {
     showMessage(error.what());
+    return std::nullopt;
+  }
+}
+
+bool luciole::BrowserController::openText(const std::string& text) {
+  const auto location = resolveText(text);
+  if (!location) {
     return false;
   }
+  open(*location);
+  return true;
+}
+
+bool luciole::BrowserController::openTypedText(
+    const std::string& text, std::function<void(const Location&)> revealFile
+) {
+  const auto location = resolveText(text);
+  if (!location) {
+    return false;
+  }
+  m_typedTextToken.cancel();
+  m_typedTextToken = CancelToken{};
+  const auto token = m_typedTextToken;
+  const std::weak_ptr<int> lifetime = m_lifetime;
+  // Anything but a file, including a missing path, opens as before so the folder load reports it.
+  queryFileType(
+      *location, token,
+      [this, lifetime, token, target = *location,
+       revealFile = std::move(revealFile)](std::expected<FileType, FileError> type) {
+        if (lifetime.expired() || token.cancelled()) {
+          return;
+        }
+        const auto parent = target.parent();
+        if (!type || (*type != FileType::Regular && *type != FileType::Special) || !parent) {
+          open(target);
+          return;
+        }
+        open(*parent);
+        revealFile(target);
+      }
+  );
+  return true;
 }
 
 void luciole::BrowserController::home() { (void)openText("~"); }
@@ -294,6 +338,12 @@ void luciole::BrowserController::home() { (void)openText("~"); }
 bool luciole::BrowserController::canBack() const { return !m_history.empty() && m_historyIndex > 0; }
 bool luciole::BrowserController::canForward() const {
   return !m_history.empty() && m_historyIndex + 1 < m_history.size();
+}
+std::vector<luciole::Location> luciole::BrowserController::visitedLocations() const {
+  return m_history
+      | std::views::take(m_historyIndex + 1)
+      | std::views::transform(&Visit::location)
+      | std::ranges::to<std::vector>();
 }
 
 bool luciole::BrowserController::back() {
@@ -745,9 +795,32 @@ void luciole::BrowserController::requestFolderSize(EntryId id) {
   pumpFolderSizes();
 }
 
+void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {
+  if (items == m_folderSizeLimit) {
+    return;
+  }
+  m_folderSizeLimit = items;
+  for (auto& slot : m_folderSizeSlots) {
+    slot.service.setItemLimit(items);
+  }
+  cancelFolderSizes();
+  m_folderSizeCache.clear();
+  notify();
+}
+
 const luciole::FolderTotalsSnapshot* luciole::BrowserController::folderSize(EntryId id) const {
   const auto found = m_folderSizeCache.find(id);
   return found == m_folderSizeCache.end() ? nullptr : &found->second.totals;
+}
+
+void luciole::BrowserController::cancelFolderSizes() {
+  m_folderSizeQueue.clear();
+  for (auto& slot : m_folderSizeSlots) {
+    if (slot.running) {
+      slot.id = 0;
+      slot.service.cancel();
+    }
+  }
 }
 
 bool luciole::BrowserController::syncFolderSizes() {
@@ -949,7 +1022,7 @@ void luciole::BrowserController::activate(EntryId id) {
     if (entry->type == FileType::Directory && !entry->symlink) {
       open(location);
     } else {
-      showMessage("Restore this item before opening it.");
+      showMessage(i18n::tr("browser.browser-controller.restore-this-item-before-opening"));
     }
   } else if (location.isRecent()) {
     // A Recent item opens its file, or enters its folder.
@@ -959,7 +1032,7 @@ void luciole::BrowserController::activate(EntryId id) {
       const auto callback = m_fileActivated;
       callback(*target);
     } else {
-      showMessage("This recent item no longer names a file.");
+      showMessage(i18n::tr("browser.browser-controller.this-recent-item-no-longer"));
     }
   } else if (entry->symlink) {
     queryFileType(
@@ -976,7 +1049,7 @@ void luciole::BrowserController::activate(EntryId id) {
     if (const auto* target = entry->shortcutTarget(); target && *target != location) {
       open(*target);
     } else {
-      showMessage("This network location has no valid destination. Refresh and try again.");
+      showMessage(i18n::tr("browser.browser-controller.this-network-location-has-no"));
     }
   } else if (entry->type == FileType::Mountable) {
     activateMountable(location);
@@ -986,7 +1059,7 @@ void luciole::BrowserController::activate(EntryId id) {
     const auto callback = m_fileActivated;
     callback(location);
   } else {
-    showMessage("Opening files is not available yet.");
+    showMessage(i18n::tr("browser.browser-controller.opening-files-not-available-yet"));
   }
 }
 

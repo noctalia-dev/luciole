@@ -98,6 +98,8 @@ namespace luciole::transfer {
     bool merging = false;
     unsigned depth = 0;
     bool attempted = false;
+    // result.error starts with the merge counts summary, so later child failures rebuild it instead of appending.
+    bool mergeSummary = false;
     std::shared_ptr<const Destination> mergeTarget;
   };
 

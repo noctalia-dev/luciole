@@ -28,7 +28,9 @@ Selecting a folder reveals its child column; selecting another folder replaces t
 
 ![Columns view showing three folder levels](assets/views-columns.webp)
 
-`Right` or `Enter` moves into the selected folder with its first item selected. `Left`, `Backspace` or `Alt+Up` moves back to the parent column. **Settings → Views → Show Parent Folders** is on by default; turn it off to start at the current folder alone.
+`Right` or `Enter` moves into the selected folder with its first item selected. `Left`, `Backspace` or `Alt+Up` moves back to the parent column; in the first column it adds the parent folder's column in front. Back and Forward retrace the folders you opened, including ones opened by selecting them in a column. **Settings → Views → Show Parent Folders** is on by default: columns then start at the nearest folder in Places, such as Home, or at the drive it is on. Turn it off to start at the current folder alone. Columns keep their width; a short chain leaves empty space after the last column.
+
+The current folder is the deepest open column. The location bar and tab title show it, and New Folder, New File, Paste, Open Terminal Here, Copy Path and Pin go into it; the new item dialogs show its path under their title. Right-clicking the empty part of a column closes the columns after it, so its menu works on that column's folder.
 
 ## Sort items
 
@@ -42,7 +44,7 @@ Shown hidden items sort among visible ones by default. **Hidden Last**, in the *
 
 **Settings → List Columns** controls which columns show and their order. Extra columns include accessed and created time, owner, group, permissions and location. Missing metadata shows as unavailable.
 
-Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank.
+Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. **No Limit** always gives the exact size but costs more CPU on very large folders.
 
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
@@ -60,7 +62,7 @@ Click an entry to select it, `Ctrl`+click to toggle it and `Shift`+click to sele
 | Select by pattern | `Ctrl+S` |
 | Clear selection | `Escape` |
 
-In lists, an unselected entry is its icon and the whole Name column; in grids, it is its icon and name. A drag can start from the rest of its row or tile, such as the detail columns or tile padding. A selected entry can be dragged from anywhere in its highlight.
+In List and Column views, an entry is its whole row except a narrow strip at each side of the list or column. In grids, an entry is its whole tile except the tile's padding. An area drag can always start from those strips, from tile padding or below the last item.
 
 Opening uses double-click by default. **Settings → General** offers single-click opening. Supported local archives open in the archive browser; see [archives](archives.md). **Open With** and default applications are in [opening files](opening-files.md).
 

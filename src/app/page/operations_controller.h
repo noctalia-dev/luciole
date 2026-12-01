@@ -57,7 +57,7 @@ private:
   Timer m_progress;
   ProgressBar* m_buttonProgress = nullptr;
   // The toolbar button's tooltip text, read by its refreshing tooltip provider.
-  std::string m_tooltip = "File operations";
+  std::string m_tooltip;
   Spinner* m_buttonSpinner = nullptr;
   std::size_t m_count = 0;
   std::optional<std::array<int, 4>> m_anchor;

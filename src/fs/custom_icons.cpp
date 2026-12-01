@@ -94,7 +94,9 @@ namespace {
     if (!g_key_file_load_from_data(file.get(), bytes.data(), bytes.size(), G_KEY_FILE_NONE, nullptr)) {
       return std::nullopt;
     }
-    const luciole::GString icon(g_key_file_get_string(file.get(), "Desktop Entry", "Icon", nullptr));
+    const luciole::GString icon(
+        g_key_file_get_string(file.get(), "Desktop Entry", "Icon", nullptr)
+    ); // check-i18n:ignore-line
     return icon ? iconValue(icon.get()) : std::nullopt;
   }
 

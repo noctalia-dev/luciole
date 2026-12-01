@@ -1,5 +1,6 @@
 #include "ui/dialogs/archive_dialog.h"
 
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
@@ -7,7 +8,6 @@
 #include "ui/controls/segmented.h"
 #include "ui/dialogs/dialog_chrome.h"
 
-#include <format>
 #include <utility>
 
 ArchiveDialog::ArchiveDialog(
@@ -26,9 +26,9 @@ ArchiveDialog::ArchiveDialog(
   const bool batch = !compress && archiveCount > 1;
   addChild(
       luciole::dialogHeader(
-          compress    ? "Compress"
-              : batch ? "Extract Archives"
-                      : "Extract Archive",
+          compress    ? i18n::tr("ui.archive-dialog.compress")
+              : batch ? i18n::tr("ui.archive-dialog.extract-archives")
+                      : i18n::tr("ui.archive-dialog.extract-archive"),
           compress ? "file-zip" : "archive", cancel
       )
   );
@@ -38,7 +38,7 @@ ArchiveDialog::ArchiveDialog(
   scroll->content()->setAlign(FlexAlign::Stretch);
   auto body = ui::column({.align = FlexAlign::Stretch, .gap = Style::spaceSm});
   if (compress) {
-    body->addChild(ui::label({.text = "Archive Name"}));
+    body->addChild(ui::label({.text = i18n::tr("ui.archive-dialog.archive-name")}));
     body->addChild(ui::input({.out = &m_name, .value = std::move(name), .onSubmit = [this](const std::string&) {
                                 this->submit();
                               }}));
@@ -72,11 +72,11 @@ ArchiveDialog::ArchiveDialog(
     );
     auto compressionSection =
         ui::column({.out = &m_compressionSection, .align = FlexAlign::Stretch, .gap = Style::spaceSm});
-    compressionSection->addChild(ui::label({.text = "Compression"}));
+    compressionSection->addChild(ui::label({.text = i18n::tr("ui.archive-dialog.compression")}));
     std::vector<ui::SegmentedOption> levelOptions{
-        {.label = "Fast", .glyph = {}, .tooltip = {}},
-        {.label = "Balanced", .glyph = {}, .tooltip = {}},
-        {.label = "Maximum", .glyph = {}, .tooltip = {}}
+        {.label = i18n::tr("ui.archive-dialog.fast"), .glyph = {}, .tooltip = {}},
+        {.label = i18n::tr("ui.archive-dialog.balanced"), .glyph = {}, .tooltip = {}},
+        {.label = i18n::tr("ui.archive-dialog.maximum"), .glyph = {}, .tooltip = {}}
     };
     compressionSection->addChild(
         ui::segmented(
@@ -91,7 +91,12 @@ ArchiveDialog::ArchiveDialog(
     const auto formats = luciole::archiveFormats();
     showCompression(m_format < formats.size() && luciole::archiveCompressionLevelAvailable(formats[m_format].format));
   }
-  body->addChild(ui::label({.text = compress || batch ? "Destination Folder" : "New Output Folder"}));
+  body->addChild(
+      ui::label(
+          {.text = compress || batch ? i18n::tr("ui.archive-dialog.destination-folder")
+                                     : i18n::tr("ui.archive-dialog.new-output-folder")}
+      )
+  );
   body->addChild(
       ui::input({.out = &m_destination, .value = std::move(destination), .onSubmit = [this](const std::string&) {
                    this->submit();
@@ -100,12 +105,9 @@ ArchiveDialog::ArchiveDialog(
   if (!compress) {
     body->addChild(
         ui::label(
-            {.text = batch ? std::format(
-                                 "Extract {} archives into separate folders inside this existing folder. Existing "
-                                 "output folders require a conflict decision.",
-                                 archiveCount
-                             )
-                           : "Extract into a new folder. Existing folders require a conflict decision.",
+            {.text = batch
+                 ? i18n::tr("ui.archive-dialog.extract-archives-into-separate-folders-inside", "count", archiveCount)
+                 : i18n::tr("ui.archive-dialog.extract-into-new-folder-existing-folders"),
              .fontSize = Style::fontSizeCaption,
              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
              .maxLines = 2}
@@ -114,17 +116,17 @@ ArchiveDialog::ArchiveDialog(
   }
   if (compress && luciole::archiveEncryptionAvailable()) {
     auto section = ui::column({.out = &m_passwordSection, .align = FlexAlign::Stretch, .gap = Style::spaceSm});
-    section->addChild(ui::label({.text = "Password (optional)"}));
+    section->addChild(ui::label({.text = i18n::tr("ui.archive-dialog.password-optional")}));
     section->addChild(ui::input({.out = &m_password, .passwordMode = true, .onSubmit = [this](const std::string&) {
                                    this->submit();
                                  }}));
-    section->addChild(ui::label({.text = "Confirm Password"}));
+    section->addChild(ui::label({.text = i18n::tr("ui.archive-dialog.confirm-password")}));
     section->addChild(ui::input({.out = &m_confirmation, .passwordMode = true, .onSubmit = [this](const std::string&) {
                                    this->submit();
                                  }}));
     section->addChild(
         ui::label(
-            {.text = "ZIP AES-256 protects file contents. File names remain visible.",
+            {.text = i18n::tr("ui.archive-dialog.zip-aes-256-protects-file-contents"),
              .fontSize = Style::fontSizeCaption,
              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
              .maxLines = 2}
@@ -140,10 +142,14 @@ ArchiveDialog::ArchiveDialog(
   addChild(
       ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
-          ui::button({.text = "Cancel", .variant = ButtonVariant::Default, .onClick = std::move(cancel)}),
-          ui::button({.text = compress ? "Compress" : "Extract", .variant = ButtonVariant::Primary, .onClick = [this] {
-                        this->submit();
-                      }})
+          ui::button(
+              {.text = i18n::tr("common.cancel"), .variant = ButtonVariant::Default, .onClick = std::move(cancel)}
+          ),
+          ui::button(
+              {.text = compress ? i18n::tr("ui.archive-dialog.compress") : i18n::tr("ui.archive-dialog.extract"),
+               .variant = ButtonVariant::Primary,
+               .onClick = [this] { this->submit(); }}
+          )
       )
   );
 }
@@ -155,7 +161,7 @@ void ArchiveDialog::submit() {
       return;
     }
     if (password != m_confirmation->value()) {
-      m_error->setText("Passwords do not match.");
+      m_error->setText(i18n::tr("ui.archive-dialog.passwords-do-not-match"));
       return;
     }
   }
@@ -194,16 +200,16 @@ ArchivePasswordDialog::ArchivePasswordDialog(
   setDirection(FlexDirection::Vertical);
   setAlign(FlexAlign::Stretch);
   luciole::applyDialogStyle(*this);
-  addChild(luciole::dialogHeader("Archive Password", "lock", cancel));
+  addChild(luciole::dialogHeader(i18n::tr("ui.archive-dialog.archive-password"), "lock", cancel));
   addChild(ui::label({.text = std::move(name), .maxLines = 2, .configure = [](Label& label) {
                         label.setUseMarkup(false);
                       }}));
   addChild(
       ui::label(
           {.text = retry ? (format == luciole::ArchiveFormat::SevenZip
-                                ? "Could not unlock the data. Check the password or archive integrity."
-                                : "That password did not unlock all selected files. Try another password.")
-                         : "Enter the password to unlock the selected files.",
+                                ? i18n::tr("ui.archive-dialog.could-not-unlock-data-check-password")
+                                : i18n::tr("ui.archive-dialog.that-password-did-not-unlock-all"))
+                         : i18n::tr("ui.archive-dialog.enter-password-to-unlock-selected-files"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(retry ? ColorRole::Error : ColorRole::OnSurfaceVariant),
            .maxLines = 2}
@@ -216,21 +222,27 @@ ArchivePasswordDialog::ArchivePasswordDialog(
   addChild(
       ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
-          ui::button({.text = "Cancel", .variant = ButtonVariant::Default, .onClick = std::move(cancel)}),
-          ui::button({.text = "Unlock", .variant = ButtonVariant::Primary, .onClick = [this] { this->submit(); }})
+          ui::button(
+              {.text = i18n::tr("common.cancel"), .variant = ButtonVariant::Default, .onClick = std::move(cancel)}
+          ),
+          ui::button(
+              {.text = i18n::tr("ui.archive-dialog.unlock"), .variant = ButtonVariant::Primary, .onClick = [this] {
+                 this->submit();
+               }}
+          )
       )
   );
 }
 void ArchivePasswordDialog::submit() {
   const auto& password = m_password->value();
   if (password.empty()) {
-    m_error->setText("Enter a password.");
+    m_error->setText(i18n::tr("ui.archive-dialog.enter-password"));
   } else if (const auto problem = luciole::archivePasswordProblem(password, m_format)) {
     m_error->setText(*problem);
   } else if (m_submit(password)) {
     m_password->setValue("");
   } else {
-    m_error->setText("This password request is no longer active.");
+    m_error->setText(i18n::tr("ui.archive-dialog.this-password-request-is-no-longer"));
   }
   markLayoutDirty();
 }

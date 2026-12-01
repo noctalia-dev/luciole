@@ -362,6 +362,39 @@ namespace {
     browser.refresh();
     pump.ready(browser);
   }
+  void testTypedFilePaths() {
+    Fixture fixture;
+    Pump pump;
+    BrowserController browser({}, false);
+    const auto root = Location::fromPath(fixture.path.native());
+    const auto child = Location::fromPath((fixture.path / "child").native());
+    browser.open(root);
+    pump.ready(browser);
+    std::vector<Location> revealed;
+    const auto reveal = [&](const Location& file) { revealed.push_back(file); };
+    TEST_CHECK(browser.openTypedText((fixture.path / "child" / "inside").native(), reveal));
+    pump.until([&] { return !revealed.empty(); });
+    pump.ready(browser);
+    TEST_CHECK(browser.model().snapshot().location == child);
+    TEST_CHECK(revealed == std::vector{Location::fromPath((fixture.path / "child" / "inside").native())});
+    TEST_CHECK(browser.canBack());
+    revealed.clear();
+    TEST_CHECK(browser.openTypedText("../folder-link", reveal));
+    pump.until([&] {
+      return browser.model().snapshot().location == Location::fromPath((fixture.path / "folder-link").native());
+    });
+    pump.ready(browser);
+    TEST_CHECK(revealed.empty());
+    TEST_CHECK(browser.openTypedText((fixture.path / "missing").native(), reveal));
+    pump.until([&] { return browser.model().snapshot().status == DirectoryStatus::Error; });
+    TEST_CHECK(revealed.empty());
+    TEST_CHECK(!browser.openTypedText("sftp://invalid%zz", reveal) && !browser.message().empty());
+    TEST_CHECK(browser.openTypedText((fixture.path / "file").native(), reveal));
+    browser.open(child);
+    pump.ready(browser);
+    pump.drainFor(30ms);
+    TEST_CHECK(revealed.empty() && browser.model().snapshot().location == child);
+  }
   void testRecursiveSearch() {
     Fixture fixture;
     Fixture outside;
@@ -1038,6 +1071,17 @@ namespace {
     browser.requestFolderSize(sizedId);
     pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
     TEST_CHECK(browser.folderSize(sizedId)->bytes == 10);
+    // A new limit drops cached sizes; the next walk stops at it and is marked partial.
+    browser.setFolderSizeLimit(1);
+    TEST_CHECK(!browser.folderSize(sizedId));
+    browser.requestFolderSize(sizedId);
+    pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
+    TEST_CHECK(browser.folderSize(sizedId)->partial());
+    TEST_CHECK(luciole::entryFolderSizeText(*browser.folderSize(sizedId)).starts_with("≥"));
+    browser.setFolderSizeLimit(luciole::folderSizeItemLimit(0));
+    browser.requestFolderSize(sizedId);
+    pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
+    TEST_CHECK(!browser.folderSize(sizedId)->partial() && browser.folderSize(sizedId)->bytes == 10);
     // Navigation retires ids and drops their sizes.
     browser.open(Location::fromPath((fixture.path / "child").native()));
     pump.ready(browser);
@@ -1146,6 +1190,7 @@ int main() {
     testDuplicatedTabs();
     testNavigation();
     testFailureAndLiveUpdates();
+    testTypedFilePaths();
     testRecursiveSearch();
     testBackupPolicyAndSearch();
     testSearchLifetimeAndPartialFailure();

@@ -194,13 +194,14 @@ void luciole::InstanceService::methodCall(
     g_variant_unref(platform);
     if (request.locations.empty()) {
       g_dbus_method_invocation_return_error_literal(
-          invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS, "No valid URI to open"
+          invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS, "No valid URI to open" // check-i18n:ignore-line
       );
       return;
     }
   } else {
     g_dbus_method_invocation_return_error(
-        invocation, G_DBUS_ERROR, G_DBUS_ERROR_NOT_SUPPORTED, "Luciole has no action %s", method
+        invocation, G_DBUS_ERROR, G_DBUS_ERROR_NOT_SUPPORTED, "Luciole has no action %s",
+        method // check-i18n:ignore-line
     );
     return;
   }

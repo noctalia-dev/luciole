@@ -143,7 +143,7 @@ namespace luciole {
 
   std::span<const KeybindCommand> keybindCommands(KeybindScope scope);
   std::string_view keybindCommandKey(KeybindCommand command);
-  std::string_view keybindCommandLabel(KeybindCommand command);
+  std::string keybindCommandLabel(KeybindCommand command);
   KeybindScope keybindCommandScope(KeybindCommand command);
   std::optional<KeybindCommand> keybindCommandFromKey(std::string_view key);
 
@@ -155,30 +155,7 @@ namespace luciole {
   std::string keybindChordLabel(const KeybindChord& chord); // Compact display spelling
 
   // Friendlier display name for an XKB key; empty when the XKB name already reads well.
-  inline std::string_view keybindKeyNameLabel(std::string_view name) {
-    if (name == "Return") {
-      return "Enter";
-    }
-    if (name == "KP_Enter") {
-      return "Numpad Enter";
-    }
-    if (name == "space") {
-      return "Space";
-    }
-    if (name == "Prior") {
-      return "Page Up";
-    }
-    if (name == "Next") {
-      return "Page Down";
-    }
-    if (name == "Tab" || name == "ISO_Left_Tab") {
-      return "Tab";
-    }
-    if (name == "BackSpace") {
-      return "Backspace";
-    }
-    return {};
-  }
+  std::string keybindKeyNameLabel(std::string_view name);
   bool keybindChordMatches(const KeybindChord& chord, std::uint32_t sym, std::uint32_t modifiers) noexcept;
 
   // The configuration the application currently uses. Installed at startup and whenever settings change.

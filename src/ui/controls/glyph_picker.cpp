@@ -1,6 +1,7 @@
 #include "ui/controls/glyph_picker.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "i18n/i18n.h"
 #include "render/text/glyph_registry.h"
 #include "ui/builders.h"
 #include "ui/controls/tooltip_presenter.h"
@@ -149,7 +150,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
   luciole::applyDialogStyle(*this);
   addChild(
       luciole::dialogHeader(
-          "Choose Icon", "apps",
+          i18n::tr("ui.glyph-picker.choose-icon"), "apps",
           [this] {
             if (m_onCancel) {
               m_onCancel();
@@ -161,7 +162,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
 
   m_adapter = std::make_unique<GlyphGridAdapter>();
   m_categoryOptions.reserve(m_adapter->categories().size() + 1);
-  m_categoryOptions.emplace_back("All Categories");
+  m_categoryOptions.emplace_back(i18n::tr("ui.glyph-picker.all-categories"));
   m_categoryOptions.insert(m_categoryOptions.end(), m_adapter->categories().begin(), m_adapter->categories().end());
   addChild(
       ui::row(
@@ -171,7 +172,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
           },
           ui::input({
               .out = &m_searchInput,
-              .placeholder = "Search icons by name",
+              .placeholder = i18n::tr("ui.glyph-picker.search-icons-by-name"),
               .clearButtonEnabled = true,
               .flexGrow = 1.0F,
               .onChange = [this](const std::string& value) { applyFilter(value); },
@@ -207,7 +208,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
   addChild(
       ui::label({
           .out = &m_selectedName,
-          .text = "Select an icon",
+          .text = i18n::tr("ui.glyph-picker.select-icon"),
           .fontSize = Style::fontSizeCaption,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
           .maxLines = 1,
@@ -223,7 +224,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
           },
           ui::button({
               .out = &m_resetButton,
-              .text = "Reset to Default",
+              .text = i18n::tr("ui.glyph-picker.reset-to-default"),
               .variant = ButtonVariant::Default,
               .onClick =
                   [this] {
@@ -234,7 +235,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
           }),
           ui::spacer(),
           ui::button({
-              .text = "Cancel",
+              .text = i18n::tr("common.cancel"),
               .variant = ButtonVariant::Default,
               .minWidth = 80.0F,
               .onClick =
@@ -246,7 +247,7 @@ GlyphPicker::GlyphPicker(std::function<void()> requestTooltipUpdate) {
           }),
           ui::button({
               .out = &m_applyButton,
-              .text = "Use Icon",
+              .text = i18n::tr("ui.glyph-picker.use-icon"),
               .variant = ButtonVariant::Primary,
               .minWidth = 88.0F,
               .onClick = [this] {
@@ -279,7 +280,7 @@ GlyphPicker::~GlyphPicker() {
 
 void GlyphPicker::setTitle(std::string_view title) {
   if (m_title != nullptr) {
-    m_title->setText(title.empty() ? "Choose Icon" : std::string(title));
+    m_title->setText(title.empty() ? i18n::tr("ui.glyph-picker.choose-icon") : std::string(title));
   }
 }
 
@@ -400,7 +401,7 @@ void GlyphPicker::syncSelection() {
     m_applyButton->setEnabled(m_enabled && result.has_value());
   }
   if (m_selectedName != nullptr) {
-    m_selectedName->setText(result ? result->name : "Select an icon");
+    m_selectedName->setText(result ? result->name : i18n::tr("ui.glyph-picker.select-icon"));
     m_selectedName->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
   }
 }

@@ -1,5 +1,7 @@
 #include "operations/archive_rar_input.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -7,10 +9,14 @@
 namespace {
   using namespace luciole;
   [[noreturn]] void invalid() {
-    throwFileError(FileErrorKind::InvalidArgument, "RAR archive has an invalid or truncated header.");
+    throwFileError(
+        FileErrorKind::InvalidArgument, i18n::tr("operations.archive-rar-input.rar-archive-has-invalid-or-truncated")
+    );
   }
   [[noreturn]] void multipart() {
-    throwFileError(FileErrorKind::Unsupported, "Multipart RAR archives are not supported yet.");
+    throwFileError(
+        FileErrorKind::Unsupported, i18n::tr("operations.archive-rar-input.multipart-rar-archives-are-not-supported")
+    );
   }
   unsigned little16(std::span<const unsigned char> bytes, std::size_t position) {
     return bytes[position] | (static_cast<unsigned>(bytes[position + 1]) << 8);
@@ -132,7 +138,10 @@ namespace {
     }
     const auto total = count + static_cast<std::size_t>(size);
     if (total > budget) {
-      throwFileError(FileErrorKind::Unsupported, "RAR trailing headers exceed the metadata limit.");
+      throwFileError(
+          FileErrorKind::Unsupported,
+          i18n::tr("operations.archive-rar-input.rar-trailing-headers-exceed-metadata-limit")
+      );
     }
     std::vector<unsigned char> header(total);
     std::copy_n(prefix.begin(), count, header.begin());
@@ -144,7 +153,9 @@ namespace {
       expected |= static_cast<std::uint32_t>(header[i]) << (i * 8);
     }
     if (crc32(std::span(header).subspan(4)) != expected) {
-      throwFileError(FileErrorKind::InvalidArgument, "RAR end-header checksum is invalid.");
+      throwFileError(
+          FileErrorKind::InvalidArgument, i18n::tr("operations.archive-rar-input.rar-end-header-checksum-is-invalid")
+      );
     }
     return header;
   }
@@ -181,7 +192,9 @@ void luciole::archive_work::validateRar5End(Input& input, std::int64_t offset, W
     }
     input.seek(static_cast<std::int64_t>(data), SEEK_CUR);
   }
-  throwFileError(FileErrorKind::Unsupported, "RAR has too many trailing headers.");
+  throwFileError(
+      FileErrorKind::Unsupported, i18n::tr("operations.archive-rar-input.rar-has-too-many-trailing-headers")
+  );
 }
 
 void luciole::archive_work::verifyRar4Stored(Input& input, std::int64_t offset, Work& work) {
@@ -199,7 +212,9 @@ void luciole::archive_work::verifyRar4Stored(Input& input, std::int64_t offset, 
     const auto flags = little16(bytes, 3);
     const auto size = little16(bytes, 5);
     if (size < 7 || size > work.limits.maxMetadataBytes - metadata) {
-      throwFileError(FileErrorKind::Unsupported, "RAR member headers exceed the metadata limit.");
+      throwFileError(
+          FileErrorKind::Unsupported, i18n::tr("operations.archive-rar-input.rar-member-headers-exceed-metadata-limit")
+      );
     }
     metadata += size;
     const auto little32 = [&](std::size_t position) {
@@ -239,7 +254,9 @@ void luciole::archive_work::verifyRar4Stored(Input& input, std::int64_t offset, 
           remaining -= wanted;
         }
         if (checksum != little32(16)) {
-          throwFileError(FileErrorKind::InvalidArgument, "RAR member checksum is invalid.");
+          throwFileError(
+              FileErrorKind::InvalidArgument, i18n::tr("operations.archive-rar-input.rar-member-checksum-is-invalid")
+          );
         }
       }
       input.seek(saved, SEEK_SET);

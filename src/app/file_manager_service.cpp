@@ -136,7 +136,7 @@ void luciole::FileManagerService::methodCall(
     request.kind = FileManagerRequest::Kind::ItemProperties;
   } else {
     g_dbus_method_invocation_return_error(
-        invocation, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD, "Unknown method %s", method
+        invocation, G_DBUS_ERROR, G_DBUS_ERROR_UNKNOWN_METHOD, "Unknown method %s", method // check-i18n:ignore-line
     );
     return;
   }
@@ -151,7 +151,7 @@ void luciole::FileManagerService::methodCall(
   g_free(static_cast<gpointer>(uris));
   if (request.locations.empty()) {
     g_dbus_method_invocation_return_error_literal(
-        invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS, "No valid URI to show"
+        invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS, "No valid URI to show" // check-i18n:ignore-line
     );
   } else {
     // Exceptions must not unwind through GLib's C frames.

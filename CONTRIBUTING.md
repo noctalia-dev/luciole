@@ -60,16 +60,27 @@ UI text matches noctalia-shell: menu items, actions, buttons, dialog titles, set
 
 Comments explain what the current code does and any non-obvious constraint a reader needs. Do not narrate history, rejected alternatives, or "why we don't do X"; git holds that. If a comment is longer than the code it describes, cut it down.
 
+### Translations
+
+User-visible text lives in `assets/translations/en.json` and is looked up with `i18n::tr` from `lib/i18n`. Luciole picks the language from `LC_ALL`, `LC_MESSAGES` or `LANG` once at startup and never switches it, so worker threads may call `i18n::tr` freely.
+
+- Translate everything that reaches the screen: titles, menus, buttons, labels, tooltips, placeholders, status text, job reports and error sentences shown in the UI.
+- Keep English: the product name, logs, anything printed to stdout or stderr, `src/app/cli.cpp`, lowercase internal error causes and config diagnostics, file-format and protocol tokens, size unit symbols and modifier names.
+- Keys are `<module>.<file-stem>.<slug>`: the first directory under `src/`, the source file name with `_` turned into `-`, and a few dash-joined words of the English text (`browser.action-registry.open-folder-first`). Shared verbs and file attribute names (`Cancel`, `Open`, `Name`, `Size`) use `common.<slug>`. Write every key as one complete string literal; never build keys at runtime.
+- A sentence is one key with named placeholders: `i18n::tr("app.about-controller.could-not-open-link", "error", error)` with `"Could not open the link: {error}"`. Never translate fragments separately. Count-dependent text uses `i18n::trp` with a `key` and `key-plural` entry.
+- Tables of `std::string_view` text hold keys in a field named with a `Key` suffix (`labelKey`), and the code that displays them calls `i18n::tr`. Never keep translated text in static storage.
+- Keep en.json sorted with two-space indentation. `just i18n-check` rejects missing and unused keys; `just i18n-raw` lists English literals not yet behind `i18n::tr`. `tools/i18n-push.sh` and `tools/i18n-pull.sh` sync catalogs with Noctalia Translate.
+
 ### Module layering
 
 Each directory under `src/` builds as one static library in `meson.build` (`ui/browser`, `ui/controls`, and `ui/dialogs` together form `ui`), and its dependencies list only the modules it may include. A module includes only these:
 
 - `model`: plain option and enum types; nothing from `src/` or `lib/`.
-- `fs`: GIO file access, locations, atomic writes, transfer result types; no other module.
+- `fs`: GIO file access, locations, atomic writes, transfer result types; `lib/i18n` for user-visible text; no other module.
 - `event_loop`: poll sources for the main loop; `lib/core`.
-- `config`: settings and state; `model`, `fs`.
-- `browser`: directory models and controllers without view code; `model`, `fs`, `config`, `lib/core`. Never `lib/render`, `lib/ui`, `lib/wayland`, or `src/ui`.
-- `operations`: file jobs; `fs`, `model`.
+- `config`: settings and state; `model`, `fs`, `lib/i18n`.
+- `browser`: directory models and controllers without view code; `model`, `fs`, `config`, `lib/core`, `lib/i18n`. Never `lib/render`, `lib/ui`, `lib/wayland`, or `src/ui`.
+- `operations`: file jobs; `fs`, `model`, `lib/i18n`.
 - `imaging`: image decoders and the shared `image_limits.h`; `fs`, `lib`.
 - `system`: icon themes and desktop entries; `lib`.
 - `thumbnails`: thumbnail cache, workers, previews, and the file icon cache; `imaging`, `system`, `fs`, `model`, `lib`.
@@ -77,7 +88,7 @@ Each directory under `src/` builds as one static library in `meson.build` (`ui/b
 - `ui`: views and controls; any module above. `ui/controls` may include `browser/`, never the reverse.
 - `app`: everything. Its internal `app-jobs` static library contains OperationHub and the activity snapshot adapter, depending only on `browser` and `operations`, so lifecycle tests can link it without window orchestration.
 
-All modules share the `src/` include root, so Meson cannot reject an include of a forbidden `src/` module; review catches those. `model`, `fs`, `config`, `browser`, and `operations` do not depend on `noctalia_ui_dep`, so any `lib/` include there fails to compile; give `browser` that dependency only once it needs `lib/core`.
+All modules share the `src/` include root, so Meson cannot reject an include of a forbidden `src/` module; review catches those. `model` does not depend on `noctalia_ui_dep`, so any `lib/` include there fails to compile. `fs`, `config`, `browser`, and `operations` link it only for `i18n/i18n.h`; review rejects any other `lib/` include there.
 
 GIO file types stay behind `fs/`: public headers outside `fs/`, `thumbnails/`, and `imaging/` never mention `GFile`, `GFileInfo`, `GFileType`, or `GCancellable`. `browser`, `config`, `ui`, and `app` use the typed `fs/` API (`Location`, `FileType`, `CancelToken`, `runJob`, `fs/file_query.h`). Modules that drive GIO themselves (`operations`, `thumbnails`, `imaging`, `platform`, `clipboard`) reach it through `fs/gio_interop.h` in their `.cpp` files.
 

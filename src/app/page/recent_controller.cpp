@@ -4,6 +4,7 @@
 #include "app/page/page_context.h"
 #include "browser/browser_controller.h"
 #include "fs/recent_files.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/dialogs/dialog_chrome.h"
 #include "wayland/popup_surface.h"
@@ -33,25 +34,33 @@ void RecentController::openClear() {
   const float width = m_page.dialogWidth(DialogWidth::Small);
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
-      luciole::dialogHeader("Clear Recent?", "clear-all", [this] { m_page.dismissPopup(); }),
+      luciole::dialogHeader(
+          i18n::tr("app.recent-controller.clear-recent"), "clear-all", [this] { m_page.dismissPopup(); }
+      ),
       ui::label(
-          {.text = "Every application's list of recently used files is cleared. The files themselves stay.",
+          {.text = i18n::tr("app.recent-controller.every-applications-list-of-recently-used"),
            .maxWidth = width - 24.0F,
            .maxLines = 4}
       ),
       ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
           ui::button(
-              {.text = "Cancel", .variant = ButtonVariant::Default, .onClick = [this] { m_page.dismissPopup(); }}
+              {.text = i18n::tr("common.cancel"),
+               .variant = ButtonVariant::Default,
+               .onClick = [this] { m_page.dismissPopup(); }}
           ),
-          ui::button({.text = "Clear", .variant = ButtonVariant::Destructive, .onClick = [this] {
-                        m_page.dismissPopup();
-                        m_recent.clear([this, lifetime = std::weak_ptr(m_lifetime)](const std::string& error) {
-                          if (!lifetime.expired()) {
-                            finished(error);
-                          }
-                        });
-                      }})
+          ui::button(
+              {.text = i18n::tr("app.recent-controller.clear"),
+               .variant = ButtonVariant::Destructive,
+               .onClick = [this] {
+                 m_page.dismissPopup();
+                 m_recent.clear([this, lifetime = std::weak_ptr(m_lifetime)](const std::string& error) {
+                   if (!lifetime.expired()) {
+                     finished(error);
+                   }
+                 });
+               }}
+          )
       )
   );
   luciole::applyDialogStyle(*root);

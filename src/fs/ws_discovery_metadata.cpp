@@ -62,14 +62,14 @@ std::string luciole::wsd::metadata(
   }
   const GString id(g_uuid_string_random());
   const auto request = metadataRequest("urn:uuid:" + std::string(id.get()), endpoint, modern);
-  const auto host = "Host: " + target.host;
+  const auto host = "Host: " + target.host; // check-i18n:ignore-line
   curl_slist* rawHeaders = curl_slist_append(nullptr, host.c_str());
   if (!rawHeaders) {
     return {};
   }
   const std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> ownedHeaders(rawHeaders, curl_slist_free_all);
-  if (!curl_slist_append(rawHeaders, "Content-Type: application/soap+xml; charset=utf-8")
-      || !curl_slist_append(rawHeaders, "Expect:")) {
+  if (!curl_slist_append(rawHeaders, "Content-Type: application/soap+xml; charset=utf-8") // check-i18n:ignore-line
+      || !curl_slist_append(rawHeaders, "Expect:")) {                                     // check-i18n:ignore-line
     return {};
   }
   Response response{.token = token, .body = {}};

@@ -2,6 +2,7 @@
 
 #include "fs/gio_interop.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <gio/gio.h>
 
@@ -9,7 +10,7 @@ void luciole::assignArchiveIcons(ArchiveCatalog& catalog) {
   for (auto& entry : catalog.entries) {
     if (entry.kind == ArchiveEntryKind::Directory) {
       entry.icon.names = {"folder"};
-      entry.type = "Folder";
+      entry.type = i18n::tr("operations.archive-icons.folder");
       continue;
     }
     const GString mime(g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr));
@@ -19,7 +20,7 @@ void luciole::assignArchiveIcons(ArchiveCatalog& catalog) {
       entry.icon.names = {"text-x-generic"};
     }
     if (entry.kind != ArchiveEntryKind::File) {
-      entry.type = "Link";
+      entry.type = i18n::tr("operations.archive-icons.link");
     } else if (const GString description(mime ? g_content_type_get_description(mime.get()) : nullptr); description) {
       entry.type = description.get();
     }

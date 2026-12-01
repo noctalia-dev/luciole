@@ -2,6 +2,7 @@
 
 #include "browser/location_presentation.h"
 #include "config/keybinds.h"
+#include "i18n/i18n.h"
 #include "ui/browser/drive_glyph.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -135,7 +136,7 @@ luciole::SidebarTreeView::SidebarTreeView() : m_adapter(std::make_unique<Adapter
   setPadding(8);
   addChild(
       ui::label(
-          {.text = "Folders",
+          {.text = i18n::tr("ui.sidebar-tree-view.folders"),
            .fontSize = Style::fontSizeCaption,
            .fontWeight = FontWeight::SemiBold,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
@@ -231,7 +232,7 @@ void luciole::SidebarTreeView::setRoots(
   };
   const auto recentAfter = showRecent ? pinBeforeRecent(pins.bookmarks()) : std::nullopt;
   if (showRecent && !recentAfter) {
-    addRoot(Location::recent(), "Recent", "history");
+    addRoot(Location::recent(), i18n::tr("ui.sidebar-tree-view.recent"), "history");
   }
   for (std::size_t i = 0; i < pins.bookmarks().size(); ++i) {
     const auto& pin = pins.bookmarks()[i];
@@ -260,7 +261,7 @@ void luciole::SidebarTreeView::setRoots(
     entry.setDisplayName(pin.label);
     entries.push_back(std::move(entry));
     if (recentAfter == i) {
-      addRoot(Location::recent(), "Recent", "history");
+      addRoot(Location::recent(), i18n::tr("ui.sidebar-tree-view.recent"), "history");
     }
   }
   const auto addDriveRoot = [&](const Drive& drive) {
@@ -272,7 +273,7 @@ void luciole::SidebarTreeView::setRoots(
     }
   }
   if (showNetwork) {
-    addRoot(Location::network(), "Network", "network");
+    addRoot(Location::network(), i18n::tr("ui.sidebar-tree-view.network"), "network");
   }
   for (const auto& drive : drives) {
     if (drive.kind == DriveKind::Network) {

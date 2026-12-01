@@ -23,8 +23,9 @@ namespace luciole {
   using AtomicTransform =
       std::function<std::expected<std::optional<std::string>, std::string>(const std::optional<std::string>&)>;
 
-  // For private, application-owned local files. Serializes cooperating writers
-  // with a persistent advisory lock. Call outside Render, on an I/O worker.
+  // For private, application-owned local files. Serializes cooperating writers with a persistent advisory lock
+  // under $XDG_RUNTIME_DIR/luciole/locks (beside the file without a runtime directory). Call outside Render, on an
+  // I/O worker.
   [[nodiscard]] AtomicWriteResult
   updateTextFileAtomic(const std::filesystem::path& path, const AtomicTransform& transform);
 

@@ -5,6 +5,7 @@
 #include "fs/location_mount.h"
 #include "fs/system_mount_monitor.h"
 #include "fs/system_mounts.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -162,7 +163,8 @@ namespace {
         continue;
       }
       const Variant mountPoints(
-          g_variant_lookup_value(filesystem.get(), "MountPoints", G_VARIANT_TYPE("aay")), g_variant_unref
+          g_variant_lookup_value(filesystem.get(), "MountPoints", G_VARIANT_TYPE("aay")),
+          g_variant_unref // check-i18n:ignore-line
       );
       if (!mountPoints || g_variant_n_children(mountPoints.get()) != 1) {
         continue;
@@ -236,7 +238,7 @@ namespace {
     std::ifstream file(std::format("/proc/{}/comm", pid));
     std::string name;
     std::getline(file, name);
-    return name.empty() ? std::format("process {}", pid) : name;
+    return name.empty() ? i18n::tr("fs.drive-monitor.process", "pid", pid) : name;
   }
 
   // The first name of a themed icon, without "-symbolic"; empty for other icons.
@@ -292,7 +294,7 @@ struct luciole::DriveMonitor::State : std::enable_shared_from_this<State> {
   void addRoot() {
     drives.push_back(
         {.key = "root",
-         .label = "File System",
+         .label = i18n::tr("common.file-system"),
          .glyph = "database",
          .root = Location::fromPath("/"),
          .removal = luciole::DriveRemoval::None,
@@ -307,14 +309,14 @@ struct luciole::DriveMonitor::State : std::enable_shared_from_this<State> {
     if (handle.volume) {
       drive.key = "volume:" + identifier(handle.volume.get());
       const GString name(g_volume_get_name(handle.volume.get()));
-      drive.label = name ? name.get() : "Volume";
+      drive.label = name ? name.get() : i18n::tr("fs.drive-monitor.volume");
       if (!mount) {
         handle.mount.reset(g_volume_get_mount(handle.volume.get()));
         mount = handle.mount.get();
       }
     } else {
       const GString name(g_mount_get_name(mount));
-      drive.label = name ? name.get() : "Mount";
+      drive.label = name ? name.get() : i18n::tr("fs.drive-monitor.mount");
     }
     if (handle.volume) {
       handle.device.reset(g_volume_get_drive(handle.volume.get()));
@@ -675,7 +677,11 @@ void luciole::DriveMonitor::mount(
   }
   const auto handle = m_state->handles.find(key);
   if (drive == nullptr || handle == m_state->handles.end() || (!handle->second.systemMount && !handle->second.volume)) {
-    done(std::unexpected(FileError{FileErrorKind::Unavailable, "This drive is no longer available."}));
+    done(
+        std::unexpected(
+            FileError{FileErrorKind::Unavailable, i18n::tr("fs.drive-monitor.this-drive-no-longer-available")}
+        )
+    );
     return;
   }
   if (handle->second.systemMount) {
@@ -711,7 +717,7 @@ struct luciole::DriveMonitor::State::RemoveRequest {
 
   void failBusy() {
     result.busy = true;
-    result.error = "The drive is in use.";
+    result.error = i18n::tr("fs.drive-monitor.drive-is-in-use");
     complete();
   }
 
@@ -736,7 +742,9 @@ struct luciole::DriveMonitor::State::RemoveRequest {
     if (!process) {
       request->result.error = !request->initialError.empty()
           ? request->initialError
-          : (owned && owned->message != nullptr ? owned->message : "Could not request administrator authentication.");
+          : (owned && owned->message != nullptr
+                 ? owned->message
+                 : i18n::tr("fs.drive-monitor.could-not-request-administrator-authentication"));
       request->complete();
       return;
     }
@@ -777,7 +785,7 @@ struct luciole::DriveMonitor::State::RemoveRequest {
       if (!stderrText.empty()) {
         request->result.error = stderrText;
       } else if (exitStatus == 127) {
-        request->result.error = "Authentication failed.";
+        request->result.error = i18n::tr("fs.drive-monitor.authentication-failed");
       } else {
         request->result.error = request->initialError;
       }
@@ -850,7 +858,8 @@ struct luciole::DriveMonitor::State::RemoveRequest {
     auto* bus = G_DBUS_CONNECTION(source);
     auto* cancellable = request->cancellable.get();
     g_dbus_connection_call(
-        bus, "org.freedesktop.UDisks2", objectPath->c_str(), "org.freedesktop.UDisks2.Filesystem", "Unmount",
+        bus, "org.freedesktop.UDisks2", objectPath->c_str(), "org.freedesktop.UDisks2.Filesystem",
+        "Unmount", // check-i18n:ignore-line
         g_variant_new("(a{sv})", &options), G_VARIANT_TYPE_UNIT, G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION,
         G_MAXINT, cancellable, onUdisksUnmountFinished, request.release()
     );
@@ -875,7 +884,8 @@ struct luciole::DriveMonitor::State::RemoveRequest {
     auto* cancellable = request->cancellable.get();
     g_dbus_connection_call(
         bus.get(), "org.freedesktop.UDisks2", "/org/freedesktop/UDisks2", "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects", nullptr, G_VARIANT_TYPE("(a{oa{sa{sv}}})"), G_DBUS_CALL_FLAGS_NONE, -1, cancellable,
+        "GetManagedObjects", nullptr, G_VARIANT_TYPE("(a{oa{sa{sv}}})"), G_DBUS_CALL_FLAGS_NONE, -1,
+        cancellable, // check-i18n:ignore-line
         onManagedObjectsReady, request.release()
     );
   }
@@ -1011,7 +1021,12 @@ void luciole::DriveMonitor::remove(const std::string& key, std::function<void(Dr
       || !handle->second.mount
       || drive->removal == DriveRemoval::None
       || (drive->removal == DriveRemoval::PowerOff && !handle->second.device)) {
-    done({.error = "This drive can no longer be removed.", .busy = false, .cancelled = false, .blockers = {}});
+    done(
+        {.error = i18n::tr("fs.drive-monitor.this-drive-can-no-longer-be"),
+         .busy = false,
+         .cancelled = false,
+         .blockers = {}}
+    );
     return;
   }
   const auto nativePath = drive->root && drive->root->isNative() ? drive->root->nativePath() : std::nullopt;
@@ -1020,8 +1035,10 @@ void luciole::DriveMonitor::remove(const std::string& key, std::function<void(Dr
                             : nullptr
   );
   const std::string_view mountType = G_OBJECT_TYPE_NAME(handle->second.mount.get());
-  const bool hasBlockVolume =
-      handle->second.volume && !handle->second.systemMount && unixDevice && mountType != "GUnixMount";
+  const bool hasBlockVolume = handle->second.volume
+      && !handle->second.systemMount
+      && unixDevice
+      && mountType != "GUnixMount"; // check-i18n:ignore-line
 
   auto request = std::make_unique<State::RemoveRequest>(State::RemoveRequest{
       .state = m_state,

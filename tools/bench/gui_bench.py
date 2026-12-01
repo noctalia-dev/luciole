@@ -41,7 +41,9 @@ LUCIOLE = {
     "command": ["{binary}", "{dir}"],
     "views": ["list", "grid"],
     "files": {view: {"config/luciole/config.toml": f'[browser]\nview_mode = "{view}"\n'} for view in ("list", "grid")},
-    "env": {"LUCIOLE_ASSETS_DIR": "{repo}/lib/assets", "LUCIOLE_STARTUP_TRACE": "1"},
+    "env": {
+        "LUCIOLE_STARTUP_TRACE": "1",
+    },
 }
 
 

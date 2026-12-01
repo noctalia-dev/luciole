@@ -2,6 +2,7 @@
 
 #include "fs/gio_interop.h"
 #include "fs/location.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -569,7 +570,7 @@ struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State
           }
           if (!service || service->empty() || service->size() > 4096) {
             if (failed) {
-              failed("Invalid archive extraction offer.");
+              failed(i18n::tr("clipboard.text-clipboard.invalid-archive-extraction-offer"));
             }
             self->discard(offer);
             return;
@@ -583,7 +584,7 @@ struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State
                 }
                 if (!path || path->empty() || path->size() > 4096) {
                   if (failed) {
-                    failed("Invalid archive extraction offer.");
+                    failed(i18n::tr("clipboard.text-clipboard.invalid-archive-extraction-offer"));
                   }
                   self->discard(offer);
                   return;
@@ -652,12 +653,12 @@ struct luciole::WaylandTextClipboard::State : std::enable_shared_from_this<State
             return;
           }
           auto payload = bytes ? parseFilePayload(kUriListMime, *bytes)
-                               : std::expected<FilePayload, std::string>(std::unexpected("Transfer failed."));
+                               : std::expected<FilePayload, std::string>(std::unexpected(std::string{}));
           if (!payload) {
             if (failed) {
               failed(
-                  bytes ? "Invalid dropped file list: " + payload.error()
-                        : "Could not read the dropped file list from the source application."
+                  bytes ? i18n::tr("clipboard.text-clipboard.invalid-dropped-file-list", "error", payload.error())
+                        : i18n::tr("clipboard.text-clipboard.could-not-read-dropped-file-list")
               );
             }
             self->discard(offer);

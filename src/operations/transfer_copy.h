@@ -3,6 +3,7 @@
 #include "fs/cancel_token.h"
 #include "fs/file_error.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -28,11 +29,14 @@ namespace luciole::transfer {
   class CopyPool;
   struct WritebackOps;
   struct TransferCancelled : FileErrorException {
-    TransferCancelled() : FileErrorException({.kind = FileErrorKind::Cancelled, .message = "Transfer cancelled."}) {}
+    TransferCancelled()
+        : FileErrorException(
+              {.kind = FileErrorKind::Cancelled, .message = i18n::tr("operations.transfer-copy.transfer-cancelled")}
+          ) {}
   };
 
-  // Throws errno as "<operation>: <strerror>".
-  [[noreturn]] void fail(const char* operation);
+  // Throws errno as "<translated operationKey>: <strerror>".
+  [[noreturn]] void fail(std::string_view operationKey);
   Fd opened(int fd);
   // lstat of name inside parent.
   struct stat info(int parent, const std::string& name);

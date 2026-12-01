@@ -1,5 +1,6 @@
 #include "ui/controls/operations_view.h"
 
+#include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
 #include "ui/controls/scroll_view.h"
@@ -46,7 +47,7 @@ public:
       );
     };
     // Routine actions are small Ghost icons named by their tooltips, so the row keeps its width for the item name.
-    const auto iconButton = [&](Button** out, const char* glyph, const char* tooltip, ActivityAction choice) {
+    const auto iconButton = [&](Button** out, const char* glyph, const std::string& tooltip, ActivityAction choice) {
       return ui::button(
           {.out = out,
            .glyph = glyph,
@@ -106,8 +107,8 @@ public:
                  .participatesInLayout = false,
                  .configure = literal}
             ),
-            button(&m_retry, "Retry Failed", ActivityAction::Retry),
-            iconButton(&m_details, "info-circle", "Details", ActivityAction::Details)
+            button(&m_retry, i18n::tr("ui.operations-view.retry-failed"), ActivityAction::Retry),
+            iconButton(&m_details, "info-circle", i18n::tr("common.details"), ActivityAction::Details)
         )
     );
 
@@ -201,9 +202,9 @@ public:
                  .flexGrow = 1.0F,
                  .configure = literal}
             ),
-            button(&m_review, "Review", ActivityAction::Review),
-            iconButton(&m_pause, "player-pause", "Pause", ActivityAction::Pause),
-            iconButton(&m_cancel, "player-stop", "Cancel", ActivityAction::Cancel)
+            button(&m_review, i18n::tr("ui.operations-view.review"), ActivityAction::Review),
+            iconButton(&m_pause, "player-pause", i18n::tr("ui.operations-view.pause"), ActivityAction::Pause),
+            iconButton(&m_cancel, "player-stop", i18n::tr("common.cancel"), ActivityAction::Cancel)
         )
     );
   }
@@ -278,10 +279,13 @@ public:
     setShown(*m_review, hasFooter && activity.canReview);
     setShown(*m_pause, hasFooter && (activity.canPause || activity.paused));
     m_pause->setGlyph(activity.paused ? "player-play" : "player-pause");
-    m_pause->setTooltip(activity.paused ? "Resume" : "Pause");
+    m_pause->setTooltip(i18n::tr(activity.paused ? "ui.operations-view.resume" : "ui.operations-view.pause"));
     setShown(*m_cancel, hasFooter && activity.canCancel);
     if (hasFooter) {
-      m_current->setText(activity.currentItem.empty() ? std::string() : "Now: " + activity.currentItem);
+      m_current->setText(
+          activity.currentItem.empty() ? std::string()
+                                       : i18n::tr("ui.operations-view.now", "item", activity.currentItem)
+      );
     }
   }
 
@@ -404,7 +408,9 @@ void OperationsView::syncRows() {
     if (m_activities.empty()) {
       m_scroll->content()->addChild(
           ui::label(
-              {.text = "No file operations", .color = colorSpecFromRole(ColorRole::OnSurfaceVariant), .maxLines = 1}
+              {.text = i18n::tr("ui.operations-view.no-file-operations"),
+               .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+               .maxLines = 1}
           )
       );
     }

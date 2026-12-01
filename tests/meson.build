@@ -1,7 +1,7 @@
 # Each test builds tests/<name>_test.cpp (dashes become underscores) with the
-# shared library identity setup and links only the modules it exercises.
+# shared library identity, asset roots and English catalog setup, and links only the modules it exercises.
 gio_env = ['G_DEBUG=fatal-warnings', 'GIO_USE_VFS=local']
-assets_env = ['LUCIOLE_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]
+source_root_arg = '-DLUCIOLE_SOURCE_ROOT="' + meson.project_source_root() + '"'
 python = import('python').find_installation('python3')
 # The launcher suite starts its own private bus, never the desktop session bus.
 find_program('dbus-daemon')
@@ -34,7 +34,9 @@ test_table = [
   {'name': 'drive-removal', 'deps': [app_jobs_dep, event_loop_dep], 'env': gio_env},
   {'name': 'drive-unmount', 'deps': [fs_dep, event_loop_dep], 'env': gio_env},
   {'name': 'device-mount', 'deps': [browser_dep], 'env': gio_env},
-  {'name': 'drive-glyph', 'deps': [ui_dep], 'env': assets_env},
+  {'name': 'drive-glyph', 'deps': [ui_dep]},
+  {'name': 'disk-usage', 'deps': [fs_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'disk-usage-layout', 'deps': [ui_dep]},
   {'name': 'archive-service', 'deps': [operations_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'thumbnail', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, dependency('libwebp')],
     'timeout': 90, 'env': gio_env},
@@ -57,8 +59,7 @@ test_table = [
   {'name': 'provider-transfer', 'deps': [operations_dep, event_loop_dep], 'env': gio_env},
   {'name': 'transfer-service', 'deps': [operations_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'places', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
-  {'name': 'places-sidebar', 'deps': [ui_dep, event_loop_dep],
-    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'places-sidebar', 'deps': [ui_dep, event_loop_dep], 'env': gio_env},
   {'name': 'icon-theme', 'deps': [thumbnails_dep, imaging_dep, system_dep, event_loop_dep], 'wrapper': files('icon_theme_test.py')},
   {'name': 'file-icon', 'deps': [thumbnails_dep, imaging_dep, system_dep, event_loop_dep], 'env': gio_env},
   {'name': 'folder-icon', 'deps': [fs_dep, system_dep, event_loop_dep], 'env': gio_env},
@@ -107,7 +108,7 @@ foreach entry : test_table
     name.replace('-', '_') + '_test.cpp',
     entry.get('sources', []),
     dependencies: entry['deps'] + [noctalia_ui_dep] + (local_gio ? [gio] : []),
-    cpp_args: local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : [],
+    cpp_args: [source_root_arg] + (local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : []),
     override_options: ['b_ndebug=false'],
   )
   if 'wrapper' in entry
@@ -127,5 +128,4 @@ endforeach
 test('headless-cli', python,
   args: [files('cli_test.py'), app, meson.project_version()],
   timeout: 30,
-  env: assets_env,
 )

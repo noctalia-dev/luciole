@@ -3,6 +3,7 @@
 #include "app/operation_hub.h"
 #include "fs/filename.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -17,7 +18,7 @@ namespace {
   using luciole::JobActivity;
   constexpr std::size_t kReportBytes = 64 * 1024;
   std::string bounded(std::string_view text) {
-    constexpr std::string_view suffix = "\nReport truncated.\n";
+    const std::string suffix = "\n" + i18n::tr("app.job-activity.report-truncated") + "\n";
     const auto count = std::min(text.size(), kReportBytes);
     const luciole::GString valid(g_utf8_make_valid(text.data(), static_cast<gssize>(count)));
     std::string result(valid.get());
@@ -35,7 +36,9 @@ namespace {
     const luciole::GString text(g_format_size_full(bytes, G_FORMAT_SIZE_IEC_UNITS));
     return text.get();
   }
-  std::string itemName(const luciole::Location& location) { return location.displayName().value_or("Item"); }
+  std::string itemName(const luciole::Location& location) {
+    return location.displayName().value_or(i18n::tr("app.job-activity.item"));
+  }
   struct Report {
     std::string text;
     std::size_t rows = 0;
@@ -48,7 +51,12 @@ namespace {
     void publish(JobActivity& activity, bool details) const {
       if (details) {
         activity.report = std::make_shared<const std::string>(bounded(
-            activity.title + "\n" + activity.summary + "\n\n" + text + (rows > 2048 ? "\nItem list truncated.\n" : "")
+            activity.title
+            + "\n"
+            + activity.summary
+            + "\n\n"
+            + text
+            + (rows > 2048 ? "\n" + i18n::tr("app.job-activity.item-list-truncated") + "\n" : "")
         ));
       }
     }
@@ -62,18 +70,20 @@ namespace {
       activity.state = failed || partial ? (done || partial ? ActivityState::Partial : ActivityState::Failed)
           : cancelled                    ? ActivityState::Cancelled
                                          : ActivityState::Succeeded;
-      activity.summary = std::format("{} completed{}", done, duration);
+      activity.summary = duration.empty()
+          ? i18n::trp("app.job-activity.count-completed", static_cast<long>(done))
+          : i18n::trp("app.job-activity.count-completed-in", static_cast<long>(done), "duration", duration);
       if (failed) {
-        activity.summary += std::format(" · {} failed", failed);
+        activity.summary += " · " + i18n::trp("app.job-activity.count-failed", static_cast<long>(failed));
       }
       if (skipped) {
-        activity.summary += std::format(" · {} skipped", skipped);
+        activity.summary += " · " + i18n::trp("app.job-activity.count-skipped", static_cast<long>(skipped));
       }
       if (cancelled) {
-        activity.summary += std::format(" · {} cancelled", cancelled);
+        activity.summary += " · " + i18n::trp("app.job-activity.count-cancelled", static_cast<long>(cancelled));
       }
       if (partial) {
-        activity.summary += " · Incomplete changes";
+        activity.summary += " · " + i18n::tr("app.job-activity.incomplete-changes");
       }
     }
   };
@@ -88,7 +98,8 @@ namespace {
   }
   void progress(JobActivity& activity, std::size_t done, std::size_t total) {
     activity.state = ActivityState::Working;
-    activity.summary = total ? std::format("{} of {} items", done, total) : std::format("{} items", done);
+    activity.summary = total ? i18n::trp("app.job-activity.done-of-count-items", static_cast<long>(total), "done", done)
+                             : i18n::trp("app.job-activity.count-items", static_cast<long>(done));
     if (total) {
       const float ratio = std::clamp(static_cast<float>(done) / static_cast<float>(total), 0.0F, 1.0F);
       activity.progress = ratio;
@@ -99,7 +110,10 @@ namespace {
       JobActivity& activity, const std::vector<luciole::TransferResult>& results, bool details,
       std::string_view completedLabel = {}, std::string_view duration = {}
   ) {
-    constexpr std::array names{"Moved", "Copied", "Skipped", "Failed", "Cancelled", "Partial", "Linked", "Deleted"};
+    constexpr std::array<std::string_view, 8> nameKeys{"app.job-activity.moved",  "app.job-activity.copied",
+                                                       "common.skipped",          "common.failed",
+                                                       "common.cancelled",        "app.job-activity.partial",
+                                                       "app.job-activity.linked", "app.job-activity.deleted"};
     Counts counts;
     Report report;
     for (const auto& result : results) {
@@ -130,9 +144,9 @@ namespace {
             return;
           }
           const auto label = item.outcome == luciole::TransferOutcome::Moved && !completedLabel.empty()
-              ? completedLabel
-              : std::string_view(names.at(static_cast<std::size_t>(item.outcome)));
-          report.add(itemName(item.source), std::string(label), item.error);
+              ? std::string(completedLabel)
+              : i18n::tr(nameKeys.at(static_cast<std::size_t>(item.outcome)));
+          report.add(itemName(item.source), label, item.error);
           for (const auto& child : item.children) {
             self(self, child, depth + 1);
           }
@@ -154,10 +168,10 @@ namespace {
         : ready                                                                    ? ActivityState::Waiting
                                                                                    : ActivityState::Preparing;
     activity.summary = error ? error->message
-        : cancelled          ? "Cancelled"
-        : succeeded          ? "Completed"
-        : ready              ? "Waiting for confirmation"
-                             : "Preparing…";
+        : cancelled          ? i18n::tr("common.cancelled")
+        : succeeded          ? i18n::tr("app.job-activity.completed")
+        : ready              ? i18n::tr("app.job-activity.waiting-for-confirmation")
+                             : i18n::tr("app.job-activity.preparing");
     if (running && activity.state != ActivityState::Preparing) {
       activity.state = ActivityState::Working;
     }
@@ -171,15 +185,23 @@ namespace {
   // Duration string for remaining/elapsed time: days and hours past 24h, hours and minutes past 1h.
   std::string timeText(std::uint64_t seconds) {
     if (seconds >= 86400) {
-      return std::format("{}d {:02}h", seconds / 86400, (seconds % 86400) / 3600);
+      return i18n::tr(
+          "app.job-activity.days-hours", "days", seconds / 86400, "hours",
+          std::format("{:02}", (seconds % 86400) / 3600)
+      );
     }
     if (seconds >= 3600) {
-      return std::format("{}h {:02}m", seconds / 3600, (seconds % 3600) / 60);
+      return i18n::tr(
+          "app.job-activity.hours-minutes", "hours", seconds / 3600, "minutes",
+          std::format("{:02}", (seconds % 3600) / 60)
+      );
     }
     if (seconds >= 60) {
-      return std::format("{}m {:02}s", seconds / 60, seconds % 60);
+      return i18n::tr(
+          "app.job-activity.minutes-seconds", "minutes", seconds / 60, "seconds", std::format("{:02}", seconds % 60)
+      );
     }
-    return std::format("{}s", seconds);
+    return i18n::tr("app.job-activity.seconds", "seconds", seconds);
   }
   // Splits a GLib formatted size ("5.9\u00a0GiB") into value and unit suffix for compact ratios.
   std::pair<std::string_view, std::string_view> splitSizeUnit(std::string_view formatted) {
@@ -196,7 +218,7 @@ namespace {
   std::string compactBytesText(const luciole::TransferProgress& measured) {
     const std::string done = sizeText(measured.bytes);
     if (!measured.bytesTotal || !*measured.bytesTotal) {
-      return done + " transferred";
+      return i18n::tr("app.job-activity.size-transferred", "size", done);
     }
     const std::string total = sizeText(*measured.bytesTotal);
     const auto [doneVal, doneUnit] = splitSizeUnit(done);
@@ -216,9 +238,12 @@ namespace {
       return {};
     }
     if (measured.estimating) {
-      return std::format("{}+ files", *measured.filesTotal);
+      return i18n::trp("app.job-activity.count-files-estimate", static_cast<long>(*measured.filesTotal));
     }
-    return std::format("{}/{}{} files", measured.files.value_or(0), *measured.filesTotal, measured.partial ? "+" : "");
+    return i18n::trp(
+        "app.job-activity.done-count-files", static_cast<long>(*measured.filesTotal), "done",
+        measured.files.value_or(0), "plus", measured.partial ? "+" : ""
+    );
   }
   struct ProgressFraction {
     float value = 0.0F;
@@ -254,16 +279,17 @@ namespace {
   // What the size scan has found so far, for the details dialog.
   std::string measuringText(const luciole::TransferProgress& measured) {
     return measured.bytesTotal && *measured.bytesTotal
-        ? std::format("at least {} so far", sizeText(*measured.bytesTotal))
-        : std::format("{} transferred so far", sizeText(measured.bytes));
+        ? i18n::tr("app.job-activity.at-least-size-so-far", "size", sizeText(*measured.bytesTotal))
+        : i18n::tr("app.job-activity.size-transferred-so-far", "size", sizeText(measured.bytes));
   }
   // Bytes moved, against the measured total when there is one.
   std::string transferredText(const luciole::TransferProgress& measured) {
     if (!measured.bytesTotal || !*measured.bytesTotal) {
       return sizeText(measured.bytes);
     }
-    return std::format(
-        "{} of {}{}", sizeText(measured.bytes), measured.partial ? "at least " : "", sizeText(*measured.bytesTotal)
+    return i18n::tr(
+        measured.partial ? "app.job-activity.done-of-at-least-total" : "app.job-activity.done-of-total", "done",
+        sizeText(measured.bytes), "total", sizeText(*measured.bytesTotal)
     );
   }
   // Files landed against the measured count; empty when nothing was counted.
@@ -271,8 +297,9 @@ namespace {
     if (!measured.filesTotal || !*measured.filesTotal) {
       return {};
     }
-    return std::format(
-        "{} of {}{} files", measured.files.value_or(0), *measured.filesTotal, measured.partial ? "+" : ""
+    return i18n::trp(
+        "app.job-activity.done-of-count-files", static_cast<long>(*measured.filesTotal), "done",
+        measured.files.value_or(0), "plus", measured.partial ? "+" : ""
     );
   }
   // Time left at the smoothed ETA speed (falling back to live speed); empty without total and rate.
@@ -283,7 +310,8 @@ namespace {
     }
     const auto left = (*measured.bytesTotal - measured.bytes) / rate;
     // A lower-bound total makes the estimate optimistic, so it says so.
-    return left ? std::string(measured.partial ? "~" : "") + timeText(left) : std::string("<1s");
+    return left ? std::string(measured.partial ? "~" : "") + timeText(left)
+                : i18n::tr("app.job-activity.less-than-one-second");
   }
 } // namespace
 
@@ -302,12 +330,12 @@ void applyTransferMeters(const luciole::TransferProgress& measured, luciole::Job
     activity.progressText = "…";
   }
   if (measured.estimating) {
-    activity.statusRight = paused ? "Paused" : "Measuring size…";
+    activity.statusRight = paused ? i18n::tr("app.job-activity.paused") : i18n::tr("app.job-activity.measuring-size");
     std::string found;
     if (measured.bytesTotal && *measured.bytesTotal) {
-      found = sizeText(*measured.bytesTotal) + "+ found";
+      found = i18n::tr("app.job-activity.size-found", "size", sizeText(*measured.bytesTotal));
     } else if (measured.bytes) {
-      found = sizeText(measured.bytes) + " transferred";
+      found = i18n::tr("app.job-activity.size-transferred", "size", sizeText(measured.bytes));
     }
     if (const auto files = compactFilesText(measured); !files.empty()) {
       if (!found.empty()) {
@@ -319,7 +347,7 @@ void applyTransferMeters(const luciole::TransferProgress& measured, luciole::Job
   } else {
     // A paused job has no speed or time left, so "Paused" takes the speed's place.
     if (paused) {
-      activity.statusRight = "Paused";
+      activity.statusRight = i18n::tr("app.job-activity.paused");
     } else if (measured.bytesPerSecond && *measured.bytesPerSecond) {
       activity.statusRight = sizeText(*measured.bytesPerSecond) + "/s";
     }
@@ -327,11 +355,14 @@ void applyTransferMeters(const luciole::TransferProgress& measured, luciole::Job
     if (const auto files = compactFilesText(measured); !files.empty()) {
       left += " · " + files;
     } else if (!(measured.bytesTotal && *measured.bytesTotal) && measured.total) {
-      left += std::format(" · {} of {} items", measured.completed, measured.total);
+      left += " · "
+          + i18n::trp(
+                  "app.job-activity.done-of-count-items", static_cast<long>(measured.total), "done", measured.completed
+          );
     }
     activity.detailLeft = std::move(left);
     if (const auto eta = paused ? std::string() : remainingText(measured); !eta.empty()) {
-      activity.detailRight = eta + " left";
+      activity.detailRight = i18n::tr("app.job-activity.time-left", "time", eta);
     }
   }
   if (!measured.current.empty()) {
@@ -357,7 +388,7 @@ namespace {
   ) {
     std::string text;
     addField(
-        text, measured.estimating ? "Measuring" : "Transferred",
+        text, measured.estimating ? i18n::tr("app.job-activity.measuring") : i18n::tr("app.job-activity.transferred"),
         measured.estimating ? measuringText(measured) : transferredText(measured)
     );
     if (done || activeMeters) {
@@ -365,33 +396,42 @@ namespace {
           ? std::optional<std::uint64_t>(measured.bytes * 1000U / static_cast<std::uint64_t>(elapsed->count()))
           : measured.bytesPerSecond;
       if (speed && *speed) {
-        addField(text, "Speed", sizeText(*speed) + "/s");
+        addField(text, i18n::tr("app.job-activity.speed"), sizeText(*speed) + "/s");
       }
     }
-    addField(text, "Files", filesText(measured));
+    addField(text, i18n::tr("app.job-activity.files"), filesText(measured));
     if (measured.total) {
       // Selected sources, so a folder is one item until it finishes; the file count is the live one.
-      addField(text, "Source items", std::format("{} of {}", measured.completed, measured.total));
+      addField(
+          text, i18n::tr("app.job-activity.source-items"),
+          i18n::tr("app.job-activity.done-of-total", "done", measured.completed, "total", measured.total)
+      );
     }
     if (done) {
       if (elapsed) {
-        addField(text, "Elapsed", timeText(static_cast<std::uint64_t>(elapsed->count() / 1000)));
+        addField(
+            text, i18n::tr("app.job-activity.elapsed"), timeText(static_cast<std::uint64_t>(elapsed->count() / 1000))
+        );
       }
     } else if (activeMeters) {
-      addField(text, "Remaining", remainingText(measured));
+      addField(text, i18n::tr("app.job-activity.remaining"), remainingText(measured));
     }
     if (!measured.current.empty()) {
-      addField(text, "Current", measured.current);
+      addField(text, i18n::tr("app.job-activity.current"), measured.current);
     }
     return text;
   }
+  std::string replayTitle(HistoryReplay replay, const std::string& title) {
+    return replay == HistoryReplay::Undo ? i18n::tr("app.job-activity.undo-title", "title", title)
+                                         : i18n::tr("app.job-activity.redo-title", "title", title);
+  }
   void transfer(const OperationJob& job, JobActivity& activity, bool details) {
     const auto& service = job.service<luciole::TransferService>();
-    activity.title = service.action() == luciole::TransferAction::Copy ? "Copy files"
-        : service.action() == luciole::TransferAction::Move            ? "Move files"
-                                                                       : "Create links";
+    activity.title = service.action() == luciole::TransferAction::Copy ? i18n::tr("app.job-activity.copy-files")
+        : service.action() == luciole::TransferAction::Move            ? i18n::tr("app.job-activity.move-files")
+                                                                       : i18n::tr("app.job-activity.create-links");
     if (job.historyReplay() != HistoryReplay::None) {
-      activity.title = (job.historyReplay() == HistoryReplay::Undo ? "Undo: " : "Redo: ") + activity.title;
+      activity.title = replayTitle(job.historyReplay(), activity.title);
     }
     const auto measured = service.progress();
     if (job.running()) {
@@ -401,11 +441,11 @@ namespace {
       activity.info = infoText(measured, false, {}, !flushing && !waiting && !service.paused());
       if (flushing) {
         activity.state = ActivityState::Working;
-        activity.summary = "Writing to device…";
-        activity.statusRight = "Writing to device…";
+        activity.summary = i18n::tr("app.job-activity.writing-to-device");
+        activity.statusRight = activity.summary;
         activity.writingToDevice = true;
         if (measured.bytes) {
-          activity.detailLeft = sizeText(measured.bytes) + " transferred";
+          activity.detailLeft = i18n::tr("app.job-activity.size-transferred", "size", sizeText(measured.bytes));
         }
         return;
       }
@@ -414,9 +454,9 @@ namespace {
       activity.state = activity.paused
           ? ActivityState::Paused
           : (measured.bytes || measured.completed ? ActivityState::Working : ActivityState::Preparing);
-      activity.summary = (activity.paused ? "Paused · " : "")
-          + std::format("{} transferred · {} of {} source items", sizeText(measured.bytes), measured.completed,
-                        measured.total);
+      activity.summary = (activity.paused ? i18n::tr("app.job-activity.paused") + " · " : std::string())
+          + i18n::trp("app.job-activity.size-transferred-done-of-count", static_cast<long>(measured.total), "size",
+                      sizeText(measured.bytes), "done", measured.completed);
       applyTransferMeters(measured, activity, activity.paused);
     } else {
       activity.info = infoText(measured, true, service.elapsed(), false);
@@ -424,7 +464,7 @@ namespace {
       std::string duration;
       if (const auto elapsed = service.elapsed()) {
         const auto seconds = static_cast<std::uint64_t>(elapsed->count() / 1000);
-        duration = " in " + (seconds ? timeText(seconds) : std::string("<1s"));
+        duration = seconds ? timeText(seconds) : i18n::tr("app.job-activity.less-than-one-second");
       }
       transferResults(activity, service.results(), details, {}, duration);
       activity.canRetry = service.retryable() > 0;
@@ -435,39 +475,49 @@ namespace {
   }
   void archive(const OperationJob& job, JobActivity& activity, bool details) {
     const auto& service = job.service<luciole::ArchiveService>();
-    activity.title = service.archiveCount() ? "Extract archives" : "Archive operation";
+    activity.title = service.archiveCount() ? i18n::tr("app.job-activity.extract-archives")
+                                            : i18n::tr("app.job-activity.archive-operation");
     if (job.running()) {
       switch (service.phase()) {
       case luciole::ArchivePhase::Reading:
-        activity.summary = "Reading archive…";
+        activity.summary = i18n::tr("app.job-activity.reading-archive");
         break;
       case luciole::ArchivePhase::Compressing:
-        activity.summary = "Compressing…";
+        activity.summary = i18n::tr("app.job-activity.compressing");
         break;
       case luciole::ArchivePhase::Extracting:
-        activity.summary = "Extracting…";
+        activity.summary = i18n::tr("app.job-activity.extracting");
         break;
       case luciole::ArchivePhase::Transferring:
-        activity.summary =
-            service.flushPhase() == luciole::TransferFlush::None ? "Publishing output…" : "Writing to device…";
+        activity.summary = service.flushPhase() == luciole::TransferFlush::None
+            ? i18n::tr("app.job-activity.publishing-output")
+            : i18n::tr("app.job-activity.writing-to-device");
         break;
       case luciole::ArchivePhase::Cleaning:
-        activity.summary = "Cleaning up…";
+        activity.summary = i18n::tr("app.job-activity.cleaning-up");
         break;
       case luciole::ArchivePhase::WaitingPassword:
-        activity.summary = "Waiting for a password";
+        activity.summary = i18n::tr("app.job-activity.waiting-for-password");
         activity.canReview = true;
         break;
       case luciole::ArchivePhase::Idle:
-        activity.summary = "Preparing…";
+        activity.summary = i18n::tr("app.job-activity.preparing");
         break;
       }
-      activity.summary += std::format(" · {} entries · {} processed", service.items(), sizeText(service.bytes()));
+      activity.summary += " · "
+          + i18n::trp("app.job-activity.count-entries-size-processed", static_cast<long>(service.items()), "size",
+                      sizeText(service.bytes()));
       if (service.archiveCount()) {
-        activity.summary = std::format(
-            "{} of {} archives · {}{}", service.completedArchives(), service.archiveCount(),
-            service.currentArchive() ? itemName(*service.currentArchive()) + " · " : "", activity.summary
-        );
+        const auto count = static_cast<long>(service.archiveCount());
+        activity.summary = service.currentArchive()
+            ? i18n::trp(
+                  "app.job-activity.done-of-count-archives-name", count, "done", service.completedArchives(), "name",
+                  itemName(*service.currentArchive()), "summary", activity.summary
+              )
+            : i18n::trp(
+                  "app.job-activity.done-of-count-archives", count, "done", service.completedArchives(), "summary",
+                  activity.summary
+              );
         const float ratio = std::clamp(
             static_cast<float>(service.completedArchives()) / static_cast<float>(service.archiveCount()), 0.0F, 1.0F
         );
@@ -476,7 +526,10 @@ namespace {
       }
       activity.state = activity.canReview ? ActivityState::Waiting : ActivityState::Working;
     } else if (!service.results().empty()) {
-      transferResults(activity, service.results(), details, service.archiveCount() ? "Extracted" : "");
+      transferResults(
+          activity, service.results(), details,
+          service.archiveCount() ? i18n::tr("app.job-activity.extracted") : std::string()
+      );
     } else {
       simple(activity, false, false, !service.error(), false, service.error(), details);
     }
@@ -498,9 +551,9 @@ namespace {
     if (job.kind() == JobKind::Rename) {
       const auto& service = job.service<luciole::RenameService>();
       const auto& snapshot = service.snapshot();
-      activity.title = job.historyReplay() == HistoryReplay::Undo ? "Undo rename"
-          : job.historyReplay() == HistoryReplay::Redo            ? "Redo rename"
-                                                                  : "Rename item";
+      activity.title = job.historyReplay() == HistoryReplay::Undo ? i18n::tr("app.job-activity.undo-rename")
+          : job.historyReplay() == HistoryReplay::Redo            ? i18n::tr("app.job-activity.redo-rename")
+                                                                  : i18n::tr("app.job-activity.rename-item");
       simple(
           activity, job.running(), service.canRename(), snapshot.status == luciole::RenameStatus::Succeeded,
           snapshot.status == luciole::RenameStatus::Cancelled, snapshot.error, details,
@@ -508,18 +561,18 @@ namespace {
       );
       if (snapshot.status == luciole::RenameStatus::Renaming) {
         activity.state = ActivityState::Working;
-        activity.summary = "Renaming…";
+        activity.summary = i18n::tr("common.renaming");
       }
     } else {
       const auto& service = job.service<luciole::CreateService>();
       const auto& snapshot = service.snapshot();
-      activity.title = snapshot.kind == luciole::CreateKind::Folder ? "Create folder"
-          : snapshot.kind == luciole::CreateKind::EmptyFile         ? "Create file"
-          : snapshot.kind == luciole::CreateKind::Document          ? "Create document"
-          : snapshot.kind == luciole::CreateKind::Image             ? "Save image"
-                                                                    : "Create link";
+      activity.title = snapshot.kind == luciole::CreateKind::Folder ? i18n::tr("app.job-activity.create-folder")
+          : snapshot.kind == luciole::CreateKind::EmptyFile         ? i18n::tr("app.job-activity.create-file")
+          : snapshot.kind == luciole::CreateKind::Document          ? i18n::tr("app.job-activity.create-document")
+          : snapshot.kind == luciole::CreateKind::Image             ? i18n::tr("app.job-activity.save-image")
+                                                                    : i18n::tr("app.job-activity.create-link");
       if (job.historyReplay() != HistoryReplay::None) {
-        activity.title = (job.historyReplay() == HistoryReplay::Undo ? "Undo: " : "Redo: ") + activity.title;
+        activity.title = replayTitle(job.historyReplay(), activity.title);
       }
       simple(
           activity, job.running(), service.canCreate(), snapshot.status == luciole::CreateStatus::Succeeded,
@@ -528,7 +581,8 @@ namespace {
       );
       if (snapshot.status == luciole::CreateStatus::Creating) {
         activity.state = ActivityState::Working;
-        activity.summary = job.historyReplay() == HistoryReplay::Undo ? "Undoing creation…" : "Creating…";
+        activity.summary = job.historyReplay() == HistoryReplay::Undo ? i18n::tr("app.job-activity.undoing-creation")
+                                                                      : i18n::tr("common.creating");
       }
       if (snapshot.status == luciole::CreateStatus::Partial) {
         activity.state = ActivityState::Partial;
@@ -541,7 +595,7 @@ namespace {
     if (job.kind() == JobKind::Trash) {
       const auto& service = job.service<luciole::TrashService>();
       const auto& snapshot = service.snapshot();
-      activity.title = "Move to Trash";
+      activity.title = i18n::tr("app.job-activity.move-to-trash");
       simple(
           activity, job.running(), service.canTrash(), snapshot.status == luciole::TrashStatus::Finished,
           snapshot.status == luciole::TrashStatus::Cancelled, snapshot.error, false
@@ -560,7 +614,9 @@ namespace {
           }
           if (details) {
             report.add(
-                itemName(result.source), result.outcome == luciole::TrashOutcome::Trashed ? "Trashed" : "Not trashed",
+                itemName(result.source),
+                result.outcome == luciole::TrashOutcome::Trashed ? i18n::tr("app.job-activity.trashed")
+                                                                 : i18n::tr("app.job-activity.not-trashed"),
                 result.error
             );
           }
@@ -572,9 +628,9 @@ namespace {
     } else {
       const auto& service = job.service<luciole::EmptyTrashService>();
       const auto& snapshot = service.snapshot();
-      activity.title = snapshot.outsideTrash ? "Delete permanently"
-          : snapshot.selection               ? "Delete from Trash"
-                                             : "Empty Trash";
+      activity.title = snapshot.outsideTrash ? i18n::tr("app.job-activity.delete-permanently")
+          : snapshot.selection               ? i18n::tr("app.job-activity.delete-from-trash")
+                                             : i18n::tr("app.job-activity.empty-trash");
       simple(
           activity, job.running(), service.canEmpty(), snapshot.status == luciole::EmptyTrashStatus::Finished,
           snapshot.status == luciole::EmptyTrashStatus::Cancelled, snapshot.error, false
@@ -597,9 +653,10 @@ namespace {
           if (details) {
             report.add(
                 result.displayName,
-                result.outcome == luciole::EmptyTrashOutcome::Deleted           ? "Deleted"
-                    : result.outcome == luciole::EmptyTrashOutcome::Unconfirmed ? "Deletion unconfirmed"
-                                                                                : "Not deleted",
+                result.outcome == luciole::EmptyTrashOutcome::Deleted ? i18n::tr("app.job-activity.deleted")
+                    : result.outcome == luciole::EmptyTrashOutcome::Unconfirmed
+                    ? i18n::tr("app.job-activity.deletion-unconfirmed")
+                    : i18n::tr("app.job-activity.not-deleted"),
                 result.error
             );
           }
@@ -613,7 +670,8 @@ namespace {
   }
   void restore(const OperationJob& job, JobActivity& activity, bool details) {
     const auto& service = job.service<luciole::RestoreService>();
-    activity.title = service.moving() ? "Move out of Trash" : "Restore from Trash";
+    activity.title = service.moving() ? i18n::tr("app.job-activity.move-out-of-trash")
+                                      : i18n::tr("app.job-activity.restore-from-trash");
     if (job.running()) {
       activity.state = ActivityState::Working;
       progress(activity, service.completed(), service.total());
@@ -635,10 +693,13 @@ namespace {
       if (details) {
         report.add(
             result.displayName,
-            result.outcome == luciole::RestoreOutcome::Restored ? (service.moving() ? "Moved" : "Restored")
+            result.outcome == luciole::RestoreOutcome::Restored
+                ? (service.moving() ? i18n::tr("app.job-activity.moved") : i18n::tr("app.job-activity.restored"))
                 : result.outcome == luciole::RestoreOutcome::Unconfirmed
-                ? (service.moving() ? "Move unconfirmed" : "Restoration unconfirmed")
-                : (service.moving() ? "Not moved" : "Not restored"),
+                ? (service.moving() ? i18n::tr("app.job-activity.move-unconfirmed")
+                                    : i18n::tr("app.job-activity.restoration-unconfirmed"))
+                : (service.moving() ? i18n::tr("app.job-activity.not-moved")
+                                    : i18n::tr("app.job-activity.not-restored")),
             result.error
         );
       }
@@ -651,15 +712,15 @@ namespace {
     if (job.kind() == JobKind::BatchRename) {
       const auto& service = job.service<luciole::BatchRenameService>();
       const auto& snapshot = service.snapshot();
-      activity.title = job.historyReplay() == HistoryReplay::Undo ? "Undo batch rename"
-          : job.historyReplay() == HistoryReplay::Redo            ? "Redo batch rename"
-                                                                  : "Batch rename";
+      activity.title = job.historyReplay() == HistoryReplay::Undo ? i18n::tr("app.job-activity.undo-batch-rename")
+          : job.historyReplay() == HistoryReplay::Redo            ? i18n::tr("app.job-activity.redo-batch-rename")
+                                                                  : i18n::tr("app.job-activity.batch-rename");
       if (job.running()) {
         if (service.applying()) {
           progress(activity, service.completed(), snapshot.rows ? snapshot.rows->size() : 0);
         } else {
           activity.state = ActivityState::Preparing;
-          activity.summary = "Checking rename preview…";
+          activity.summary = i18n::tr("app.job-activity.checking-rename-preview");
         }
       } else {
         simple(
@@ -689,11 +750,11 @@ namespace {
     } else {
       const auto& service = job.service<luciole::PermissionService>();
       const auto& snapshot = service.snapshot();
-      activity.title = "Change permissions";
+      activity.title = i18n::tr("app.job-activity.change-permissions");
       activity.finished = !job.running();
       if (job.running()) {
         if (service.collecting()) {
-          activity.summary = "Collecting targets…";
+          activity.summary = i18n::tr("app.job-activity.collecting-targets");
         } else {
           progress(activity, service.completed(), service.total());
         }
@@ -701,7 +762,8 @@ namespace {
         activity.state = snapshot.failed() ? (snapshot.applied ? ActivityState::Partial : ActivityState::Failed)
             : snapshot.cancelRequested     ? ActivityState::Cancelled
                                            : ActivityState::Succeeded;
-        activity.summary = snapshot.message.empty() ? "Permissions updated" : snapshot.message;
+        activity.summary =
+            snapshot.message.empty() ? i18n::tr("app.job-activity.permissions-updated") : snapshot.message;
         if (snapshot.error) {
           activity.summary = snapshot.error->message;
         }
@@ -746,7 +808,7 @@ std::optional<luciole::JobActivity> jobActivity(const OperationJob& job, bool de
   }
   if (job.conflict()) {
     activity.state = luciole::ActivityState::Waiting;
-    activity.summary = "Waiting for a conflict decision";
+    activity.summary = i18n::tr("app.job-activity.waiting-for-conflict-decision");
     activity.progressText.clear();
     activity.statusRight.clear();
     activity.detailLeft.clear();

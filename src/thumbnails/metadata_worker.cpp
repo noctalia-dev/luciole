@@ -39,38 +39,45 @@ namespace {
       const luciole::GString upper(g_ascii_strup(name.get(), -1));
       format = upper.get();
     }
-    luciole::MetadataFields fields{{"Format", format}, {"Pixel size", std::format("{} × {} px", width, height)}};
+    // This process has no catalog: labels, orientations, color models and bit depth go out as keys or bare
+    // numbers, and imageFields() in metadata_probe.cpp translates them.
+    luciole::MetadataFields fields{
+        {"thumbnails.metadata-worker.format", format},
+        {"thumbnails.metadata-worker.pixel-size", std::format("{} × {} px", width, height)}
+    };
     const auto orientation = exifOrientation(bytes.data(), bytes.size());
     constexpr std::array<std::string_view, 9> orientations{
         "",
         "",
-        "Mirrored horizontally",
-        "180°",
-        "Mirrored vertically",
-        "Transposed",
-        "90° clockwise",
-        "Transverse",
-        "90° counterclockwise"
+        "thumbnails.metadata-worker.mirrored-horizontally",
+        "thumbnails.metadata-worker.180",
+        "thumbnails.metadata-worker.mirrored-vertically",
+        "thumbnails.metadata-worker.transposed",
+        "thumbnails.metadata-worker.90-clockwise",
+        "thumbnails.metadata-worker.transverse",
+        "thumbnails.metadata-worker.90-counterclockwise"
     };
     if (orientation != ImageOrientation::Normal) {
-      fields.push_back({"Orientation", std::string(orientations[static_cast<std::size_t>(orientation)])});
+      fields.push_back(
+          {"thumbnails.metadata-worker.orientation", std::string(orientations[static_cast<std::size_t>(orientation)])}
+      );
     }
     constexpr std::array<std::uint8_t, 8> png{137, 80, 78, 71, 13, 10, 26, 10};
     if (bytes.size() >= 33 && std::equal(png.begin(), png.end(), bytes.begin())) {
       const auto depth = bytes[24], color = bytes[25];
-      fields.push_back({"Bit depth", std::format("{}-bit", depth), false});
-      const char* model = color == 0 ? "Grayscale"
-          : color == 2               ? "RGB"
-          : color == 3               ? "Indexed"
-          : color == 4               ? "Grayscale + alpha"
-          : color == 6               ? "RGBA"
+      fields.push_back({"thumbnails.metadata-worker.bit-depth", std::to_string(depth), false});
+      const char* model = color == 0 ? "thumbnails.metadata-worker.grayscale"
+          : color == 2               ? "thumbnails.metadata-worker.rgb"
+          : color == 3               ? "thumbnails.metadata-worker.indexed"
+          : color == 4               ? "thumbnails.metadata-worker.grayscale-alpha"
+          : color == 6               ? "thumbnails.metadata-worker.rgba"
                                      : nullptr;
       if (model) {
-        fields.push_back({"Color", model, false});
+        fields.push_back({"thumbnails.metadata-worker.color", model, false});
       }
     }
     if (mime == "image/svg+xml-compressed") {
-      fields.push_back({"Compression", "Gzip", false});
+      fields.push_back({"thumbnails.metadata-worker.compression", "Gzip", false}); // check-i18n:ignore-line
     }
     return fields;
   }

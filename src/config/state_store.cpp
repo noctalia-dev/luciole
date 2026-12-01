@@ -2,6 +2,7 @@
 
 #include "config/toml_decoder.h"
 #include "fs/xdg_dirs.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <charconv>
@@ -363,30 +364,31 @@ namespace {
 std::optional<std::string> luciole::storedUriProblem(const std::string& uri) { return uriProblem(uri); }
 
 namespace {
-  // `empty` is the message for empty text, `name` what the text is called in the others, e.g. "Labels".
-  std::optional<std::string> textProblem(std::string_view text, std::string_view empty, std::string_view name) {
+  // `heading` selects the separator heading messages instead of the bookmark label ones.
+  std::optional<std::string> textProblem(std::string_view text, bool heading) {
     if (text.empty()) {
-      return std::string(empty);
+      return heading ? i18n::tr("config.state-store.enter-heading") : i18n::tr("config.state-store.enter-label");
     }
     if (text.size() > 256) {
-      return std::format("{} can contain at most 256 UTF-8 bytes.", name);
+      return heading ? i18n::tr("config.state-store.headings-can-contain-at-most-256")
+                     : i18n::tr("config.state-store.labels-can-contain-at-most-256");
     }
     if (!g_utf8_validate(text.data(), static_cast<gssize>(text.size()), nullptr)) {
-      return std::format("{} must be valid UTF-8 text.", name);
+      return heading ? i18n::tr("config.state-store.headings-must-be-valid-utf-8")
+                     : i18n::tr("config.state-store.labels-must-be-valid-utf-8");
     }
     if (std::ranges::any_of(text, [](unsigned char c) { return c < 32 || c == 127; })) {
-      return std::format("{} cannot contain control characters.", name);
+      return heading ? i18n::tr("config.state-store.headings-cannot-contain-control-characters")
+                     : i18n::tr("config.state-store.labels-cannot-contain-control-characters");
     }
     return std::nullopt;
   }
 } // namespace
 
-std::optional<std::string> luciole::bookmarkLabelProblem(std::string_view label) {
-  return textProblem(label, "Enter a label.", "Labels");
-}
+std::optional<std::string> luciole::bookmarkLabelProblem(std::string_view label) { return textProblem(label, false); }
 
 std::optional<std::string> luciole::separatorHeadingProblem(std::string_view heading) {
-  if (auto problem = textProblem(heading, "Enter a heading.", "Headings")) {
+  if (auto problem = textProblem(heading, true)) {
     return problem;
   }
   // Valid UTF-8 by now.
@@ -395,7 +397,7 @@ std::optional<std::string> luciole::separatorHeadingProblem(std::string_view hea
       return std::nullopt;
     }
   }
-  return "Enter a heading.";
+  return i18n::tr("config.state-store.enter-heading");
 }
 
 luciole::StateStore::StateStore(std::filesystem::path path) : m_path(std::move(path)) {}

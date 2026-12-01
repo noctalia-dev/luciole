@@ -1,5 +1,7 @@
 #include "app/drive_removal.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <chrono>
 #include <glib.h>
@@ -67,7 +69,7 @@ void removeDriveAfterPreparation(
     }
     request->deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     request->last = {
-        .error = "Luciole is still releasing files on this drive. Try again.",
+        .error = i18n::tr("app.drive-removal.luciole-still-releasing-files-on-this"),
         .busy = true,
         .blockers = {{.pid = getpid(), .name = "Luciole"}}
     };

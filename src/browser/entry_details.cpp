@@ -2,18 +2,19 @@
 
 #include "browser/location_presentation.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <format>
 
 std::string luciole::metadataTime(std::optional<std::uint64_t> seconds) {
   if (!seconds || *seconds > G_MAXINT64) {
-    return "Unknown";
+    return i18n::tr("common.unknown");
   }
   const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
       g_date_time_new_from_unix_local(static_cast<gint64>(*seconds)), &g_date_time_unref
   );
   const GString value(date ? g_date_time_format(date.get(), "%Y-%m-%d %H:%M") : nullptr);
-  return value ? value.get() : "Unknown";
+  return value ? value.get() : i18n::tr("common.unknown");
 }
 
 std::uint8_t luciole::entryColumnDetails(DetailsColumn column) {
@@ -36,7 +37,7 @@ std::uint8_t luciole::entryColumnDetails(DetailsColumn column) {
 std::string luciole::entryColumnText(const DirectoryEntry& entry, DetailsColumn column, std::string_view typeLabel) {
   const auto details = entryColumnDetails(column);
   if (column != DetailsColumn::Location && (entry.metadataPending || (entry.queriedDetails & details) != details)) {
-    return "Reading…";
+    return i18n::tr("browser.entry-details.reading");
   }
   switch (column) {
   case DetailsColumn::Type:
@@ -46,7 +47,7 @@ std::string luciole::entryColumnText(const DirectoryEntry& entry, DetailsColumn 
       return {};
     }
     const GString size(entry.size ? g_format_size_full(*entry.size, G_FORMAT_SIZE_IEC_UNITS) : nullptr);
-    return size ? size.get() : "Unknown";
+    return size ? size.get() : i18n::tr("common.unknown");
   }
   case DetailsColumn::Modified:
     return metadataTime(entry.modifiedSeconds);
@@ -55,17 +56,17 @@ std::string luciole::entryColumnText(const DirectoryEntry& entry, DetailsColumn 
   case DetailsColumn::Created:
     return metadataTime(entry.details.createdSeconds);
   case DetailsColumn::Owner:
-    return std::string(entry.details.owner.value_or("Unknown"));
+    return std::string(entry.details.owner.value_or(i18n::tr("common.unknown")));
   case DetailsColumn::Group:
-    return std::string(entry.details.group.value_or("Unknown"));
+    return std::string(entry.details.group.value_or(i18n::tr("common.unknown")));
   case DetailsColumn::Permissions:
-    return entry.details.mode ? std::format("{:04o}", *entry.details.mode) : "Unknown";
+    return entry.details.mode ? std::format("{:04o}", *entry.details.mode) : i18n::tr("common.unknown");
   case DetailsColumn::Location: {
     const auto parent = entry.location().parent();
-    return parent ? locationEditText(*parent) : "Unknown";
+    return parent ? locationEditText(*parent) : i18n::tr("common.unknown");
   }
   }
-  return "Unknown";
+  return i18n::tr("common.unknown");
 }
 
 std::string luciole::entryFolderSizeText(const FolderTotalsSnapshot& totals) {

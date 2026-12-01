@@ -5,6 +5,7 @@
 #include "browser/selection_tools.h"
 #include "fs/file_visibility.h"
 #include "fs/name_matching.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -282,7 +283,7 @@ std::string_view luciole::DirectoryModel::typeLabel(EntryId id) const {
   if (m_snapshot.entries.isCatalogue() || m_presentations[*source].typeLabel == nullptr) {
     const auto* item = m_snapshot.entries.known(*source);
     if (!item) {
-      return "Reading metadata…";
+      return *m_typeLabels.insert(i18n::tr("browser.directory-model.reading-metadata")).first;
     }
     return *m_typeLabels.insert(fileTypeDescription(item->type, item->symlink, item->contentType)).first;
   }
@@ -681,10 +682,10 @@ std::optional<std::string> luciole::DirectoryModel::selectPattern(const std::str
     return error;
   }
   if (!canSelect()) {
-    return "The listing is not available for selection.";
+    return i18n::tr("browser.directory-model.listing-not-available-for-selection");
   }
   if (m_singleSelection) {
-    return "Only one item can be chosen.";
+    return i18n::tr("browser.directory-model.only-one-item-can-be");
   }
   const auto folded = foldedDisplayText(pattern);
   const std::unique_ptr<GPatternSpec, decltype(&g_pattern_spec_free)> spec(

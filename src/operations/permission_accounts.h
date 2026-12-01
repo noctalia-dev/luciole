@@ -10,8 +10,8 @@ namespace luciole {
   // Worker-only passwd/group lookups; failures throw FileErrorException.
   // Empty when the database has no entry for id.
   std::string accountName(std::uint32_t id, AccountKind kind);
-  // A name or numeric ID. userRole names a missing user account in the error ("Owner", "User").
-  std::uint32_t accountId(const std::string& text, AccountKind kind, std::string_view userRole = "Owner");
+  // A name or numeric ID. userRoleKey names a missing user account in the error (common.owner, User).
+  std::uint32_t accountId(const std::string& text, AccountKind kind, std::string_view userRoleKey = "common.owner");
   // The effective group or one of the supplementary groups.
   bool memberOfGroup(std::uint32_t group);
 } // namespace luciole

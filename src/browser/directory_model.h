@@ -63,6 +63,7 @@ namespace luciole {
     void setSort(SortOptions options);
     void setFilter(FilterOptions options);
     void setEntryFilter(EntryFilter filter);
+    const EntryFilter& entryFilter() const { return m_entryFilter; }
     // At most one selected entry; bulk selection is refused.
     void setSingleSelection(bool single);
     bool singleSelection() const { return m_singleSelection; }

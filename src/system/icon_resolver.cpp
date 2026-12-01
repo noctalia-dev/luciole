@@ -321,7 +321,8 @@ namespace {
               "ignoring malformed GTK settings entry '{}:{}: {}'", path.string(), diagnostic.line, diagnostic.message
           );
         }
-        if (const auto value = parsed->file.value("Settings", "gtk-icon-theme-name"); value.has_value()) {
+        if (const auto value = parsed->file.value("Settings", "gtk-icon-theme-name");
+            value.has_value()) { // check-i18n:ignore-line
           const std::string theme = trimAndUnquote(*value);
           if (!theme.empty()) {
             candidates.emplace_back(theme);
@@ -337,7 +338,7 @@ namespace {
   bool themeFollowsColorScheme(const std::vector<std::string>& baseDirs, const std::string& themeName) {
     for (const auto& base : baseDirs) {
       if (const auto parsed = freedesktop::parseKeyFile(fs::path(base) / themeName / "index.theme")) {
-        return parsed->file.value("Icon Theme", "FollowsColorScheme") == "true";
+        return parsed->file.value("Icon Theme", "FollowsColorScheme") == "true"; // check-i18n:ignore-line
       }
     }
     return false;
@@ -366,7 +367,7 @@ namespace {
       int maxSize = 0;
       int minSize = 0;
       int threshold = 2;
-      std::string type = "Threshold";
+      std::string type = "Threshold"; // check-i18n:ignore-line
       std::string context;
       bool scalable = false;
     };
@@ -375,13 +376,15 @@ namespace {
     std::vector<std::string> inherits;
     std::unordered_map<std::string, DirEntry> dirMap;
 
-    if (const auto directories = parsed->file.value("Icon Theme", "Directories"); directories.has_value()) {
+    if (const auto directories = parsed->file.value("Icon Theme", "Directories");
+        directories.has_value()) { // check-i18n:ignore-line
       for (auto name : splitList(*directories, ',')) {
         dirNames.emplace_back(name);
         dirMap[std::move(name)].path = dirNames.back();
       }
     }
-    if (const auto inherited = parsed->file.value("Icon Theme", "Inherits"); inherited.has_value()) {
+    if (const auto inherited = parsed->file.value("Icon Theme", "Inherits");
+        inherited.has_value()) { // check-i18n:ignore-line
       for (auto name : splitList(*inherited, ',')) {
         inherits.emplace_back(std::move(name));
       }
@@ -393,33 +396,33 @@ namespace {
         continue;
       }
       auto& entry = dirMap[name];
-      if (const auto it = section->find("Size"); it != section->end()) {
+      if (const auto it = section->find("Size"); it != section->end()) { // check-i18n:ignore-line
         try {
           entry.size = std::stoi(it->second);
         } catch (...) {
         }
       }
-      if (const auto it = section->find("Type"); it != section->end()) {
+      if (const auto it = section->find("Type"); it != section->end()) { // check-i18n:ignore-line
         entry.type = it->second;
-        entry.scalable = (entry.type == "Scalable" || entry.type == "Threshold");
+        entry.scalable = (entry.type == "Scalable" || entry.type == "Threshold"); // check-i18n:ignore-line
       }
-      if (const auto it = section->find("Context"); it != section->end()) {
+      if (const auto it = section->find("Context"); it != section->end()) { // check-i18n:ignore-line
         entry.context = it->second;
       }
-      if (const auto it = section->find("MaxSize"); it != section->end()) {
+      if (const auto it = section->find("MaxSize"); it != section->end()) { // check-i18n:ignore-line
         try {
           entry.maxSize = std::stoi(it->second);
         } catch (...) {
         }
       }
       entry.minSize = entry.size;
-      if (const auto it = section->find("MinSize"); it != section->end()) {
+      if (const auto it = section->find("MinSize"); it != section->end()) { // check-i18n:ignore-line
         try {
           entry.minSize = std::stoi(it->second);
         } catch (...) {
         }
       }
-      if (const auto it = section->find("Threshold"); it != section->end()) {
+      if (const auto it = section->find("Threshold"); it != section->end()) { // check-i18n:ignore-line
         try {
           entry.threshold = std::max(0, std::stoi(it->second));
         } catch (...) {
@@ -446,10 +449,10 @@ namespace {
       const auto& entry = dirMap[name];
       int minSize = entry.size;
       int maxSize = entry.size;
-      if (entry.type == "Threshold") {
+      if (entry.type == "Threshold") { // check-i18n:ignore-line
         minSize = std::max(1, entry.size - entry.threshold);
         maxSize = entry.size + entry.threshold;
-      } else if (entry.type == "Scalable") {
+      } else if (entry.type == "Scalable") { // check-i18n:ignore-line
         minSize = entry.minSize;
         maxSize = entry.maxSize > 0 ? entry.maxSize : entry.size;
       }
@@ -573,7 +576,9 @@ namespace {
 
     // hicolor is the mandatory base theme , always include it last
     buildThemeSearchPaths("hicolor", plan.baseDirs, visited, plan.themeRoots, plan.searchDirs, seenDirs);
-    buildThemeSearchPaths("Adwaita", plan.baseDirs, visited, plan.themeRoots, plan.searchDirs, seenDirs);
+    buildThemeSearchPaths(
+        "Adwaita", plan.baseDirs, visited, plan.themeRoots, plan.searchDirs, seenDirs
+    ); // check-i18n:ignore-line
     plan.planSignature = planSignatureFor(plan);
     scanDirectories(plan);
     auto paths = std::make_shared<IconThemeWatchPaths>(IconThemeWatchPaths{

@@ -2,6 +2,7 @@
 
 #include "fs/filename.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -19,25 +20,25 @@ std::vector<luciole::Breadcrumb> luciole::locationBreadcrumbs(const Location& lo
     const bool atHome = home && *current == *home;
     std::string label;
     if (atHome) {
-      label = "Home";
+      label = i18n::tr("browser.location-presentation.home");
     } else if (parent) {
       label = filenameDisplayText(current->basename().value_or(current->uri()));
     } else if (*current == Location::network()) {
-      label = "Network";
+      label = i18n::tr("browser.location-presentation.network");
     } else if (location.isTrash()) {
-      label = "Trash";
+      label = i18n::tr("browser.location-presentation.trash");
     } else if (location.isRecent()) {
-      label = "Recent";
+      label = i18n::tr("browser.location-presentation.recent");
     } else if (current->isAdmin()) {
-      label = "File System";
+      label = i18n::tr("common.file-system");
     } else if (current->isNative()) {
-      label = "File System";
+      label = i18n::tr("common.file-system");
     } else {
       const std::unique_ptr<GUri, decltype(&g_uri_unref)> parsed(
           g_uri_parse(current->uri().c_str(), G_URI_FLAGS_ENCODED, nullptr), &g_uri_unref
       );
       const char* host = parsed ? g_uri_get_host(parsed.get()) : nullptr;
-      label = host != nullptr && *host != '\0' ? host : "Location";
+      label = host != nullptr && *host != '\0' ? host : i18n::tr("browser.location-presentation.location");
     }
     result.push_back({.location = *current, .label = std::move(label)});
     if (atHome || (parent && *current == *parent)) {

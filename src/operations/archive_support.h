@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 #include "operations/archive_work.h"
 
 #include <chrono>
@@ -24,7 +25,9 @@ namespace luciole::archive_work {
     ArchiveLocale() {
       m_locale = ::newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
       if (!m_locale) {
-        throwFileError(FileErrorKind::Unavailable, "A UTF-8 archive locale is unavailable.");
+        throwFileError(
+            FileErrorKind::Unavailable, i18n::tr("operations.archive-support.utf-8-archive-locale-is-unavailable")
+        );
       }
       m_previous = ::uselocale(m_locale);
     }
@@ -48,22 +51,26 @@ namespace luciole::archive_work {
     std::size_t count = 0;
     void check() const {
       if (cancel.cancelled()) {
-        throwFileError(FileErrorKind::Cancelled, "Archive operation cancelled.");
+        throwFileError(FileErrorKind::Cancelled, i18n::tr("operations.archive-support.archive-operation-cancelled"));
       }
       if (deadline != Clock::time_point::max() && Clock::now() > deadline) {
-        throwFileError(FileErrorKind::Other, "Archive operation exceeded its time limit.");
+        throwFileError(
+            FileErrorKind::Other, i18n::tr("operations.archive-support.archive-operation-exceeded-its-time-limit")
+        );
       }
     }
     void item() {
       check();
       if (count >= limits.maxEntries) {
-        throwFileError(FileErrorKind::Unsupported, "Archive has too many entries.");
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-support.archive-has-too-many-entries"));
       }
       progress.items.store(++count);
     }
     void account(std::uint64_t bytes) {
       if (bytes > limits.maxExpandedBytes - expanded) {
-        throwFileError(FileErrorKind::Unsupported, "Archive exceeds the expanded-size limit.");
+        throwFileError(
+            FileErrorKind::Unsupported, i18n::tr("operations.archive-support.archive-exceeds-expanded-size-limit")
+        );
       }
       expanded += bytes;
     }
@@ -74,7 +81,9 @@ namespace luciole::archive_work {
       std::error_code ignored;
       auto pattern = (std::filesystem::temp_directory_path(ignored) / "luciole-archive-XXXXXX").native();
       if (ignored || !::mkdtemp(pattern.data())) {
-        throwFileError(FileErrorKind::Other, "Could not create private archive staging storage.");
+        throwFileError(
+            FileErrorKind::Other, i18n::tr("operations.archive-support.could-not-create-private-archive-staging")
+        );
       }
       path = std::move(pattern);
     }
@@ -86,7 +95,7 @@ namespace luciole::archive_work {
     }
     std::string release() { return std::exchange(path, {}); }
   };
-  [[noreturn]] void systemError(const char* operation);
+  [[noreturn]] void systemError(const std::string& operation);
   Fd opened(int fd);
   struct stat statAt(int fd, const std::string& name);
   void requireSpace(int folder, std::uint64_t bytes);

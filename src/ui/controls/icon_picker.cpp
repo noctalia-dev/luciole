@@ -1,6 +1,7 @@
 #include "ui/controls/icon_picker.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "i18n/i18n.h"
 #include "system/icon_resolver.h"
 #include "thumbnails/file_icon_cache.h"
 #include "ui/browser/file_icon.h"
@@ -118,7 +119,8 @@ public:
     if (icon.name.starts_with("folder")) {
       return true;
     }
-    if (icon.context == "Places" && (icon.name.starts_with("user-") || icon.name.starts_with("network-"))) {
+    if (icon.context == "Places"
+        && (icon.name.starts_with("user-") || icon.name.starts_with("network-"))) { // check-i18n:ignore-line
       return true;
     }
     return false;
@@ -179,7 +181,7 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
   luciole::applyDialogStyle(*this);
   addChild(
       luciole::dialogHeader(
-          "Choose Folder Icon", "folder",
+          i18n::tr("ui.icon-picker.choose-folder-icon"), "folder",
           [this] {
             if (m_onCancel) {
               m_onCancel();
@@ -190,12 +192,12 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
   );
 
   m_adapter = std::make_unique<IconGridAdapter>(*m_icons, std::move(names));
-  m_scopeOptions.emplace_back("All Icons");
-  m_scopeOptions.emplace_back("Folders Only");
+  m_scopeOptions.emplace_back(i18n::tr("ui.icon-picker.all-icons"));
+  m_scopeOptions.emplace_back(i18n::tr("ui.icon-picker.folders-only"));
   for (const auto& context : m_adapter->contexts()) {
     m_scopeOptions.emplace_back(context);
   }
-  m_scopeOptions.emplace_back("Unthemed");
+  m_scopeOptions.emplace_back(i18n::tr("ui.icon-picker.unthemed"));
   addChild(
       ui::row(
           {
@@ -204,7 +206,7 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
           },
           ui::input({
               .out = &m_searchInput,
-              .placeholder = "Search icons by name",
+              .placeholder = i18n::tr("ui.icon-picker.search-icons-by-name"),
               .clearButtonEnabled = true,
               .flexGrow = 1.0F,
               .onChange = [this](const std::string& value) { applyFilter(value); },
@@ -240,7 +242,7 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
   addChild(
       ui::label({
           .out = &m_selectedName,
-          .text = "Select an icon",
+          .text = i18n::tr("ui.icon-picker.select-icon"),
           .fontSize = Style::fontSizeCaption,
           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
           .maxLines = 1,
@@ -256,7 +258,7 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
           },
           ui::button({
               .out = &m_resetButton,
-              .text = "Reset to Default",
+              .text = i18n::tr("ui.icon-picker.reset-to-default"),
               .variant = ButtonVariant::Default,
               .onClick =
                   [this] {
@@ -267,7 +269,7 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
           }),
           ui::spacer(),
           ui::button({
-              .text = "Cancel",
+              .text = i18n::tr("common.cancel"),
               .variant = ButtonVariant::Default,
               .minWidth = 80.0F,
               .onClick =
@@ -279,7 +281,7 @@ IconPicker::IconPicker(luciole::FileIconCache& icons, std::vector<ThemedIcon> na
           }),
           ui::button({
               .out = &m_applyButton,
-              .text = "Use Icon",
+              .text = i18n::tr("ui.icon-picker.use-icon"),
               .variant = ButtonVariant::Primary,
               .minWidth = 88.0F,
               .onClick = [this] {
@@ -308,7 +310,7 @@ IconPicker::~IconPicker() {
 
 void IconPicker::setTitle(std::string_view title) {
   if (m_title != nullptr) {
-    m_title->setText(title.empty() ? "Choose Folder Icon" : std::string(title));
+    m_title->setText(title.empty() ? i18n::tr("ui.icon-picker.choose-folder-icon") : std::string(title));
   }
 }
 
@@ -419,7 +421,7 @@ void IconPicker::syncSelection() {
     m_applyButton->setEnabled(m_enabled && result.has_value());
   }
   if (m_selectedName != nullptr) {
-    m_selectedName->setText(result ? result->name : "Select an icon");
+    m_selectedName->setText(result ? result->name : i18n::tr("ui.icon-picker.select-icon"));
     m_selectedName->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
   }
 }

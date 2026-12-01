@@ -36,23 +36,25 @@ namespace {
     const ChooserMode single{};
     const auto file = decide(single, {entry(1, "a.txt")});
     TEST_CHECK(file.kind == Kind::Accept && file.locations == std::vector{Location::fromPath(kFolder + "/a.txt")});
-    TEST_CHECK(file.reason.empty());
+    TEST_CHECK(file.reasonKey.empty());
     const auto folder = decide(single, {entry(2, "sub", FileType::Directory)});
     TEST_CHECK(folder.kind == Kind::Enter && folder.locations == std::vector{Location::fromPath(kFolder + "/sub")});
     const auto mixed =
         decide({.directory = false, .multiple = true}, {entry(1, "a.txt"), entry(2, "sub", FileType::Directory)});
-    TEST_CHECK(mixed.kind == Kind::Unavailable && mixed.reason == "Only files can be chosen.");
+    TEST_CHECK(mixed.kind == Kind::Unavailable && mixed.reasonKey == "browser.chooser-policy.only-files-can-be-chosen");
     const auto two = decide(single, {entry(1, "a.txt"), entry(3, "b.txt")});
-    TEST_CHECK(two.kind == Kind::Unavailable && two.reason == "Choose one file.");
+    TEST_CHECK(two.kind == Kind::Unavailable && two.reasonKey == "browser.chooser-policy.choose-one-file");
     const auto many = decide({.directory = false, .multiple = true}, {entry(1, "a.txt"), entry(3, "b.txt")});
     TEST_CHECK(many.kind == Kind::Accept && many.locations.size() == 2);
     const auto none = decide(single, {});
-    TEST_CHECK(none.kind == Kind::Unavailable && none.reason.empty());
+    TEST_CHECK(none.kind == Kind::Unavailable && none.reasonKey.empty());
     const auto special = decide(single, {entry(4, "fifo", FileType::Special)});
-    TEST_CHECK(special.kind == Kind::Unavailable && special.reason == "Only files can be chosen.");
+    TEST_CHECK(
+        special.kind == Kind::Unavailable && special.reasonKey == "browser.chooser-policy.only-files-can-be-chosen"
+    );
     auto pending = entry(1, "a.txt");
     pending.metadataPending = true;
-    TEST_CHECK(decide(single, {pending}).reason == "Reading item metadata…");
+    TEST_CHECK(decide(single, {pending}).reasonKey == "common.reading-metadata");
   }
 
   void testDirectoryMode() {
@@ -62,7 +64,7 @@ namespace {
     const auto folder = decide(mode, {entry(2, "sub", FileType::Directory)});
     TEST_CHECK(folder.kind == Kind::Accept && folder.locations.size() == 1);
     const auto file = decide(mode, {entry(1, "a.txt")});
-    TEST_CHECK(file.kind == Kind::Unavailable && file.reason == "Only folders can be chosen.");
+    TEST_CHECK(file.kind == Kind::Unavailable && file.reasonKey == "browser.chooser-policy.only-folders-can-be-chosen");
     const auto two = decide(mode, {entry(2, "sub", FileType::Directory), entry(3, "other", FileType::Directory)});
     TEST_CHECK(two.kind == Kind::Unavailable);
     TEST_CHECK(
@@ -77,8 +79,13 @@ namespace {
 
   void testNonNative() {
     const auto trash = luciole::chooserDecision({}, Location::trash(), std::vector{entry(1, "a.txt")});
-    TEST_CHECK(trash.kind == Kind::Unavailable && trash.reason == "Only local files can be chosen.");
-    TEST_CHECK(luciole::chooserDecision({}, std::nullopt, {}).reason == "Only local files can be chosen.");
+    TEST_CHECK(
+        trash.kind == Kind::Unavailable && trash.reasonKey == "browser.chooser-policy.only-local-files-can-be-chosen"
+    );
+    TEST_CHECK(
+        luciole::chooserDecision({}, std::nullopt, {}).reasonKey
+        == "browser.chooser-policy.only-local-files-can-be-chosen"
+    );
   }
 
   void testSymlinks() {

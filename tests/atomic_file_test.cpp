@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
   namespace fs = std::filesystem;
@@ -131,11 +132,29 @@ namespace {
     noTemporaryFiles(fixture.directory);
   }
 
+  // The single lock file this test's writes created under the runtime directory.
+  fs::path runtimeLock(const fs::path& runtime) {
+    std::vector<fs::path> found;
+    for (const auto& item : fs::directory_iterator(runtime / "luciole" / "locks")) {
+      found.push_back(item.path());
+    }
+    TEST_CHECK(found.size() == 1 && found.front().filename().native().ends_with("-settings.toml.lock"));
+    return found.front();
+  }
+
   void testLockAndFailureCleanup() {
     Fixture fixture;
-    const auto path = fixture.directory / "settings.toml";
+    const auto runtime = fixture.directory / "run";
+    TEST_CHECK(::setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1) == 0);
+    const auto path = fixture.directory / "data" / "settings.toml";
     TEST_CHECK(save(path, "old").state == AtomicWriteState::Durable);
-    const int lock = ::open((fixture.directory / ".settings.toml.lock").c_str(), O_RDWR | O_CLOEXEC);
+    // The lock stays out of the target's folder, and a symlinked folder shares the real one's lock.
+    TEST_CHECK(!fs::exists(path.parent_path() / ".settings.toml.lock"));
+    const auto lockPath = runtimeLock(runtime);
+    fs::create_directory_symlink(path.parent_path(), fixture.directory / "linked");
+    TEST_CHECK(save(fixture.directory / "linked" / "settings.toml", "old").state != AtomicWriteState::NotCommitted);
+    TEST_CHECK(runtimeLock(runtime) == lockPath);
+    const int lock = ::open(lockPath.c_str(), O_RDWR | O_CLOEXEC);
     TEST_CHECK(lock >= 0 && ::flock(lock, LOCK_EX | LOCK_NB) == 0);
     const auto busy = save(path, "blocked");
     TEST_CHECK(busy.state == AtomicWriteState::NotCommitted && read(path) == "old" && !busy.error.empty());
@@ -170,12 +189,16 @@ namespace {
     int status = 0;
     TEST_CHECK(::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     TEST_CHECK(read(path) == "after lock");
-    noTemporaryFiles(fixture.directory);
-    fs::remove(fixture.directory / ".settings.toml.lock");
+    noTemporaryFiles(path.parent_path());
+    fs::remove(lockPath);
     const auto untouched = fixture.directory / "lock-target";
     plainWrite(untouched, "leave me alone");
-    fs::create_symlink(untouched, fixture.directory / ".settings.toml.lock");
+    fs::create_symlink(untouched, lockPath);
     TEST_CHECK(save(path, "candidate").state == AtomicWriteState::NotCommitted && read(untouched) == "leave me alone");
+    // Without a runtime directory the lock falls back beside the target.
+    TEST_CHECK(::unsetenv("XDG_RUNTIME_DIR") == 0);
+    TEST_CHECK(save(path, "fallback").state == AtomicWriteState::Durable);
+    TEST_CHECK(fs::exists(path.parent_path() / ".settings.toml.lock"));
   }
 } // namespace
 

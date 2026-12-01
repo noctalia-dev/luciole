@@ -2,6 +2,7 @@
 
 #include "browser/location_presentation.h"
 #include "config/keybinds.h"
+#include "i18n/i18n.h"
 #include "ui/browser/file_error_text.h"
 #include "ui/builders.h"
 #include "ui/controls/glyph.h"
@@ -15,22 +16,24 @@
 namespace {
   using Outcome = luciole::PermissionOutcome;
   struct OutcomeStyle {
-    const char* label;
+    const char* labelKey;
     const char* glyph;
     ColorRole accent, badge, onBadge;
   };
   // Indexed by PermissionOutcome: changes read as primary, failures as error, everything else stays quiet.
   constexpr std::array<OutcomeStyle, 7> styles{{
-      {"Ready", "circle-dot", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
+      {"ui.permission-results-view.ready", "circle-dot", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
        ColorRole::OnSurfaceVariant},
-      {"Changed", "circle-check", ColorRole::Primary, ColorRole::PrimaryContainer, ColorRole::OnPrimaryContainer},
-      {"Unchanged", "circle-minus", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
+      {"ui.permission-results-view.changed", "circle-check", ColorRole::Primary, ColorRole::PrimaryContainer,
+       ColorRole::OnPrimaryContainer},
+      {"ui.permission-results-view.unchanged", "circle-minus", ColorRole::OnSurfaceVariant,
+       ColorRole::SurfaceContainerHigh, ColorRole::OnSurfaceVariant},
+      {"common.failed", "alert-circle", ColorRole::Error, ColorRole::ErrorContainer, ColorRole::OnErrorContainer},
+      {"ui.permission-results-view.partially-changed", "alert-triangle", ColorRole::Error, ColorRole::ErrorContainer,
+       ColorRole::OnErrorContainer},
+      {"common.cancelled", "circle-x", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
        ColorRole::OnSurfaceVariant},
-      {"Failed", "alert-circle", ColorRole::Error, ColorRole::ErrorContainer, ColorRole::OnErrorContainer},
-      {"Partially changed", "alert-triangle", ColorRole::Error, ColorRole::ErrorContainer, ColorRole::OnErrorContainer},
-      {"Cancelled", "circle-x", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
-       ColorRole::OnSurfaceVariant},
-      {"Skipped", "player-skip-forward", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
+      {"common.skipped", "player-skip-forward", ColorRole::OnSurfaceVariant, ColorRole::SurfaceContainerHigh,
        ColorRole::OnSurfaceVariant},
   }};
   constexpr float kGlyphSize = 18.0F;
@@ -92,7 +95,7 @@ namespace {
       m_glyph->setGlyph(style.glyph);
       m_glyph->setColor(colorSpecFromRole(style.accent));
       m_name->setText(row.name);
-      m_outcome->setText(style.label);
+      m_outcome->setText(i18n::tr(style.labelKey));
       m_outcome->setColor(colorSpecFromRole(style.onBadge));
       m_badge->setFill(colorSpecFromRole(style.badge));
       std::string facts = luciole::locationEditText(row.location);

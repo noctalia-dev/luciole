@@ -1,5 +1,7 @@
 #include "operations/archive_xz_input.h"
 
+#include "i18n/i18n.h"
+
 #include <cstdio>
 #include <limits>
 
@@ -7,15 +9,21 @@ namespace {
   [[noreturn]] void decodeError(lzma_ret status) {
     using namespace luciole;
     if (status == LZMA_MEMLIMIT_ERROR) {
-      throwFileError(FileErrorKind::Unsupported, "XZ archive exceeds the decoder memory limit.");
+      throwFileError(
+          FileErrorKind::Unsupported, i18n::tr("operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit")
+      );
     }
     if (status == LZMA_OPTIONS_ERROR || status == LZMA_UNSUPPORTED_CHECK) {
-      throwFileError(FileErrorKind::Unsupported, "XZ archive uses unsupported compression or integrity checks.");
+      throwFileError(
+          FileErrorKind::Unsupported, i18n::tr("operations.archive-xz-input.xz-archive-uses-unsupported-compression-or")
+      );
     }
     if (status == LZMA_MEM_ERROR) {
-      throwFileError(FileErrorKind::Other, "Could not allocate memory for the XZ decoder.");
+      throwFileError(FileErrorKind::Other, i18n::tr("operations.archive-xz-input.could-not-allocate-memory-for-xz"));
     }
-    throwFileError(FileErrorKind::InvalidArgument, "XZ archive is corrupt or truncated.");
+    throwFileError(
+        FileErrorKind::InvalidArgument, i18n::tr("operations.archive-xz-input.xz-archive-is-corrupt-or-truncated")
+    );
   }
 } // namespace
 
@@ -58,7 +66,10 @@ std::size_t luciole::archive_work::XzInput::read(std::span<char> buffer) {
     const auto status = lzma_code(&m_stream, m_eof ? LZMA_FINISH : LZMA_RUN);
     const auto produced = before - m_stream.avail_out;
     if (produced > m_budget - m_decoded) {
-      throwFileError(FileErrorKind::Unsupported, "Compressed archive exceeds its decoded-container limit.");
+      throwFileError(
+          FileErrorKind::Unsupported,
+          i18n::tr("operations.archive-xz-input.compressed-archive-exceeds-its-decoded-container")
+      );
     }
     m_decoded += produced;
     if (status == LZMA_STREAM_END) {

@@ -1,5 +1,6 @@
 #include "ui/dialogs/dialog_chrome.h"
 
+#include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/builders.h"
@@ -40,7 +41,7 @@ namespace luciole {
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = 24.0F,
              .variant = ButtonVariant::Ghost,
-             .tooltip = "Close",
+             .tooltip = i18n::tr("common.close"),
              .followsCloseButtons = true,
              .padding = Style::spaceXs,
              .width = 24.0F,

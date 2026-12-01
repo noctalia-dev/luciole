@@ -3,6 +3,7 @@
 #include "fs/file_query.h"
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -102,7 +103,7 @@ namespace {
           luciole::gioCancellable(m_token), nullptr
       ));
       if (m_token.cancelled()) {
-        luciole::throwFileError(luciole::FileErrorKind::Cancelled, "Cancelled.");
+        luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
       }
       if (!info
           || !g_file_info_has_attribute(info.get(), "unix::device")
@@ -112,7 +113,9 @@ namespace {
           || (root.identity() && root.identity() != details.identity)
           || (root.etag() && root.etag() != details.etag)
           || (root.contentRevision && root.contentRevision != details.contentRevision)) {
-        luciole::throwFileError(luciole::FileErrorKind::Changed, "A selected item changed. Reopen Properties.");
+        luciole::throwFileError(
+            luciole::FileErrorKind::Changed, i18n::tr("fs.folder-totals-walk.selected-item-changed-reopen-properties")
+        );
       }
     }
     void visit(int fd, const struct stat& value, const luciole::Location& location, std::size_t depth) {

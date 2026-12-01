@@ -203,13 +203,13 @@ namespace {
     c.clipboardHasFiles = false;
     c.clipboardHasImage = true;
     const auto image = R::state(A::PasteFiles, c, R::capture(c));
-    TEST_CHECK(!image.enabled && image.reason.contains("Images"));
+    TEST_CHECK(!image.enabled && image.reasonKey == "browser.action-registry.images-can-only-be-pasted-into");
     c.clipboardHasFiles = true;
     data.location = luciole::Location::fromUri("mtp://Pixel_10/");
     ++data.generation;
     model.applySnapshot(data);
     const auto top = R::state(A::PasteFiles, c, R::capture(c));
-    TEST_CHECK(!top.enabled && top.reason.contains("storage"));
+    TEST_CHECK(!top.enabled && top.reasonKey == "browser.action-registry.open-storage-on-phone-first");
     data.location = luciole::Location::fromUri("gphoto2://Canon_EOS/store_00010001/DCIM");
     ++data.generation;
     model.applySnapshot(data);
@@ -584,7 +584,7 @@ namespace {
     model.applySnapshot(data);
     luciole::ActionContext context{.model = model, .context = 35, .query = {}, .canEmptyTrash = true, .pinned = {}};
     const auto state = [&] { return R::state(A::EmptyTrash, context, R::capture(context)); };
-    TEST_CHECK(!state().enabled && state().reason == "Trash is already empty.");
+    TEST_CHECK(!state().enabled && state().reasonKey == "browser.action-registry.trash-is-already-empty");
     auto hidden = entry(1, ".hidden");
     hidden.place = luciole::Location::trash().child(hidden.name);
     hidden.hidden = true;
@@ -1081,7 +1081,7 @@ namespace {
     c.operationsBusy = true;
     const auto busy = R::state(A::Rename, c, request);
     TEST_CHECK(!R::state(A::NewDocument, c, request).enabled);
-    TEST_CHECK(!busy.enabled && !busy.reason.empty() && R::state(A::Properties, c, request).enabled);
+    TEST_CHECK(!busy.enabled && !busy.reasonKey.empty() && R::state(A::Properties, c, request).enabled);
     c.operationsBusy = false;
     data.metadata.filesystem.readOnly = true;
     ++data.generation;
@@ -1210,13 +1210,13 @@ namespace {
     luciole::ActionContext context{.model = model, .context = 7, .query = {}, .pinned = {}, .chooser = true};
     const auto request = R::capture(context);
     const auto trash = R::state(A::Trash, context, request);
-    TEST_CHECK(!trash.enabled && trash.reason == "Not available while choosing files.");
+    TEST_CHECK(!trash.enabled && trash.reasonKey == "browser.action-registry.not-available-while-choosing-files");
     TEST_CHECK(R::state(A::Open, context, request).enabled);
     TEST_CHECK(R::state(A::SelectAll, context, request).enabled);
-    TEST_CHECK(luciole::chooserAction(A::CopyUri) && !luciole::chooserAction(A::Miller));
+    TEST_CHECK(luciole::chooserAction(A::CopyUri) && luciole::chooserAction(A::Miller));
     context.singleSelection = true;
     const auto all = R::state(A::SelectAll, context, request);
-    TEST_CHECK(!all.enabled && all.reason == "Only one item can be chosen.");
+    TEST_CHECK(!all.enabled && all.reasonKey == "browser.action-registry.only-one-item-can-be-chosen");
     TEST_CHECK(!R::state(A::InvertSelection, context, request).enabled);
     TEST_CHECK(!R::state(A::SelectPattern, context, request).enabled);
     TEST_CHECK(R::state(A::ClearSelection, context, request).enabled);
@@ -1285,7 +1285,7 @@ namespace {
       TEST_CHECK(&R::definition(action) == &R::definitions()[index]);
       TEST_CHECK(R::fromMenuId(R::menuId(action)) == action);
     }
-    TEST_CHECK(R::definition(A::MenuBack).label == "Back");
+    TEST_CHECK(R::definition(A::MenuBack).labelKey == "common.back");
     TEST_CHECK(!R::fromMenuId(-1));
     TEST_CHECK(!R::fromMenuId(static_cast<int>(luciole::kBrowserActionCount)));
     TEST_CHECK(!R::fromMenuId(9000));
@@ -1406,6 +1406,25 @@ namespace {
     TEST_CHECK(!adapter.itemTooltip(0).empty());
   }
 
+  void testDiskUsageAction() {
+    auto checkFolder = [](const luciole::Location& loc, bool expected) {
+      luciole::DirectoryModel model;
+      auto snap = snapshot();
+      snap.location = loc;
+      model.applySnapshot(snap);
+      const luciole::ActionContext ctx{.model = model, .context = 1, .query = {}, .pinned = {}};
+      const auto req = luciole::ActionRegistry::capture(ctx);
+      TEST_CHECK(luciole::ActionRegistry::state(luciole::BrowserAction::DiskUsage, ctx, req).enabled == expected);
+    };
+    checkFolder(luciole::Location::fromPath("/tmp"), true);
+    checkFolder(luciole::Location::trash(), false);
+    checkFolder(luciole::Location::recent(), false);
+    checkFolder(luciole::Location::network(), false);
+
+    TEST_CHECK(!luciole::chooserAction(luciole::BrowserAction::DiskUsage));
+    TEST_CHECK(!luciole::recentAction(luciole::BrowserAction::DiskUsage));
+  }
+
 } // namespace
 int main() {
   try {
@@ -1437,6 +1456,7 @@ int main() {
     testChooserGate();
     testTypeahead();
     testInlineRenameHelpers();
+    testDiskUsageAction();
     std::println("browser action checks passed");
   } catch (const std::exception& error) {
     std::println(stderr, "browser action test: {}", error.what());

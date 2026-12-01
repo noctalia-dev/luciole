@@ -31,14 +31,20 @@ struct luciole::SystemMountMonitor::State : std::enable_shared_from_this<State> 
       const char* arg0;
     };
     constexpr std::array<Rule, 5> kRules{{
-        {.interface = "org.freedesktop.systemd1.Manager", .member = "UnitNew", .arg0 = nullptr},
-        {.interface = "org.freedesktop.systemd1.Manager", .member = "UnitRemoved", .arg0 = nullptr},
-        {.interface = "org.freedesktop.systemd1.Manager", .member = "Reloading", .arg0 = nullptr},
+        {.interface = "org.freedesktop.systemd1.Manager",
+         .member = "UnitNew",
+         .arg0 = nullptr}, // check-i18n:ignore-line
+        {.interface = "org.freedesktop.systemd1.Manager",
+         .member = "UnitRemoved",
+         .arg0 = nullptr}, // check-i18n:ignore-line
+        {.interface = "org.freedesktop.systemd1.Manager",
+         .member = "Reloading",
+         .arg0 = nullptr}, // check-i18n:ignore-line
         {.interface = "org.freedesktop.DBus.Properties",
-         .member = "PropertiesChanged",
+         .member = "PropertiesChanged", // check-i18n:ignore-line
          .arg0 = "org.freedesktop.systemd1.Mount"},
         {.interface = "org.freedesktop.DBus.Properties",
-         .member = "PropertiesChanged",
+         .member = "PropertiesChanged", // check-i18n:ignore-line
          .arg0 = "org.freedesktop.systemd1.Automount"},
     }};
     for (const auto& rule : kRules) {
@@ -54,7 +60,7 @@ struct luciole::SystemMountMonitor::State : std::enable_shared_from_this<State> 
 
   // Unit additions and removals still name every unit type, and a reload reports its start and its end.
   void signalled(std::string_view member, GVariant* parameters) {
-    if (member == "UnitNew" || member == "UnitRemoved") {
+    if (member == "UnitNew" || member == "UnitRemoved") { // check-i18n:ignore-line
       if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(so)"))) {
         return;
       }
@@ -63,7 +69,7 @@ struct luciole::SystemMountMonitor::State : std::enable_shared_from_this<State> 
       if (!std::string_view(unit).ends_with(".mount") && !std::string_view(unit).ends_with(".automount")) {
         return;
       }
-    } else if (member == "Reloading") {
+    } else if (member == "Reloading") { // check-i18n:ignore-line
       gboolean reloading = TRUE;
       if (g_variant_is_of_type(parameters, G_VARIANT_TYPE("(b)"))) {
         g_variant_get(parameters, "(b)", &reloading);

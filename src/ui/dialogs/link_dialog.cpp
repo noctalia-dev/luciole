@@ -1,6 +1,7 @@
 #include "ui/dialogs/link_dialog.h"
 
 #include "fs/filename.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/input.h"
 #include "ui/controls/scroll_view.h"
@@ -15,7 +16,7 @@ LinkDialog::LinkDialog(
   setDirection(FlexDirection::Vertical);
   setAlign(FlexAlign::Stretch);
   luciole::applyDialogStyle(*this);
-  addChild(luciole::dialogHeader("Create Link", "link", cancel));
+  addChild(luciole::dialogHeader(i18n::tr("ui.link-dialog.create-link"), "link", cancel));
   auto scroll =
       ui::scrollView({.out = &m_scroll, .viewportPaddingH = 0.0F, .viewportPaddingV = 0.0F, .flexGrow = 1.0F});
   scroll->content()->setDirection(FlexDirection::Vertical);
@@ -30,21 +31,21 @@ LinkDialog::LinkDialog(
            .maxLines = 2,
            .configure = [](Label& label) { label.setUseMarkup(false); }}
       ),
-      ui::label({.text = "Name"}),
+      ui::label({.text = i18n::tr("common.name")}),
       ui::input(
           {.out = &m_name,
            .value = std::move(name),
            .onChange = [this](const std::string&) { showError({}); },
            .onSubmit = [this](const std::string&) { this->submit(); }}
       ),
-      ui::label({.text = "Destination Folder"}),
+      ui::label({.text = i18n::tr("ui.link-dialog.destination-folder")}),
       ui::input(
           {.out = &m_destination,
            .value = std::move(destination),
            .onChange = [this](const std::string&) { showError({}); },
            .onSubmit = [this](const std::string&) { this->submit(); }}
       ),
-      ui::label({.text = "Link Type"})
+      ui::label({.text = i18n::tr("ui.link-dialog.link-type")})
   );
   if (hardAllowed) {
     body->addChild(
@@ -52,15 +53,15 @@ LinkDialog::LinkDialog(
             {.out = &m_kind,
              .options =
                  std::vector<ui::SegmentedOption>{
-                     {.label = "Symbolic Link", .glyph = {}, .tooltip = {}},
-                     {.label = "Hard Link", .glyph = {}, .tooltip = {}}
+                     {.label = i18n::tr("ui.link-dialog.symbolic-link"), .glyph = {}, .tooltip = {}},
+                     {.label = i18n::tr("ui.link-dialog.hard-link"), .glyph = {}, .tooltip = {}}
                  },
              .equalSegmentWidths = true,
              .onChange = [this](std::size_t) { showError({}); }}
         )
     );
   } else {
-    body->addChild(ui::label({.text = "Symbolic Link"}));
+    body->addChild(ui::label({.text = i18n::tr("ui.link-dialog.symbolic-link")}));
   }
   scroll->content()->addChild(std::move(body));
   addChild(std::move(scroll));
@@ -79,11 +80,17 @@ LinkDialog::LinkDialog(
       ui::row(
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
           ui::button(
-              {.out = &m_cancel, .text = "Cancel", .variant = ButtonVariant::Default, .onClick = std::move(cancel)}
+              {.out = &m_cancel,
+               .text = i18n::tr("common.cancel"),
+               .variant = ButtonVariant::Default,
+               .onClick = std::move(cancel)}
           ),
-          ui::button({.out = &m_create, .text = "Create", .variant = ButtonVariant::Primary, .onClick = [this] {
-                        this->submit();
-                      }})
+          ui::button(
+              {.out = &m_create,
+               .text = i18n::tr("common.create"),
+               .variant = ButtonVariant::Primary,
+               .onClick = [this] { this->submit(); }}
+          )
       )
   );
 }
@@ -95,8 +102,8 @@ void LinkDialog::setSaving(bool saving) {
     m_kind->setEnabled(!saving);
   }
   m_create->setEnabled(!saving);
-  m_create->setText(saving ? "Creating…" : "Create");
-  m_cancel->setText(saving ? "Close" : "Cancel");
+  m_create->setText(saving ? i18n::tr("common.creating") : i18n::tr("common.create"));
+  m_cancel->setText(saving ? i18n::tr("common.close") : i18n::tr("common.cancel"));
 }
 void LinkDialog::showError(const std::string& error) {
   m_error->setText(error);
@@ -112,7 +119,7 @@ void LinkDialog::submit() {
   if (const auto error = luciole::filenameProblem(m_name->value())) {
     showError(*error);
   } else if (m_destination->value().empty()) {
-    showError("Enter a destination folder.");
+    showError(i18n::tr("ui.link-dialog.enter-destination-folder"));
   } else {
     m_submit(
         m_name->value(), m_destination->value(),

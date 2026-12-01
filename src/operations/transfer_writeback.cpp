@@ -63,7 +63,10 @@ namespace {
          parent = parent.parent_path()) {
       const auto removable = attribute(parent / "removable");
       const auto cardType = attribute(parent / "type");
-      if (removable == "1" || removable == "removable" || cardType == "SD" || cardType == "SDcombo") {
+      if (removable == "1"
+          || removable == "removable"
+          || cardType == "SD"
+          || cardType == "SDcombo") { // check-i18n:ignore-line
         return true;
       }
       // USB storage with RMB=0 on ports lacking ACPI metadata reports "unknown"; root hubs also do, so exclude them.
@@ -215,9 +218,12 @@ namespace luciole::transfer {
       }
       auto [entry, inserted] = m_volumes.try_emplace(filesystem);
       if (inserted) {
-        entry->second.removable = ops.removable ? ops.removable(directory, device)
-                                                : major(backing) != 0
-                && removableBlockDevice(std::format("/sys/dev/block/{}:{}", major(backing), minor(backing)));
+        entry->second.removable = ops.removable
+            ? ops.removable(directory, device)
+            : major(backing) != 0
+                && removableBlockDevice(
+                    std::format("/sys/dev/block/{}:{}", major(backing), minor(backing))
+                ); // check-i18n:ignore-line
         if (ops.paceLimit) {
           entry->second.paceLimit = ops.paceLimit(directory, device);
         } else if (entry->second.removable) {

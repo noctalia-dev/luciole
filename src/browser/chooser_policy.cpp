@@ -1,5 +1,7 @@
 #include "browser/chooser_policy.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <format>
 #include <limits>
@@ -23,11 +25,11 @@ namespace {
   }
 
   luciole::ChooserDecision unavailable(std::string_view reason) {
-    return {.kind = luciole::ChooserDecision::Kind::Unavailable, .locations = {}, .reason = reason};
+    return {.kind = luciole::ChooserDecision::Kind::Unavailable, .locations = {}, .reasonKey = reason};
   }
 
   luciole::ChooserDecision accept(std::span<const luciole::DirectoryEntry> entries) {
-    luciole::ChooserDecision decision{.kind = luciole::ChooserDecision::Kind::Accept, .locations = {}, .reason = {}};
+    luciole::ChooserDecision decision{.kind = luciole::ChooserDecision::Kind::Accept, .locations = {}, .reasonKey = {}};
     decision.locations.reserve(entries.size());
     for (const auto& entry : entries) {
       decision.locations.push_back(entry.location());
@@ -63,12 +65,12 @@ luciole::ChooserDecision luciole::chooserDecision(
     files.reserve(entries.size());
     for (const auto& entry : entries) {
       if (entry.recentTarget() == nullptr) {
-        return unavailable("This recent item no longer names a file.");
+        return unavailable("browser.chooser-policy.this-recent-item-no-longer-names");
       }
       files.push_back(entry.atRecentTarget());
     }
     if (files.empty()) {
-      return unavailable(mode.directory ? "Choose a folder." : "");
+      return unavailable(mode.directory ? "browser.chooser-policy.choose-folder" : "");
     }
     return chooserDecision(mode, files.front().location().parent(), files);
   }
@@ -76,10 +78,10 @@ luciole::ChooserDecision luciole::chooserDecision(
   if (!folder || !folder->nativePath() || std::ranges::any_of(entries, [](const DirectoryEntry& entry) {
         return !entry.location().nativePath();
       })) {
-    return unavailable("Only local files can be chosen.");
+    return unavailable("browser.chooser-policy.only-local-files-can-be-chosen");
   }
   if (std::ranges::any_of(entries, &DirectoryEntry::metadataPending)) {
-    return unavailable("Reading item metadata…");
+    return unavailable("common.reading-metadata");
   }
   std::vector<FileType> types;
   types.reserve(entries.size());
@@ -94,23 +96,23 @@ luciole::ChooserDecision luciole::chooserDecision(
       return unavailable({});
     }
     if (entries.size() == 1 && types.front() == FileType::Directory) {
-      return {.kind = ChooserDecision::Kind::Enter, .locations = {entries.front().location()}, .reason = {}};
+      return {.kind = ChooserDecision::Kind::Enter, .locations = {entries.front().location()}, .reasonKey = {}};
     }
     if (every(FileType::Regular) && (mode.multiple || entries.size() == 1)) {
       return accept(entries);
     }
     if (entries.size() > 1 && !mode.multiple) {
-      return unavailable("Choose one file.");
+      return unavailable("browser.chooser-policy.choose-one-file");
     }
-    return unavailable("Only files can be chosen.");
+    return unavailable("browser.chooser-policy.only-files-can-be-chosen");
   }
   if (entries.empty()) {
-    return {.kind = ChooserDecision::Kind::Accept, .locations = {*folder}, .reason = {}};
+    return {.kind = ChooserDecision::Kind::Accept, .locations = {*folder}, .reasonKey = {}};
   }
   if (every(FileType::Directory) && (mode.multiple || entries.size() == 1)) {
     return accept(entries);
   }
-  return unavailable("Only folders can be chosen.");
+  return unavailable("browser.chooser-policy.only-folders-can-be-chosen");
 }
 
 bool luciole::offersSaveName(FileType chosen) { return chosen != FileType::Directory; }
@@ -125,15 +127,15 @@ std::vector<luciole::DirectoryEntry> luciole::chooserSelection(const DirectoryMo
   return entries;
 }
 
-std::string_view luciole::fileNameProblem(std::string_view name) {
+std::string luciole::fileNameProblem(std::string_view name) {
   if (name.empty()) {
-    return "Enter a file name.";
+    return i18n::tr("browser.chooser-policy.enter-file-name");
   }
   if (name == "." || name == "..") {
-    return "Choose another name.";
+    return i18n::tr("browser.chooser-policy.choose-another-name");
   }
   if (name.contains('/') || name.contains('\0')) {
-    return "A file name cannot contain “/”.";
+    return i18n::tr("browser.chooser-policy.file-name-cannot-contain");
   }
   return {};
 }

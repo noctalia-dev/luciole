@@ -5,6 +5,7 @@
 #include "fs/background_job.h"
 #include "fs/file_query.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <format>
@@ -25,10 +26,10 @@ namespace {
     }
     std::string text() const {
       if (!first) {
-        return "Unknown";
+        return i18n::tr("common.unknown");
       }
-      const auto value = mixed ? "Mixed" : *first;
-      return unknown ? value + " (some unknown)" : value;
+      const auto value = mixed ? i18n::tr("browser.selection-details.mixed") : *first;
+      return unknown ? i18n::tr("browser.selection-details.some-unknown", "value", value) : value;
     }
   };
   struct TimeRange {
@@ -44,14 +45,14 @@ namespace {
     }
     std::string text() const {
       if (!first) {
-        return "Unknown";
+        return i18n::tr("common.unknown");
       }
       auto value = luciole::metadataTime(first);
       const auto end = luciole::metadataTime(last);
       if (value != end) {
-        value += " to " + end;
+        value = i18n::tr("browser.selection-details.start-to-end", "start", value, "end", end);
       }
-      return unknown ? value + " (some unknown)" : value;
+      return unknown ? i18n::tr("browser.selection-details.some-unknown", "value", value) : value;
     }
   };
   luciole::SelectionFacts
@@ -118,31 +119,47 @@ namespace {
     const luciole::GString size(g_format_size_full(bytes, G_FORMAT_SIZE_IEC_UNITS));
     const bool partial = limited || unavailable || unknownSizes;
     luciole::SelectionFacts fields{
-        {"Inspected", std::format("{} of {} items", entries.size() - unavailable, total)},
-        {"Files", std::to_string(files)},
-        {"Folders", std::to_string(folders)},
-        {"Links", std::to_string(links)},
-        {"Other", std::to_string(other)},
-        {"File/Link Size", overflow ? "Too large to total" : (partial ? "At least " : "") + std::string(size.get())},
-        {"Owner", owner.text()},
-        {"Group", group.text()},
-        {"Permissions", mode.text()},
-        {"Location", location.text()},
-        {"Modified", modified.text()},
-        {"Accessed", accessed.text()},
-        {"Created", created.text()}
+        {i18n::tr("browser.selection-details.inspected"),
+         i18n::tr(
+             "browser.selection-details.inspected-of-total-items", "inspected", entries.size() - unavailable, "total",
+             total
+         )},
+        {i18n::tr("browser.selection-details.files"), std::to_string(files)},
+        {i18n::tr("browser.selection-details.folders"), std::to_string(folders)},
+        {i18n::tr("browser.selection-details.links"), std::to_string(links)},
+        {i18n::tr("browser.selection-details.other"), std::to_string(other)},
+        {i18n::tr("browser.selection-details.file-link-size"),
+         overflow      ? i18n::tr("browser.selection-details.too-large-to-total")
+             : partial ? i18n::tr("browser.selection-details.at-least-size", "size", size.get())
+                       : std::string(size.get())},
+        {i18n::tr("common.owner"), owner.text(), luciole::MetadataRole::Owner},
+        {i18n::tr("common.group"), group.text(), luciole::MetadataRole::Group},
+        {i18n::tr("common.permissions"), mode.text(), luciole::MetadataRole::Permissions},
+        {i18n::tr("common.location"), location.text()},
+        {i18n::tr("common.modified"), modified.text()},
+        {i18n::tr("common.accessed"), accessed.text()},
+        {i18n::tr("common.created"), created.text()}
     };
     if (folders) {
-      fields.emplace_back("Folder Contents", "Not counted");
+      fields.emplace_back(
+          i18n::tr("browser.selection-details.folder-contents"), i18n::tr("browser.selection-details.not-counted"),
+          luciole::MetadataRole::FolderContents
+      );
     }
     if (unavailable) {
-      fields.emplace_back("Unavailable", std::format("{} missing, changed or inaccessible items", unavailable));
+      fields.emplace_back(
+          i18n::tr("browser.selection-details.unavailable"),
+          i18n::trp("browser.selection-details.missing-changed-or-inaccessible-items", static_cast<long>(unavailable))
+      );
     }
     if (unknownSizes) {
-      fields.emplace_back("Unknown Sizes", std::to_string(unknownSizes));
+      fields.emplace_back(i18n::tr("browser.selection-details.unknown-sizes"), std::to_string(unknownSizes));
     }
     if (limited) {
-      fields.emplace_back("Inspection Limit", "Only the first 4096 selected items were inspected");
+      fields.emplace_back(
+          i18n::tr("browser.selection-details.inspection-limit"),
+          i18n::tr("browser.selection-details.only-first-4096-selected-items")
+      );
     }
     return fields;
   }
@@ -168,7 +185,14 @@ struct luciole::SelectionDetailsService::State : std::enable_shared_from_this<St
         [self = shared_from_this(), serial = serial](auto reply) {
           self->running = false;
           if (self->alive && serial == self->serial) {
-            self->fields = reply ? std::move(*reply) : SelectionFacts{{"Status", "Metadata unavailable"}};
+            if (reply) {
+              self->fields = std::move(*reply);
+            } else {
+              self->fields = {
+                  {i18n::tr("browser.selection-details.status"),
+                   i18n::tr("browser.selection-details.metadata-unavailable")}
+              };
+            }
             if (self->changed) {
               self->changed();
             }
@@ -195,7 +219,9 @@ void luciole::SelectionDetailsService::show(std::span<const DirectoryEntry> entr
   clear();
   m_state->total = entries.size();
   m_state->entries.assign(entries.begin(), entries.begin() + std::min<std::size_t>(4096, entries.size()));
-  m_state->fields = {{"Status", "Reading selected items…"}};
+  m_state->fields = {
+      {i18n::tr("browser.selection-details.status"), i18n::tr("browser.selection-details.reading-selected-items")}
+  };
   m_state->pending = true;
   m_state->start();
 }

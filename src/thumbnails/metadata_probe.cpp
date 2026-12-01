@@ -3,6 +3,7 @@
 #include "fs/entry_access.h"
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 #include "imaging/image_limits.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/thumbnail_store.h"
@@ -67,16 +68,18 @@ namespace {
     if (g_file_info_get_attribute_type(info, G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET)
         == G_FILE_ATTRIBUTE_TYPE_BYTE_STRING) {
       const luciole::GString target(g_filename_display_name(g_file_info_get_symlink_target(info)));
-      fields.push_back({"Link Target", target.get()});
+      fields.push_back({i18n::tr("thumbnails.metadata-probe.link-target"), target.get()});
     }
     std::error_code error;
     // Resolve the actual pathname before presenting it, preserving symlink/.. semantics.
     const auto resolved = std::filesystem::canonical(path, error);
     if (error) {
-      fields.push_back({"Target Status", luciole::errnoError(error.value()).message});
+      fields.push_back(
+          {i18n::tr("thumbnails.metadata-probe.target-status"), luciole::errnoError(error.value()).message}
+      );
     } else {
       const luciole::GString target(g_filename_display_name(resolved.c_str()));
-      fields.push_back({"Resolved Target", target.get()});
+      fields.push_back({i18n::tr("thumbnails.metadata-probe.resolved-target"), target.get()});
     }
     struct stat named{};
     if (g_cancellable_is_cancelled(cancel) || ::lstat(path.c_str(), &named) < 0 || !sameDescriptor(named, info)) {
@@ -86,24 +89,32 @@ namespace {
   }
   luciole::MetadataFields commonFields(GFileInfo* info) {
     luciole::MetadataFields fields;
-    for (const auto& [attribute, label] :
-         {std::pair{G_FILE_ATTRIBUTE_OWNER_USER, "Owner"}, std::pair{G_FILE_ATTRIBUTE_OWNER_GROUP, "Group"}}) {
+    struct Account {
+      const char* attribute;
+      const char* labelKey;
+      luciole::MetadataRole role;
+    };
+    for (const auto& [attribute, label, role] :
+         {Account{G_FILE_ATTRIBUTE_OWNER_USER, "common.owner", luciole::MetadataRole::Owner},
+          Account{G_FILE_ATTRIBUTE_OWNER_GROUP, "common.group", luciole::MetadataRole::Group}}) {
       if (g_file_info_get_attribute_type(info, attribute) == G_FILE_ATTRIBUTE_TYPE_STRING) {
         const char* text = g_file_info_get_attribute_string(info, attribute);
         if (text && *text) {
           const luciole::GString valid(g_utf8_make_valid(text, -1));
-          fields.push_back({label, valid.get(), false});
+          fields.push_back({i18n::tr(label), valid.get(), false, false, role});
         }
       }
     }
     if (g_file_info_get_attribute_type(info, G_FILE_ATTRIBUTE_UNIX_MODE) == G_FILE_ATTRIBUTE_TYPE_UINT32) {
       fields.push_back(
-          {"Permissions",
-           std::format("{:04o}", g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE) & 07777U), false}
+          {i18n::tr("common.permissions"),
+           std::format("{:04o}", g_file_info_get_attribute_uint32(info, G_FILE_ATTRIBUTE_UNIX_MODE) & 07777U), false,
+           false, luciole::MetadataRole::Permissions}
       );
     }
     for (const auto& [attribute, label] :
-         {std::pair{G_FILE_ATTRIBUTE_TIME_CREATED, "Created"}, std::pair{G_FILE_ATTRIBUTE_TIME_ACCESS, "Accessed"}}) {
+         {std::pair{G_FILE_ATTRIBUTE_TIME_CREATED, "common.created"},
+          std::pair{G_FILE_ATTRIBUTE_TIME_ACCESS, "common.accessed"}}) {
       if (g_file_info_get_attribute_type(info, attribute) != G_FILE_ATTRIBUTE_TYPE_UINT64) {
         continue;
       }
@@ -114,7 +125,7 @@ namespace {
       );
       if (date) {
         const luciole::GString value(g_date_time_format(date.get(), "%Y-%m-%d %H:%M"));
-        fields.push_back({label, value.get(), false});
+        fields.push_back({i18n::tr(label), value.get(), false});
       }
     }
     return fields;
@@ -149,14 +160,18 @@ namespace {
     }
     luciole::MetadataFields fields;
     for (const auto& [key, label] :
-         {std::pair{"Name", std::string_view(type.get()) == "Application" ? "Application" : "Link name"},
-          std::pair{"Comment", "Description"}}) {
+         {std::pair{
+              "Name",
+              std::string_view(type.get()) == "Application" ? "thumbnails.metadata-probe.application"
+                                                            : "thumbnails.metadata-probe.link-name"
+          },
+          std::pair{"Comment", "thumbnails.metadata-probe.description"}}) {
       const luciole::GString value(g_key_file_get_locale_string(file.get(), "Desktop Entry", key, nullptr, nullptr));
       if (value
           && *value
           && std::string_view(value.get()).size() <= 2048
           && g_utf8_validate(value.get(), -1, nullptr)) {
-        fields.push_back({label, value.get()});
+        fields.push_back({i18n::tr(label), value.get()});
       }
     }
     return fields;
@@ -183,7 +198,14 @@ namespace {
           || !g_utf8_validate(value.c_str(), -1, nullptr)) {
         return {};
       }
-      fields.push_back({label, value, row.value("preview", true)});
+      // The worker has no catalog; it sends label keys, and keys or bare numbers for these values.
+      std::string text = value;
+      if (label == "thumbnails.metadata-worker.orientation" || label == "thumbnails.metadata-worker.color") {
+        text = i18n::tr(value);
+      } else if (label == "thumbnails.metadata-worker.bit-depth") {
+        text = i18n::tr("thumbnails.metadata-probe.bit-depth", "value", value);
+      }
+      fields.push_back({i18n::tr(label), std::move(text), row.value("preview", true)});
     }
     return fields;
   }

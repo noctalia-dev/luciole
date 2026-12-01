@@ -6,6 +6,7 @@
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
 #include "fs/system_mounts.h"
+#include "i18n/i18n.h"
 #include "operations/history_mount.h"
 
 #include <algorithm>
@@ -31,7 +32,9 @@ namespace {
     std::vector<char> buffer(8192);
     const auto count = ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buffer.data(), buffer.size());
     if (count <= 0 || static_cast<std::size_t>(count) == buffer.size()) {
-      luciole::throwFileError(FileErrorKind::Unavailable, "The held folder's current path is unavailable.");
+      luciole::throwFileError(
+          FileErrorKind::Unavailable, i18n::tr("operations.batch-rename-service.held-folder-s-current-path-is")
+      );
     }
     return {buffer.data(), static_cast<std::size_t>(count)};
   }
@@ -77,7 +80,8 @@ namespace {
       const auto current = luciole::checkedFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
       if (!luciole::sameIdentity(luciole::statFd(current.get()), luciole::statFd(fd.get()))) {
         luciole::throwFileError(
-            FileErrorKind::Changed, "The containing folder changed. Close this dialog and select the items again."
+            FileErrorKind::Changed,
+            i18n::tr("operations.batch-rename-service.containing-folder-changed-close-this-dialog")
         );
       }
     }
@@ -108,10 +112,15 @@ namespace {
   prepareItems(std::vector<luciole::DirectoryEntry> entries, const luciole::CancelToken& token) {
     const auto first = entries.front().location().parent();
     if (!first) {
-      luciole::throwFileError(FileErrorKind::InvalidArgument, "Select entries inside a native folder.");
+      luciole::throwFileError(
+          FileErrorKind::InvalidArgument,
+          i18n::tr("operations.batch-rename-service.select-entries-inside-native-folder")
+      );
     }
     if (!first->nativePath()) {
-      luciole::throwFileError(FileErrorKind::Unsupported, "Batch rename requires a native folder.");
+      luciole::throwFileError(
+          FileErrorKind::Unsupported, i18n::tr("operations.batch-rename-service.batch-rename-requires-native-folder")
+      );
     }
     auto prepared = std::make_shared<Prepared>(*first);
     std::set<std::string> names;
@@ -121,11 +130,17 @@ namespace {
       }
       const auto location = entry.location();
       if (!location.nativePath() || !entry.identity() || location.parent() != first) {
-        luciole::throwFileError(FileErrorKind::InvalidArgument, "Select identified items from one native folder.");
+        luciole::throwFileError(
+            FileErrorKind::InvalidArgument,
+            i18n::tr("operations.batch-rename-service.select-identified-items-from-one-native")
+        );
       }
       const std::string name = location.basename().value_or(std::string{});
       if (name.empty() || name == "." || name == ".." || name != entry.name || !names.insert(name).second) {
-        luciole::throwFileError(FileErrorKind::InvalidArgument, "The selection contains invalid or repeated names.");
+        luciole::throwFileError(
+            FileErrorKind::InvalidArgument,
+            i18n::tr("operations.batch-rename-service.selection-contains-invalid-or-repeated-names")
+        );
       }
       auto item = std::make_unique<Item>(entry, prepared->fd.get(), name);
       const luciole::GioPtr<GFileInfo> info(g_file_query_info(
@@ -140,7 +155,7 @@ namespace {
           || !item->at(prepared->fd.get(), name)
           || !luciole::readFileAccess(info.get()).rename.value_or(true)) {
         luciole::throwFileError(
-            FileErrorKind::Changed, "A selected item changed or cannot be renamed. Select it again."
+            FileErrorKind::Changed, i18n::tr("operations.batch-rename-service.selected-item-changed-or-cannot-be")
         );
       }
       prepared->items.push_back(std::move(item));
@@ -169,22 +184,22 @@ namespace {
     for (std::size_t i = 0; i < names.size() && !token.cancelled(); ++i) {
       auto& row = (*rows)[i];
       if (!plan.items[i]->current(plan.fd.get(), plan.items[i]->name)) {
-        row.error = "Source changed. Close and select it again.";
+        row.error = i18n::tr("operations.batch-rename-service.source-changed-close-and-select-it");
       }
       if (row.changed) {
         if (const auto problem = capturedNames ? std::nullopt : luciole::filenameProblem(row.name)) {
           row.error = *problem;
         }
         if (plan.nameLimit >= 0 && row.name.size() > static_cast<std::size_t>(plan.nameLimit)) {
-          row.error = "Name is too long for this folder.";
+          row.error = i18n::tr("operations.batch-rename-service.name-is-too-long-for-this");
         }
         if (!writable) {
-          row.error = "The containing folder is not writable.";
+          row.error = i18n::tr("operations.batch-rename-service.containing-folder-is-not-writable");
         }
       }
       const auto [found, inserted] = targets.emplace(row.name, i);
       if (!inserted) {
-        row.error = "Duplicate destination name.";
+        row.error = i18n::tr("operations.batch-rename-service.duplicate-destination-name");
         (*rows)[found->second].error = row.error;
       }
       if (row.changed && row.error.empty() && !sources.contains(row.name)) {
@@ -193,7 +208,7 @@ namespace {
         // RENAME_NOREPLACE still rejects a hard-link alias under the new name.
         if (::fstatat(plan.fd.get(), row.name.c_str(), &info, AT_SYMLINK_NOFOLLOW) == 0) {
           if (!luciole::sameIdentity(info, plan.items[i]->identity)) {
-            row.error = "An unselected item already has this name.";
+            row.error = i18n::tr("operations.batch-rename-service.unselected-item-already-has-this-name");
           }
         } else if (errno != ENOENT) {
           row.error = std::strerror(errno);
@@ -243,7 +258,9 @@ namespace {
   };
   void move(const Item& item, int from, const std::string& oldName, int to, const std::string& newName) {
     if (!item.current(from, oldName)) {
-      luciole::throwFileError(FileErrorKind::Changed, "An item changed during the operation.");
+      luciole::throwFileError(
+          FileErrorKind::Changed, i18n::tr("operations.batch-rename-service.item-changed-during-operation")
+      );
     }
     if (luciole::renameNoReplace(from, oldName.c_str(), to, newName.c_str()) != 0) {
       luciole::throwErrno(errno);
@@ -375,11 +392,19 @@ namespace {
           } catch (const std::exception&) {
             const auto failure = luciole::currentFileError();
             result.outcome = O::NeedsAttention;
-            appendError(result.error, failure.kind, "Original name could not be restored: " + failure.message);
+            appendError(
+                result.error, failure.kind,
+                i18n::tr(
+                    "operations.batch-rename-service.original-name-could-not-be-restored", "error", failure.message
+                )
+            );
           }
         } else if (positions[index] == Position::Unknown) {
           result.outcome = O::Unconfirmed;
-          appendError(result.error, FileErrorKind::Other, "The item's final location could not be confirmed.");
+          appendError(
+              result.error, FileErrorKind::Other,
+              i18n::tr("operations.batch-rename-service.item-s-final-location-could-not")
+          );
         }
         completed.fetch_add(1);
       }
@@ -399,12 +424,18 @@ namespace {
       if (staged && result.actual) {
         appendError(
             result.error, FileErrorKind::Other,
-            "Retained at " + luciole::filenameDisplayText(*result.actual->nativePath())
+            i18n::tr(
+                "operations.batch-rename-service.retained-at", "path",
+                luciole::filenameDisplayText(*result.actual->nativePath())
+            )
         );
       }
       if (!result.actual && result.outcome != O::Unconfirmed) {
         result.outcome = O::Unconfirmed;
-        appendError(result.error, FileErrorKind::Other, "The item's final location could not be confirmed.");
+        appendError(
+            result.error, FileErrorKind::Other,
+            i18n::tr("operations.batch-rename-service.item-s-final-location-could-not")
+        );
       }
     }
     return results;
@@ -429,18 +460,22 @@ namespace {
   ) {
     const auto stamp = luciole::statFd(original.fd.get());
     if (original.revision && !luciole::sameFileRevision(stamp, *original.revision)) {
-      luciole::throwFileError(FileErrorKind::Changed, "A renamed item changed. Rename history is no longer valid.");
+      luciole::throwFileError(
+          FileErrorKind::Changed, i18n::tr("operations.batch-rename-service.renamed-item-changed-rename-history-is")
+      );
     }
     auto item = std::make_unique<Item>(std::move(entry), copy.fd.get(), name);
     if (!luciole::sameFileRevision(stamp, luciole::statFd(item->fd.get()))) {
       luciole::throwFileError(
-          FileErrorKind::Changed, "A renamed item was replaced. Rename history is no longer valid."
+          FileErrorKind::Changed, i18n::tr("operations.batch-rename-service.renamed-item-was-replaced-rename-history")
       );
     }
     const auto [found, inserted] =
         revisions.try_emplace(std::pair{stamp.st_dev, stamp.st_ino}, std::make_shared<struct stat>(stamp));
     if (!inserted && !luciole::sameFileRevision(stamp, *found->second)) {
-      luciole::throwFileError(FileErrorKind::Changed, "A renamed item changed while its history was checked.");
+      luciole::throwFileError(
+          FileErrorKind::Changed, i18n::tr("operations.batch-rename-service.renamed-item-changed-while-its-history")
+      );
     }
     item->revision = found->second;
     copy.items.push_back(std::move(item));
@@ -450,7 +485,8 @@ namespace {
     auto copy = std::make_shared<Prepared>(plan.parent);
     if (!luciole::sameIdentity(luciole::statFd(plan.fd.get()), luciole::statFd(copy->fd.get()))) {
       luciole::throwFileError(
-          FileErrorKind::Changed, "The containing folder changed. Rename history is no longer valid."
+          FileErrorKind::Changed,
+          i18n::tr("operations.batch-rename-service.containing-folder-changed-rename-history-is")
       );
     }
     return copy;
@@ -491,7 +527,9 @@ namespace {
     Revisions revisions;
     for (const auto& item : proof.items) {
       if (token.cancelled()) {
-        luciole::throwFileError(FileErrorKind::Cancelled, "Batch rename reversal cancelled.");
+        luciole::throwFileError(
+            FileErrorKind::Cancelled, i18n::tr("operations.batch-rename-service.batch-rename-reversal-cancelled")
+        );
       }
       captureItem(*plan, *item, item->entry, item->name, revisions);
     }
@@ -506,7 +544,9 @@ namespace {
 
     void append(std::string_view suffix) {
       if (suffix.size() > maxGeneratedName - text.size()) {
-        luciole::throwFileError(FileErrorKind::NameTooLong, "Generated name is too long.");
+        luciole::throwFileError(
+            FileErrorKind::NameTooLong, i18n::tr("operations.batch-rename-service.generated-name-is-too-long")
+        );
       }
       text += suffix;
     }
@@ -534,11 +574,15 @@ NameGenerator::NameGenerator(const luciole::BatchRenameOptions& o) : m_options(o
       || o.start > 1000000000
       || o.digits < 1
       || o.digits > 9) {
-    luciole::throwFileError(FileErrorKind::InvalidArgument, "Rename options exceed their limits.");
+    luciole::throwFileError(
+        FileErrorKind::InvalidArgument, i18n::tr("operations.batch-rename-service.rename-options-exceed-their-limits")
+    );
   }
   if (o.mode == luciole::BatchRenameMode::Regex) {
     if (o.find.empty()) {
-      luciole::throwFileError(FileErrorKind::InvalidArgument, "Enter a regular expression to find.");
+      luciole::throwFileError(
+          FileErrorKind::InvalidArgument, i18n::tr("operations.batch-rename-service.enter-regular-expression-to-find")
+      );
     }
     auto flags = std::regex_constants::ECMAScript;
 #ifdef __GLIBCXX__
@@ -550,7 +594,8 @@ NameGenerator::NameGenerator(const luciole::BatchRenameOptions& o) : m_options(o
       m_regex.emplace(o.find, flags);
     } catch (const std::regex_error& error) {
       luciole::throwFileError(
-          FileErrorKind::InvalidArgument, std::string("Invalid regular expression: ") + error.what()
+          FileErrorKind::InvalidArgument,
+          i18n::tr("operations.batch-rename-service.invalid-regular-expression", "error", error.what())
       );
     }
   }
@@ -581,7 +626,7 @@ std::string NameGenerator::operator()(const std::string& name, bool directory, s
         result.append(tail.substr(0, 1));
         pos += 2;
       } else if (tail[0] == '{' || tail[0] == '}') {
-        throwFileError(FileErrorKind::InvalidArgument, "Use {name}, {number}, {{ or }} in the pattern.");
+        throwFileError(FileErrorKind::InvalidArgument, i18n::tr("operations.batch-rename-service.use-in-pattern"));
       } else {
         result.append(tail.substr(0, 1));
         ++pos;
@@ -589,7 +634,7 @@ std::string NameGenerator::operator()(const std::string& name, bool directory, s
     }
   } else if (o.mode == BatchRenameMode::Replace) {
     if (o.find.empty()) {
-      throwFileError(FileErrorKind::InvalidArgument, "Enter text to find.");
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("operations.batch-rename-service.enter-text-to-find"));
     }
     std::size_t start = 0;
     for (;;) {
@@ -607,11 +652,12 @@ std::string NameGenerator::operator()(const std::string& name, bool directory, s
       std::regex_replace(std::back_inserter(result), stem.begin(), stem.end(), *m_regex, o.replacement);
     } catch (const std::regex_error& error) {
       throwFileError(
-          FileErrorKind::InvalidArgument, std::string("Regular expression matching failed: ") + error.what()
+          FileErrorKind::InvalidArgument,
+          i18n::tr("operations.batch-rename-service.regular-expression-matching-failed", "error", error.what())
       );
     }
   } else {
-    throwFileError(FileErrorKind::InvalidArgument, "Unknown rename mode.");
+    throwFileError(FileErrorKind::InvalidArgument, i18n::tr("operations.batch-rename-service.unknown-rename-mode"));
   }
   result.append(extension);
   return std::move(result.text);
@@ -713,12 +759,24 @@ struct luciole::BatchRenameService::State {
     } catch (const FileErrorException&) {
       // Capturing optional history cannot turn completed effects into a failed operation.
     }
-    std::string report = "Batch rename in " + filenameDisplayText(plan->path) + "\n";
-    constexpr std::array labels{"Renamed", "Unchanged", "Failed", "Cancelled", "Needs attention", "Unconfirmed"};
+    std::string report =
+        i18n::tr("operations.batch-rename-service.batch-rename-in", "path", filenameDisplayText(plan->path)) + "\n";
+    constexpr std::array labelKeys{
+        "operations.batch-rename-service.renamed",
+        "operations.batch-rename-service.unchanged",
+        "common.failed",
+        "common.cancelled",
+        "operations.batch-rename-service.needs-attention",
+        "operations.batch-rename-service.unconfirmed"
+    };
     for (std::size_t i = 0; i < rows->size(); ++i) {
       const auto& result = (*results)[i];
       (*rows)[i].error = result.error ? result.error->message : std::string{};
-      report += (*rows)[i].before + " -> " + (*rows)[i].after + ": " + labels[static_cast<std::size_t>(result.outcome)];
+      report += (*rows)[i].before
+          + " -> "
+          + (*rows)[i].after
+          + ": "
+          + i18n::tr(labelKeys[static_cast<std::size_t>(result.outcome)]);
       if (result.actual) {
         report += "\n  " + result.actual->uri();
       }
@@ -852,11 +910,16 @@ bool luciole::BatchRenameService::replay(std::shared_ptr<const BatchRenameReceip
     if (!token.cancelled() && !applicable(*rows)) {
       for (const auto& item : plan->items) {
         if (!item->current(plan->fd.get(), item->name)) {
-          throwFileError(FileErrorKind::Changed, "A renamed item changed. Rename history is no longer valid.");
+          throwFileError(
+              FileErrorKind::Changed, i18n::tr("operations.batch-rename-service.renamed-item-changed-rename-history-is")
+          );
         }
       }
       const auto problem = std::ranges::find_if(*rows, [](const auto& row) { return !row.error.empty(); });
-      throwFileError(FileErrorKind::Exists, problem == rows->end() ? "No names can be restored." : problem->error);
+      throwFileError(
+          FileErrorKind::Exists,
+          problem == rows->end() ? i18n::tr("operations.batch-rename-service.no-names-can-be-restored") : problem->error
+      );
     }
     return State::executePlan(owner, plan, std::move(rows), token);
   });

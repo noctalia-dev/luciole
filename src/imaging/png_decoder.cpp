@@ -20,7 +20,7 @@ luciole::decodePng(std::span<const std::uint8_t> bytes, std::uint64_t maxPixels,
       || image.height > static_cast<unsigned>(maxSide)
       || static_cast<std::uint64_t>(image.width) * image.height > maxPixels) {
     png_image_free(&image);
-    return std::unexpected("PNG dimensions exceed the decoded image budget");
+    return std::unexpected("PNG dimensions exceed the decoded image budget"); // check-i18n:ignore-line
   }
   image.format = PNG_FORMAT_RGBA;
   DecodedRasterImage decoded{

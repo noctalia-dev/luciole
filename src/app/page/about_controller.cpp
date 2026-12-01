@@ -2,6 +2,7 @@
 
 #include "app/page/active_popup.h"
 #include "app/page/page_context.h"
+#include "i18n/i18n.h"
 #include "imaging/image_limits.h"
 #include "imaging/svg_rasterizer.h"
 #include "luciole_app_icon.h"
@@ -21,8 +22,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -65,28 +66,44 @@ void AboutController::open() {
     );
   };
   centered("Luciole", Style::fontSizeHeader, ColorRole::OnSurface, FontWeight::SemiBold);
-  centered("A smooth, native Wayland file manager", Style::fontSizeBody, ColorRole::OnSurfaceVariant);
-  centered(std::format("Version {}", LUCIOLE_VERSION), Style::fontSizeBody, ColorRole::Primary, FontWeight::SemiBold);
+  centered(
+      i18n::tr("app.about-controller.smooth-native-wayland-file-manager"), Style::fontSizeBody,
+      ColorRole::OnSurfaceVariant
+  );
+  centered(
+      i18n::tr("app.about-controller.version", "version", LUCIOLE_VERSION), Style::fontSizeBody, ColorRole::Primary,
+      FontWeight::SemiBold
+  );
   // Builds without a recorded revision omit it instead of printing "unknown".
   const std::string_view revision = LUCIOLE_BUILD_REVISION;
   centered(
-      revision == "unknown" ? std::format("{} build · {}", LUCIOLE_BUILD_TYPE, LUCIOLE_COMPILER)
-                            : std::format("{} build · {} · {}", LUCIOLE_BUILD_TYPE, revision, LUCIOLE_COMPILER),
+      revision == "unknown"
+          ? i18n::tr("app.about-controller.build", "type", LUCIOLE_BUILD_TYPE, "compiler", LUCIOLE_COMPILER)
+          : i18n::tr(
+                "app.about-controller.build-revision", "type", LUCIOLE_BUILD_TYPE, "revision", revision, "compiler",
+                LUCIOLE_COMPILER
+            ),
       Style::fontSizeCaption, ColorRole::OnSurfaceVariant
   );
   const auto link = [this](const char* address) { m_launcher.open(luciole::Location::fromUri(address)); };
-  const auto linkButton = [&](const char* label, const char* glyph, const char* address) {
-    return ui::button({.text = label, .glyph = glyph, .variant = ButtonVariant::Default, .onClick = [link, address] {
-                         link(address);
-                       }});
+  const auto linkButton = [&](std::string label, const char* glyph, const char* address) {
+    return ui::button(
+        {.text = std::move(label), .glyph = glyph, .variant = ButtonVariant::Default, .onClick = [link, address] {
+           link(address);
+         }}
+    );
   };
   body->content()->addChild(
       ui::row(
           {.justify = FlexJustify::Center, .gap = Style::spaceSm, .paddingV = Style::spaceSm},
-          linkButton("Website", "world", "https://noctalia.dev"),
-          linkButton("Source Code", "brand-github", "https://github.com/noctalia-dev/luciole"),
-          linkButton("Report an Issue", "bug", "https://github.com/noctalia-dev/luciole/issues"),
-          linkButton("Discord", "brand-discord", "https://discord.noctalia.dev")
+          linkButton(i18n::tr("app.about-controller.website"), "world", "https://noctalia.dev"),
+          linkButton(
+              i18n::tr("app.about-controller.source-code"), "brand-github", "https://github.com/noctalia-dev/luciole"
+          ),
+          linkButton(
+              i18n::tr("app.about-controller.report-issue"), "bug", "https://github.com/noctalia-dev/luciole/issues"
+          ),
+          linkButton("Discord", "brand-discord", "https://discord.noctalia.dev") // check-i18n:ignore-line
       )
   );
   body->content()->addChild(
@@ -102,7 +119,10 @@ void AboutController::open() {
   );
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
-      luciole::dialogHeader("About Luciole", "info-circle", [this] { m_page.dismissPopup(); }), std::move(body)
+      luciole::dialogHeader(
+          i18n::tr("app.about-controller.about-luciole"), "info-circle", [this] { m_page.dismissPopup(); }
+      ),
+      std::move(body)
   );
   luciole::applyDialogStyle(*root);
   m_page.showDialog(std::move(root), DialogWidth::Medium);
@@ -138,7 +158,7 @@ void AboutController::layoutDialog() {
 
 void AboutController::launcherChanged(const std::string& error) {
   if (m_message) {
-    m_message->setText(error.empty() ? "" : std::format("Could not open the link: {}", error));
+    m_message->setText(error.empty() ? "" : i18n::tr("app.about-controller.could-not-open-link", "error", error));
     m_message->setVisible(!error.empty());
     m_message->setParticipatesInLayout(!error.empty());
     m_page.popupSurface()->requestLayout();

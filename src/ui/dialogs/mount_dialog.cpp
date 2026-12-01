@@ -1,5 +1,6 @@
 #include "ui/dialogs/mount_dialog.h"
 
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/input.h"
 #include "ui/controls/scroll_view.h"
@@ -14,8 +15,10 @@ MountDialog::MountDialog(
   setAlign(FlexAlign::Stretch);
   luciole::applyDialogStyle(*this);
   const bool device = prompt.purpose == luciole::MountPurpose::Device;
-  const auto* title = device ? (prompt.password ? "Unlock Drive" : "Drive Confirmation")
-                             : (prompt.password ? "Connect to Server" : "Server Confirmation");
+  const auto title = device
+      ? (prompt.password ? i18n::tr("ui.mount-dialog.unlock-drive") : i18n::tr("ui.mount-dialog.drive-confirmation"))
+      : (prompt.password ? i18n::tr("ui.mount-dialog.connect-to-server")
+                         : i18n::tr("ui.mount-dialog.server-confirmation"));
   addChild(luciole::dialogHeader(title, device ? "database" : "network", cancel));
   auto scroll = ui::scrollView({.viewportPaddingH = 0.0F, .viewportPaddingV = 0.0F, .flexGrow = 1.0F});
   scroll->content()->setDirection(FlexDirection::Vertical);
@@ -39,13 +42,13 @@ MountDialog::MountDialog(
   };
   if (prompt.password) {
     if (prompt.flags & G_ASK_PASSWORD_NEED_USERNAME) {
-      field("Username", &m_user, prompt.user, false);
+      field(i18n::tr("ui.mount-dialog.username"), &m_user, prompt.user, false);
     }
     if (prompt.flags & G_ASK_PASSWORD_NEED_DOMAIN) {
-      field("Domain", &m_domain, prompt.domain, false);
+      field(i18n::tr("ui.mount-dialog.domain"), &m_domain, prompt.domain, false);
     }
     if (prompt.flags & G_ASK_PASSWORD_NEED_PASSWORD) {
-      field("Password", &m_password, {}, true);
+      field(i18n::tr("ui.mount-dialog.password"), &m_password, {}, true);
     }
   } else {
     for (std::size_t i = 0; i < prompt.choices.size(); ++i) {
@@ -57,24 +60,30 @@ MountDialog::MountDialog(
   addChild(std::move(scroll));
   addChild(ui::label({.out = &m_error, .color = colorSpecFromRole(ColorRole::Error), .maxLines = 2}));
   auto footer = ui::row({.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm});
-  footer->addChild(ui::button({.text = "Cancel", .variant = ButtonVariant::Default, .onClick = std::move(cancel)}));
+  footer->addChild(
+      ui::button({.text = i18n::tr("common.cancel"), .variant = ButtonVariant::Default, .onClick = std::move(cancel)})
+  );
   if (prompt.password) {
     if (prompt.flags & G_ASK_PASSWORD_ANONYMOUS_SUPPORTED) {
-      footer->addChild(ui::button({.text = "Guest", .variant = ButtonVariant::Default, .onClick = [this] {
-                                     this->submit(true);
-                                   }}));
+      footer->addChild(
+          ui::button({.text = i18n::tr("ui.mount-dialog.guest"), .variant = ButtonVariant::Default, .onClick = [this] {
+                        this->submit(true);
+                      }})
+      );
     }
     footer->addChild(
-        ui::button({.text = device ? "Unlock" : "Connect", .variant = ButtonVariant::Primary, .onClick = [this] {
-                      this->submit(false);
-                    }})
+        ui::button(
+            {.text = device ? i18n::tr("ui.mount-dialog.unlock") : i18n::tr("ui.mount-dialog.connect"),
+             .variant = ButtonVariant::Primary,
+             .onClick = [this] { this->submit(false); }}
+        )
     );
   }
   addChild(std::move(footer));
 }
 void MountDialog::submit(bool guest) {
   if (!guest && m_user && m_user->value().empty()) {
-    m_error->setText("Enter a username or connect as a guest.");
+    m_error->setText(i18n::tr("ui.mount-dialog.enter-username-or-connect-as-guest"));
     markLayoutDirty();
     return;
   }
@@ -82,7 +91,7 @@ void MountDialog::submit(bool guest) {
       m_user ? m_user->value() : "", m_domain ? m_domain->value() : "", m_password ? m_password->value() : "", guest
   };
   if (!m_submit(std::move(credentials))) {
-    m_error->setText("This request is no longer active.");
+    m_error->setText(i18n::tr("ui.mount-dialog.this-request-is-no-longer-active"));
     markLayoutDirty();
   }
 }

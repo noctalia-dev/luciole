@@ -42,6 +42,9 @@ namespace luciole {
     // Keeps the current folder while a device unlocks. Navigation cancels the pending request.
     void openDrive(DriveMonitor& drives, const std::string& key, std::function<void(std::string)> done);
     bool openText(const std::string& text);
+    // Like openText, but a path to a file opens its folder and then passes the file to `revealFile`. The type check
+    // runs in the background; a newer typed location or any navigation before it finishes drops it.
+    bool openTypedText(const std::string& text, std::function<void(const Location&)> revealFile);
     void setCaptureViewport(std::function<BrowseViewport()> callback);
     void setViewDefaults(ViewMode mode, int iconSize);
     // The view mode of folders without their own; the current folder keeps its own mode if it has one.
@@ -62,6 +65,7 @@ namespace luciole {
     const SortOptions& defaultSort() const { return m_defaultSort; }
     // Recent's sort when it has none of its own: last used first until changed, and kept apart from the default.
     void setRecentSort(SortOptions sort);
+    const SortOptions& recentSort() const { return m_recentSort; }
     // Per-folder settings looked up on every visit; nullptr or a disabled service means the defaults everywhere.
     // The service must outlive this controller.
     void setFolderViews(const FolderViewService* views) { m_folderViews = views; }
@@ -113,12 +117,18 @@ namespace luciole {
     // orders folders by these totals and re-sorts as they arrive): lazily walked, cached per entry, invalidated on
     // publication. A bound row goes ahead of folders queued only for the sort.
     void requestFolderSize(EntryId id);
+    // Drops cached sizes and running walks so visible rows count again under the new limit.
+    void setFolderSizeLimit(std::size_t items);
     const FolderTotalsSnapshot* folderSize(EntryId id) const;
+    // Drops queued walks and stops running ones; cached sizes stay.
+    void cancelFolderSizes();
 
     std::uint64_t contextSerial() const { return m_contextSerial; }
     bool canBack() const;
     bool canForward() const;
     bool canUp() const;
+    // The visited folders up to the current one, oldest first.
+    std::vector<Location> visitedLocations() const;
     const std::string& message() const { return m_message; }
     const std::string& searchQuery() const { return m_query; }
     std::size_t skippedSearchFolders() const { return m_searchActive ? m_search.skippedFolders() : 0; }
@@ -137,6 +147,7 @@ namespace luciole {
     void notify() const;
     void publish(DirectorySnapshot snapshot);
     void showMessage(std::string message);
+    std::optional<Location> resolveText(const std::string& text);
     void cancelSearchTimeout();
     void scheduleSearch();
     void startSearch();
@@ -171,6 +182,7 @@ namespace luciole {
     bool m_updatingMetadata = false;
     bool m_restoreBulkMetadata = false;
     CancelToken m_duplicateToken;
+    CancelToken m_typedTextToken;
     bool m_duplicateFactsPending = false;
     struct PendingMetadata {
       std::uint64_t context;
@@ -182,6 +194,7 @@ namespace luciole {
     std::array<FolderSizeSlot, 2> m_folderSizeSlots;
     std::vector<EntryId> m_folderSizeQueue;
     std::unordered_map<EntryId, FolderSizeCache> m_folderSizeCache;
+    std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;

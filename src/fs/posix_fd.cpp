@@ -2,6 +2,7 @@
 
 #include "fs/file_error.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -77,7 +78,7 @@ bool luciole::sameMount(int first, int second) {
     struct statx value{};
     if (::statx(fd, "", AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW, STATX_MNT_ID, &value) != 0
         || (value.stx_mask & STATX_MNT_ID) == 0) {
-      throwFileError(FileErrorKind::Unsupported, "Cannot identify the filesystem mount boundary.");
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("fs.posix-fd.cannot-identify-filesystem-mount-boundary"));
     }
     return value.stx_mnt_id;
   };

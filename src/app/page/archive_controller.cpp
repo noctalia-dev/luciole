@@ -13,6 +13,7 @@
 #include "core/ui_phase.h"
 #include "fs/archive_type.h"
 #include "fs/filename.h"
+#include "i18n/i18n.h"
 #include "operations/archive_service.h"
 #include "platform/desktop_integration.h"
 #include "platform/file_launcher.h"
@@ -69,7 +70,7 @@ void ArchiveController::extractHere(std::vector<luciole::Location> archives) {
             std::move(archives)
         );
   if (!started) {
-    m_page.actionError("Could not start extraction.");
+    m_page.actionError(i18n::tr("app.archive-controller.could-not-start-extraction"));
   }
 }
 
@@ -89,7 +90,7 @@ void ArchiveController::browse(const luciole::Location& archive) {
     m_wanted = true;
     m_dirty = true;
   } else {
-    m_page.actionError("Could not read this archive.");
+    m_page.actionError(i18n::tr("app.archive-controller.could-not-read-this-archive"));
   }
 }
 
@@ -102,7 +103,7 @@ void ArchiveController::openNested(luciole::ArchiveMember member) {
   auto& frame = m_frames.back();
   if (!m_browser->service<luciole::ArchiveService>().inspect(frame.source, std::move(member.lease))) {
     visit(m_frames.size() - 2);
-    m_page.actionError("Could not read this archive.");
+    m_page.actionError(i18n::tr("app.archive-controller.could-not-read-this-archive"));
   }
   if (m_view) {
     m_page.dispatcher().setFocus(m_view->focusArea());
@@ -162,7 +163,7 @@ void ArchiveController::changed(OperationJob& job) {
     std::string message = luciole::fileErrorText(archives.error());
     const bool finished = !archives.results().empty();
     if (finished && message.empty()) {
-      message = "Archive operation complete.";
+      message = i18n::tr("app.archive-controller.archive-operation-complete");
     }
     m_page.setActionMessage(std::move(message));
     if (finished) {
@@ -203,19 +204,21 @@ void ArchiveController::openDialog(
   }
   const auto formats = luciole::archiveFormats();
   if (compress && formats.empty()) {
-    m_page.actionError("No archive writer is available.");
+    m_page.actionError(i18n::tr("app.archive-controller.no-archive-writer-is-available"));
     return;
   }
   const auto source = sources.front();
   const auto parent = source.parent();
   if (!parent) {
-    m_page.actionError("The source has no destination parent.");
+    m_page.actionError(i18n::tr("app.archive-controller.source-has-no-destination-parent"));
     return;
   }
   const auto base = compress ? *parent : containingFolder(source);
   const auto archiveCount = compress ? 1 : sources.size();
   const bool batch = archiveCount > 1;
-  const std::string name = (sources.size() == 1 ? source.displayName().value_or("Archive") : "Archive")
+  const std::string name =
+      (sources.size() == 1 ? source.displayName().value_or(i18n::tr("app.archive-controller.archive"))
+                           : i18n::tr("app.archive-controller.archive"))
       + (formats.empty() ? ".zip" : std::string(formats.front().suffix));
   auto root = std::make_unique<ArchiveDialog>(
       compress, name, luciole::locationEditText(compress || batch ? base : destination(source)),
@@ -224,11 +227,11 @@ void ArchiveController::openDialog(
           luciole::ArchiveCompressionLevel level, const std::string& password
       ) -> std::string {
         if (path.empty()) {
-          return "Enter a destination folder.";
+          return i18n::tr("app.archive-controller.enter-destination-folder");
         }
         auto destination = luciole::resolveLocationText(path, base);
         if (!destination.nativePath()) {
-          return "Choose a native destination folder.";
+          return i18n::tr("app.archive-controller.choose-native-destination-folder");
         }
         if (compress) {
           if (auto problem = luciole::filenameProblem(name)) {
@@ -237,7 +240,7 @@ void ArchiveController::openDialog(
           const auto formats = luciole::archiveFormats();
           const auto found = std::ranges::find(formats, format, &luciole::ArchiveFormatInfo::format);
           if (found == formats.end() || !name.ends_with(found->suffix)) {
-            return "Use the filename extension for the selected format.";
+            return i18n::tr("app.archive-controller.use-filename-extension-for-selected");
           }
           destination = destination.child(name);
         }
@@ -251,7 +254,7 @@ void ArchiveController::openDialog(
               )
             : extract(sources.front(), destination, selected);
         if (!started) {
-          return "Could not start the archive operation.";
+          return i18n::tr("app.archive-controller.could-not-start-archive-operation");
         }
         m_page.dismissPopup();
         return {};
@@ -296,7 +299,7 @@ void ArchiveController::syncPassword() {
   }
   const PasswordDialog active{job->id(), request->id};
   auto root = std::make_unique<ArchivePasswordDialog>(
-      request->source.displayName().value_or("Archive"), request->retry,
+      request->source.displayName().value_or(i18n::tr("app.archive-controller.archive")), request->retry,
       [this, active](std::string password) {
         auto* owner = m_page.jobs().find(active.job);
         if (owner && owner->service<luciole::ArchiveService>().providePassword(active.request, std::move(password))) {
@@ -367,7 +370,7 @@ void ArchiveController::sync() {
         [this](std::vector<std::string> selected) {
           const auto* catalog = m_browser ? m_browser->service<luciole::ArchiveService>().catalog().get() : nullptr;
           if (catalog && !extract(catalog->source, destination(catalog->source), std::move(selected))) {
-            m_page.actionError("Could not start extraction.");
+            m_page.actionError(i18n::tr("app.archive-controller.could-not-start-extraction"));
           }
         },
         [this](const std::string& path) {
@@ -402,7 +405,7 @@ void ArchiveController::sync() {
     std::vector<std::string> names;
     names.reserve(m_frames.size());
     for (const auto& frame : m_frames) {
-      names.push_back(frame.source.displayName().value_or("Archive"));
+      names.push_back(frame.source.displayName().value_or(i18n::tr("app.archive-controller.archive")));
     }
     m_view->sync(
         m_browser ? m_browser->service<luciole::ArchiveService>().catalog() : nullptr, archives.phase(),

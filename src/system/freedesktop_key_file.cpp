@@ -173,7 +173,7 @@ namespace freedesktop {
     }
 
     if (file.bad()) {
-      return std::unexpected(makeError(ParseFailure::ReadError, "I/O error"));
+      return std::unexpected(makeError(ParseFailure::ReadError, "I/O error")); // check-i18n:ignore-line
     }
     return result;
   }

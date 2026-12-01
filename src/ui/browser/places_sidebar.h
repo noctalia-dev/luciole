@@ -11,7 +11,7 @@ class ProgressBar;
 namespace luciole {
   class SidebarTreeView;
   // The action name for removing a drive this way: "Safely Remove", "Eject" or "Unmount"; empty for None.
-  std::string_view driveRemovalLabel(DriveRemoval removal);
+  std::string driveRemovalLabel(DriveRemoval removal);
   // "X free of Y (Z% used)" for a drive's usage; `usage.size` must be nonzero.
   std::string driveSpaceText(const DriveUsage& usage);
 

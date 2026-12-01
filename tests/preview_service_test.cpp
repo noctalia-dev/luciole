@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gdk-pixbuf/gdk-pixbuf.h>
+#include <limits>
 #include <print>
 #include <stdexcept>
 #include <sys/stat.h>
@@ -123,6 +124,18 @@ namespace {
         && preview.snapshot().totals.bytes == 5
         && !preview.snapshot().totals.partial()
     );
+    // A new limit counts the shown folder again under it, without waiting for another selection.
+    preview.setFolderSizeLimit(1);
+    wait([&] {
+      return preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Complete
+          && preview.snapshot().totals.partial();
+    });
+    preview.setFolderSizeLimit(std::numeric_limits<std::size_t>::max());
+    wait([&] {
+      return preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Complete
+          && !preview.snapshot().totals.partial();
+    });
+    TEST_CHECK(preview.snapshot().totals.files == 2 && preview.snapshot().totals.bytes == 5);
     // Reselecting the same folder at a larger preview size keeps its completed totals.
     preview.show(folder(tree), 1024);
     TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Complete);
@@ -155,6 +168,17 @@ namespace {
     trashed.place = luciole::Location::trash();
     preview.show(trashed, 512);
     TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Idle);
+    // With folder totals off, a running walk stops and a new folder gets none.
+    preview.show(folder(tree), 512);
+    TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Running);
+    preview.setFolderTotals(false);
+    TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Idle);
+    preview.show(folder(other), 512);
+    TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Idle);
+    // A new limit starts no count while folder totals are off.
+    preview.setFolderSizeLimit(1);
+    TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Idle);
+    preview.setFolderTotals(true);
     preview.clear();
     TEST_CHECK(preview.snapshot().totals.phase == luciole::FolderTotalsPhase::Idle);
   }

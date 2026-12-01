@@ -3,6 +3,7 @@
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
 #include "fs/system_mounts.h"
+#include "i18n/i18n.h"
 #include "operations/permission_jobs.h"
 #include "operations/permission_target.h"
 
@@ -43,13 +44,13 @@ namespace {
       summary.symlink = summary.symlink || info.symlink;
     }
     if (snapshot.info && snapshot.info->symlink) {
-      snapshot.info->reason = "Symbolic links do not support mode changes. Ownership applies to the links themselves.";
+      snapshot.info->reason = i18n::tr("operations.permission-service.symbolic-links-do-not-support-mode");
     }
     const auto unavailable = std::ranges::count_if(rows, [](const auto& row) {
       return !row.info || (!row.info->canMode && !row.info->canOwner && !row.info->canGroup);
     });
     if (snapshot.info && unavailable > 0) {
-      snapshot.info->reason += std::format(" {} items cannot be edited; see Results for details.", unavailable);
+      snapshot.info->reason += " " + i18n::trp("operations.permission-service.items-cannot-be-edited", unavailable);
     }
   }
   // Holds the automounts of the prepared targets for the job's duration.
@@ -174,7 +175,10 @@ bool luciole::PermissionService::prepare(std::vector<DirectoryEntry> entries) {
         for (const auto& entry : entries) {
           const auto location = entry.location();
           if (!uris.insert(location.uri()).second) {
-            throwFileError(FileErrorKind::InvalidArgument, "The selection contains repeated locations.");
+            throwFileError(
+                FileErrorKind::InvalidArgument,
+                i18n::tr("operations.permission-service.selection-contains-repeated-locations")
+            );
           }
           bulk->results->push_back(
               {.location = location,
@@ -182,7 +186,7 @@ bool luciole::PermissionService::prepare(std::vector<DirectoryEntry> entries) {
                .info = {},
                .outcome = PermissionOutcome::Cancelled,
                .error = {},
-               .message = "Not inspected; cancelled."}
+               .message = i18n::tr("operations.permission-service.not-inspected-cancelled")}
           );
           bulk->targets.push_back({});
         }

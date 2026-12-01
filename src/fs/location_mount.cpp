@@ -1,6 +1,7 @@
 #include "fs/location_mount.h"
 
 #include "fs/gio_interop.h"
+#include "i18n/i18n.h"
 
 #include <string>
 #include <string_view>
@@ -80,12 +81,14 @@ struct luciole::LocationMount::State : std::enable_shared_from_this<State> {
       (void)request.release();
       return;
     }
-    std::expected<Location, FileError> outcome =
-        std::unexpected(FileError{FileErrorKind::Other, "The drive mounted without an available folder."});
+    std::expected<Location, FileError> outcome = std::unexpected(
+        FileError{FileErrorKind::Other, i18n::tr("fs.location-mount.drive-mounted-without-available-folder")}
+    );
     if (g_cancellable_is_cancelled(request->token.get()) || current->interaction->cancelled()) {
-      outcome = std::unexpected(FileError{FileErrorKind::Cancelled, "Mount cancelled."});
+      outcome = std::unexpected(FileError{FileErrorKind::Cancelled, i18n::tr("fs.location-mount.mount-cancelled")});
     } else if (!mounted && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_ALREADY_MOUNTED)) {
-      auto failure = error ? fileError(*error) : FileError{FileErrorKind::Other, "Could not mount the location."};
+      auto failure = error ? fileError(*error)
+                           : FileError{FileErrorKind::Other, i18n::tr("fs.location-mount.could-not-mount-location")};
       if (!current->interaction->problem().empty()) {
         failure = FileError{FileErrorKind::Unsupported, current->interaction->problem()};
       }
@@ -180,7 +183,11 @@ void luciole::LocationMount::startFstabMount(
   cancel();
   const auto path = target.nativePath();
   if (!path) {
-    done(std::unexpected(FileError{FileErrorKind::Unsupported, "A configured mount needs a local path."}));
+    done(
+        std::unexpected(
+            FileError{FileErrorKind::Unsupported, i18n::tr("fs.location-mount.configured-mount-needs-local-path")}
+        )
+    );
     return;
   }
   GError* error = nullptr;
@@ -243,14 +250,15 @@ void luciole::LocationMount::startFstabMount(
         } else if (request->timeout == 0) {
           current->complete(
               std::unexpected(
-                  FileError{FileErrorKind::Unavailable, "Stopped waiting for the mount. It may still complete."}
+                  FileError{FileErrorKind::Unavailable, i18n::tr("fs.location-mount.stopped-waiting-for-mount-it-may")}
               )
           );
         } else if (!text.empty()) {
           current->complete(std::unexpected(FileError{FileErrorKind::Other, std::string(text)}));
         } else {
-          const auto failure =
-              held ? fileError(*held) : FileError{FileErrorKind::Other, "Could not mount the location."};
+          const auto failure = held
+              ? fileError(*held)
+              : FileError{FileErrorKind::Other, i18n::tr("fs.location-mount.could-not-mount-location")};
           current->complete(std::unexpected(failure));
         }
       },

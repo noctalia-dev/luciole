@@ -2,6 +2,7 @@
 
 #include "fs/posix_fd.h"
 #include "fs/xdg_dirs.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -24,11 +25,11 @@ namespace {
     const luciole::Fd file(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK));
     if (!file.valid()) {
       return errno == ENOENT ? std::expected<std::optional<std::string>, std::string>(std::nullopt)
-                             : std::unexpected("Cannot open shared bookmarks.");
+                             : std::unexpected(i18n::tr("config.shared-bookmarks.cannot-open-shared-bookmarks"));
     }
     const auto before = luciole::statFd(file.get());
     if (!S_ISREG(before.st_mode)) {
-      return std::unexpected("Shared bookmarks must be a regular text file.");
+      return std::unexpected(i18n::tr("config.shared-bookmarks.shared-bookmarks-must-be-regular-text"));
     }
     std::string text;
     std::array<char, 8192> buffer{};
@@ -38,18 +39,18 @@ namespace {
         continue;
       }
       if (count < 0) {
-        return std::unexpected("Cannot read shared bookmarks.");
+        return std::unexpected(i18n::tr("config.shared-bookmarks.cannot-read-shared-bookmarks"));
       }
       if (count == 0) {
         break;
       }
       text.append(buffer.data(), static_cast<std::size_t>(count));
       if (text.size() > kMaxBytes) {
-        return std::unexpected("Shared bookmarks exceed the 256 KiB limit.");
+        return std::unexpected(i18n::tr("config.shared-bookmarks.shared-bookmarks-exceed-256-kib"));
       }
     }
     if (!luciole::sameFileRevision(before, luciole::statFd(file.get()))) {
-      return std::unexpected("Shared bookmarks changed while reading; retry.");
+      return std::unexpected(i18n::tr("config.shared-bookmarks.shared-bookmarks-changed-while-reading-retry"));
     }
     return text;
   }
@@ -67,7 +68,7 @@ namespace {
       }
       label.resize(end);
     }
-    return label.empty() ? "Folder" : label;
+    return label.empty() ? i18n::tr("config.shared-bookmarks.folder") : label;
   }
 } // namespace
 
@@ -89,7 +90,7 @@ bool luciole::SharedBookmarks::load() {
   if (!m_path.is_absolute()
       || m_path.native().contains('\0')
       || (!m_legacy.empty() && (!m_legacy.is_absolute() || m_legacy.native().contains('\0')))) {
-    m_error = "Expected absolute bookmark paths.";
+    m_error = i18n::tr("config.shared-bookmarks.expected-absolute-bookmark-paths");
     return false;
   }
   auto contents = read(m_path);
@@ -204,17 +205,17 @@ std::string luciole::SharedBookmarks::format(const std::vector<Bookmark>& bookma
 
 luciole::AtomicWriteResult luciole::SharedBookmarks::save(const std::vector<Bookmark>& bookmarks) {
   if (!m_loaded) {
-    return {.error = "Load shared bookmarks before editing."};
+    return {.error = i18n::tr("config.shared-bookmarks.load-shared-bookmarks-before-editing")};
   }
   if (bookmarks.size() > StateStore::bookmarkLimit) {
-    return {.error = "At most 256 bookmarks are supported."};
+    return {.error = i18n::tr("config.shared-bookmarks.at-most-256-bookmarks-are")};
   }
   std::unordered_set<std::string> seen;
   for (const auto& bookmark : bookmarks) {
     if (storedUriProblem(bookmark.location.uri())
         || bookmarkLabelProblem(bookmark.label)
         || !seen.insert(bookmark.location.uri()).second) {
-      return {.error = "Invalid bookmark label, duplicate location or unsafe stored URI."};
+      return {.error = i18n::tr("config.shared-bookmarks.invalid-bookmark-label-duplicate-location-or")};
     }
   }
   const auto sameSharedContents = bookmarks.size() == m_bookmarks.size()
@@ -228,7 +229,7 @@ luciole::AtomicWriteResult luciole::SharedBookmarks::save(const std::vector<Book
   auto result = updateTextFileAtomic(
       m_path, [&](const std::optional<std::string>& current) -> std::expected<std::optional<std::string>, std::string> {
         if (current != m_expected) {
-          return std::unexpected("Shared bookmarks changed in another application; reload before retrying.");
+          return std::unexpected(i18n::tr("config.shared-bookmarks.shared-bookmarks-changed-in-another-application"));
         }
         return text;
       }

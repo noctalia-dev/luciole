@@ -2,6 +2,7 @@
 
 #include "fs/cancel_token.h"
 #include "fs/file_error.h"
+#include "i18n/i18n.h"
 
 #include <expected>
 #include <functional>
@@ -42,7 +43,7 @@ namespace luciole {
     runJob<Reply>(
         [token = std::move(token), work = std::move(work)] mutable -> Reply {
           if (token.cancelled()) {
-            throwFileError(FileErrorKind::Cancelled, "Cancelled.");
+            throwFileError(FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
           }
           return work();
         },

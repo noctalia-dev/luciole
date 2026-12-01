@@ -75,7 +75,7 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   if (!loader) {
     const std::string message = setupError ? setupError->message : "no image loader installed";
     g_clear_error(&setupError);
-    return std::unexpected("GdkPixbuf: " + message);
+    return std::unexpected("GdkPixbuf: " + message); // check-i18n:ignore-line
   }
   DecodeSize state{target, maxPixels};
   g_signal_connect(loader.get(), "size-prepared", G_CALLBACK(sizePrepared), &state);
@@ -121,7 +121,9 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     return std::unexpected("image exceeds source pixel limit");
   }
   if (!ok || !pixbuf) {
-    return std::unexpected(failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure);
+    return std::unexpected(
+        failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure
+    ); // check-i18n:ignore-line
   }
   if (state.width < 1 || state.height < 1) {
     return std::unexpected("image decoder supplied no source dimensions");

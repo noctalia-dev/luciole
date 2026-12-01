@@ -13,6 +13,7 @@
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/animation/motion_service.h"
 #include "render/render_context.h"
@@ -295,7 +296,8 @@ void WorkspaceApplication::open(const luciole::InstanceRequest& request) {
       host.surface.close();
     }
     throw std::runtime_error(
-        existing ? "Close a tab before opening another." : "Close a tab before opening another window."
+        existing ? "Close a tab before opening another."        // check-i18n:ignore-line
+                 : "Close a tab before opening another window." // check-i18n:ignore-line
     );
   }
   select(window, first);
@@ -839,7 +841,7 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
     const bool back = event.button == BTN_SIDE || event.button == BTN_BACK;
     const bool forward = event.button == BTN_EXTRA || event.button == BTN_FORWARD;
     if (back || forward) {
-      if (event.pressed && !host->pressedTab && !active.overlay()) {
+      if (event.pressed && !host->pressedTab) {
         active.commitInlineRename();
         auto target = window.active;
         for (auto tab : host->mounted) {
@@ -849,7 +851,9 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
           }
         }
         auto& page = *m_pages.at(target);
-        if (!page.overlay()) {
+        if (page.overlay()) {
+          page.overlayNavigate(back);
+        } else {
           if (target != window.active) {
             m_model.focus(host->id, target);
             host->surface.requestLayout();
@@ -1208,7 +1212,7 @@ void WorkspaceApplication::execute(
     const bool activate =
         command == WorkspaceCommand::NewTab || (command == WorkspaceCommand::OpenTab && page.options().switchToNewTab);
     if (!newTab(window, destination ? destination : page.location(), 0, activate)) {
-      page.workspaceError("Close a tab before opening another.");
+      page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another"));
     }
     break;
   }
@@ -1245,7 +1249,7 @@ void WorkspaceApplication::execute(
     // Single-window mode turns an explicit new window into a tab of the current one.
     if (m_defaults.singleWindow) {
       if (!newTab(window, destination ? destination : page.location())) {
-        page.workspaceError("Close a tab before opening another.");
+        page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another"));
       }
       break;
     }
@@ -1253,10 +1257,10 @@ void WorkspaceApplication::execute(
       const bool restored = !destination && restoreLastWindow(id);
       if (!restored && !newTab(id, destination ? destination : page.location())) {
         m_hosts.at(id)->surface.close();
-        page.workspaceError("Close a tab before opening another window.");
+        page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another-window"));
       }
     } else {
-      page.workspaceError("The eight-window limit has been reached.");
+      page.workspaceError(i18n::tr("app.workspace-application.eight-window-limit-has-been-reached"));
     }
     break;
   }
@@ -1312,7 +1316,7 @@ void WorkspaceApplication::execute(
     if (m_model.windows().at(window).secondary) {
       m_model.unsplit(window);
     } else if (!newPane(window, page.location(), source)) {
-      page.workspaceError("The browser-page limit has been reached.");
+      page.workspaceError(i18n::tr("app.workspace-application.browser-page-limit-has-been-reached"));
     }
     break;
   case WorkspaceCommand::SwitchArea:
@@ -1686,10 +1690,12 @@ bool WorkspaceApplication::stripPointer(Host& host, const PointerEvent& event, f
       && event.pressed
       && (event.button == BTN_LEFT || event.button == BTN_RIGHT)
       && titlebarArea != nullptr
-      && titlebarArea->containsScenePoint(x, y)) {
+      && (titlebarArea->containsScenePoint(x, y)
+          || (host.stripLead->visible() && host.stripLead->containsScenePoint(x, y)))) {
     bool child = false;
     if (host.tabsHidden) {
-      for (const auto& node : host.strip->children()) {
+      // The window controls sit in their own row; the gaps between them stay title bar.
+      for (const auto& node : host.stripActions->children()) {
         child |= node->visible() && node->containsScenePoint(x, y);
       }
     } else {
@@ -1796,31 +1802,35 @@ void WorkspaceApplication::tabMenu(Host& host, luciole::TabId tab, float x, floa
   auto& page = *m_pages.at(m_model.windows().at(host.id).active);
   std::vector<ContextMenuControlEntry> entries{
       {.id = 0,
-       .label = "New Tab",
+       .label = i18n::tr("app.workspace-application.new-tab"),
        .glyph = "plus",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::NewTab)},
       {.id = 1,
-       .label = "Duplicate Tab",
+       .label = i18n::tr("app.workspace-application.duplicate-tab"),
        .glyph = "copy",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::DuplicateTab)},
       {.id = 2,
-       .label = "Close Tab",
+       .label = i18n::tr("app.workspace-application.close-tab"),
        .glyph = "x",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::CloseTab)},
       {.id = 3,
-       .label = "Reopen Closed Tab",
+       .label = i18n::tr("app.workspace-application.reopen-closed-tab"),
        .glyph = "history",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::ReopenTab)},
       {.label = "", .separator = true},
       {.id = 4,
-       .label = "Split View",
+       .label = i18n::tr("app.workspace-application.split-view"),
        .glyph = "columns",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::SplitView)},
-      {.id = 5, .label = "Swap Panes", .glyph = "arrows-cross"}
+      {.id = 5, .label = i18n::tr("app.workspace-application.swap-panes"), .glyph = "arrows-cross"}
   };
   if (!m_defaults.singleWindow) {
-    entries.push_back({.id = 6, .label = "Move Tab to New Window", .glyph = "device-desktop"});
-    entries.push_back({.id = 7, .label = "Move Tab to Next Window", .glyph = "arrow-right"});
+    entries.push_back(
+        {.id = 6, .label = i18n::tr("app.workspace-application.move-tab-to-new-window"), .glyph = "device-desktop"}
+    );
+    entries.push_back(
+        {.id = 7, .label = i18n::tr("app.workspace-application.move-tab-to-next-window"), .glyph = "arrow-right"}
+    );
   }
   const auto window = host.id;
   page.workspaceMenu(
@@ -1866,12 +1876,14 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
       && labels == host.labels
       && decorated == host.decorated
       && stripVisible == host.stripVisible
-      && tabsHidden == host.tabsHidden) {
+      && tabsHidden == host.tabsHidden
+      && m_defaults.centerTabs == host.centerTabs) {
     return;
   }
   host.decorated = decorated;
   host.stripVisible = stripVisible;
   host.tabsHidden = tabsHidden;
+  host.centerTabs = m_defaults.centerTabs;
   const float scrollOffset = host.tabScroll ? host.tabScroll->scrollOffset() : 0.0F;
   // Only a press held on the strip is lost with it; presses held in the panes survive the rebuild.
   if (host.dispatcher.pointerCaptured() && !host.pointerPage) {
@@ -1898,6 +1910,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
   scroll->setVisible(!host.tabsHidden);
   auto tabs = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs, .height = kTabStripHeight});
   scroll->content()->setDirection(FlexDirection::Horizontal);
+  scroll->content()->setJustify(host.centerTabs ? FlexJustify::Center : FlexJustify::Start);
   const auto windowId = host.id;
   auto tabPalette = Button::defaultPalette(ButtonVariant::Ghost);
   tabPalette.hover.bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh);
@@ -1940,7 +1953,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .controlHeight = kTabCloseSize,
              .variant = ButtonVariant::Ghost,
              .customPalette = closeTabPalette(foreground),
-             .tooltip = "Close tab",
+             .tooltip = i18n::tr("app.workspace-application.close-tab-2"),
              .followsCloseButtons = true,
              .minWidth = kTabCloseSize,
              .maxWidth = kTabCloseSize,
@@ -1960,7 +1973,9 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
            .glyphSize = Style::baseGlyphSize,
            .controlHeight = Style::controlHeightSm,
            .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip("New tab", luciole::KeybindCommand::NewTab),
+           .tooltip = luciole::shortcutTooltip(
+               i18n::tr("app.workspace-application.new-tab-2"), luciole::KeybindCommand::NewTab
+           ),
            .onClick = [this, windowId] {
              defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::NewTab);
            }}
@@ -1968,14 +1983,8 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
   );
   scroll->content()->addChild(std::move(tabs));
   scroll->requestScrollToOffset(scrollOffset);
-  auto strip = ui::row(
-      {.out = &host.strip,
-       .align = FlexAlign::Center,
-       .gap = Style::spaceXs,
-       .paddingH = kWorkspaceInset,
-       .height = kTabStripHeight,
-       .participatesInLayout = false},
-      std::move(scroll),
+  auto actions = ui::row(
+      {.out = &host.stripActions, .align = FlexAlign::Center, .gap = Style::spaceXs},
       ui::button(
           {.out = &host.splitButton,
            .glyph = "layout-columns",
@@ -1983,44 +1992,63 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
            .controlHeight = Style::controlHeightSm,
            .selected = window.secondary.has_value(),
            .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip("Split view", luciole::KeybindCommand::SplitView),
+           .tooltip = luciole::shortcutTooltip(
+               i18n::tr("app.workspace-application.split-view-2"), luciole::KeybindCommand::SplitView
+           ),
            .onClick = [this, windowId] {
              defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::Split);
            }}
       )
   );
   if (!host.surface.serverDecorated() && !host.surface.fullscreen()) {
-    strip->addChild(
+    actions->addChild(
         ui::button(
             {.glyph = "minus",
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = "Minimize window",
+             .tooltip = i18n::tr("app.workspace-application.minimize-window"),
              .onClick = [&host] { host.surface.minimize(); }}
         )
     );
-    strip->addChild(
+    actions->addChild(
         ui::button(
             {.glyph = "square",
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = "Toggle maximized",
+             .tooltip = i18n::tr("app.workspace-application.toggle-maximized"),
              .onClick = [&host] { host.surface.toggleMaximized(); }}
         )
     );
-    strip->addChild(
+    actions->addChild(
         ui::button(
             {.glyph = "x",
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = luciole::shortcutTooltip("Close window", luciole::KeybindCommand::CloseWindow),
+             .tooltip = luciole::shortcutTooltip(
+                 i18n::tr("app.workspace-application.close-window"), luciole::KeybindCommand::CloseWindow
+             ),
              .onClick = [&host] { host.surface.close(); }}
         )
     );
   }
+  auto strip = ui::row(
+      {.out = &host.strip,
+       .align = FlexAlign::Center,
+       .gap = Style::spaceXs,
+       .paddingH = kWorkspaceInset,
+       .height = kTabStripHeight,
+       .participatesInLayout = false},
+      ui::box(
+          {.out = &host.stripLead,
+           .fill = clearColorSpec(),
+           .visible = !host.tabsHidden && host.centerTabs,
+           .participatesInLayout = !host.tabsHidden && host.centerTabs}
+      ),
+      std::move(scroll), std::move(actions)
+  );
   host.splitButton->setVisible(!host.tabsHidden);
   strip->setJustify(host.tabsHidden ? FlexJustify::End : FlexJustify::Start);
   strip->setVisible(host.stripVisible);
@@ -2249,6 +2277,13 @@ void WorkspaceApplication::prepare(Host& host) {
   auto& renderer = host.surface.renderTarget().renderer();
   const auto width = static_cast<float>(host.surface.width()), height = static_cast<float>(host.surface.height());
   host.root->arrange(renderer, {0, 0, width, height});
+  // The leading spacer mirrors the trailing buttons while the tabs fit centered, then shrinks to give them its room.
+  const float actionsWidth = host.stripActions->measure(renderer, {}).width;
+  const float tabRoom = width
+      - 2.0F * (kWorkspaceInset + Style::spaceXs)
+      - actionsWidth
+      - host.tabScroll->content()->measure(renderer, {}).width;
+  host.stripLead->setSize(std::clamp(tabRoom, 0.0F, actionsWidth), Style::controlHeightSm);
   host.strip->arrange(renderer, {0, 0, width, kTabStripHeight});
   layoutTabDrag(host, renderer);
   const float footer = host.chooser ? kChooserFooterHeight : 0.0F;

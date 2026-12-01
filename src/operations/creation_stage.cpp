@@ -2,6 +2,7 @@
 
 #include "fs/file_error.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -62,7 +63,7 @@ void luciole::CreationStage::requireCurrent() const {
   struct stat current{};
   if (::fstatat(m_parent.get(), m_name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0
       || !sameIdentity(current, statFd(fd()))) {
-    throwFileError(FileErrorKind::Changed, "The private creation folder changed.");
+    throwFileError(FileErrorKind::Changed, i18n::tr("operations.creation-stage.private-creation-folder-changed"));
   }
 }
 
@@ -72,7 +73,7 @@ void luciole::CreationStage::requireItem() const {
   if (!m_item.valid()
       || ::fstatat(fd(), "item", &current, AT_SYMLINK_NOFOLLOW) != 0
       || !sameIdentity(current, statFd(item()))) {
-    throwFileError(FileErrorKind::Changed, "The staged item changed.");
+    throwFileError(FileErrorKind::Changed, i18n::tr("operations.creation-stage.staged-item-changed"));
   }
 }
 
@@ -96,7 +97,7 @@ void luciole::CreationStage::exchange(const std::string& name, int parent, int v
   struct stat current{};
   if (::fstatat(parent, name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0
       || !sameIdentity(current, statFd(visibleItem))) {
-    throwFileError(FileErrorKind::Changed, "The item to exchange changed.");
+    throwFileError(FileErrorKind::Changed, i18n::tr("operations.creation-stage.item-to-exchange-changed"));
   }
   if (renameExchange(fd(), "item", parent, name.c_str()) != 0) {
     throwErrno(errno);
@@ -138,7 +139,9 @@ namespace {
     std::size_t written = 0;
     while (written < size) {
       if (token.cancelled()) {
-        luciole::throwFileError(luciole::FileErrorKind::Cancelled, "Creation cancelled.");
+        luciole::throwFileError(
+            luciole::FileErrorKind::Cancelled, i18n::tr("operations.creation-stage.creation-cancelled")
+        );
       }
       const auto amount = ::write(output, data + written, size - written);
       if (amount < 0 && errno == EINTR) {
@@ -157,7 +160,7 @@ void luciole::copyCreationData(int source, int output, std::uint64_t size, const
   std::uint64_t offset = 0;
   while (offset < size) {
     if (token.cancelled()) {
-      throwFileError(FileErrorKind::Cancelled, "Creation cancelled.");
+      throwFileError(FileErrorKind::Cancelled, i18n::tr("operations.creation-stage.creation-cancelled"));
     }
     const auto count = ::pread(
         source, buffer.data(), std::min<std::uint64_t>(buffer.size(), size - offset), static_cast<off_t>(offset)
@@ -166,7 +169,9 @@ void luciole::copyCreationData(int source, int output, std::uint64_t size, const
       continue;
     }
     if (count == 0) {
-      throwFileError(FileErrorKind::Changed, "The creation source changed while copying.");
+      throwFileError(
+          FileErrorKind::Changed, i18n::tr("operations.creation-stage.creation-source-changed-while-copying")
+      );
     }
     if (count < 0) {
       throwErrno(errno);

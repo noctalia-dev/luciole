@@ -136,7 +136,7 @@ luciole::parsePalette(std::string_view text, std::string_view source, ColorSchem
   const auto* colors = table[name].as_table();
   if (colors == nullptr) {
     if (scheme == ColorScheme::Auto) {
-      return std::unexpected(std::format("{}: missing [colors] table", source));
+      return std::unexpected(std::format("{}: missing [colors] table", source)); // check-i18n:ignore-line
     }
     return result;
   }
@@ -148,7 +148,12 @@ luciole::parsePalette(std::string_view text, std::string_view source, ColorSchem
     const auto* value = node.as_string();
     Color color;
     if (value == nullptr || !tryParseHexColor(value->get(), color)) {
-      return std::unexpected(std::format("{}: {}.{} must be a hex color such as \"#1a1a39\"", source, name, key.str()));
+      return std::unexpected(
+          std::format(
+              "{}: {}.{} must be a hex color such as \"#1a1a39\"", // check-i18n:ignore-line
+              source, name, key.str()
+          )
+      );
     }
     slot(result, *role) = color;
   }
@@ -162,7 +167,7 @@ std::expected<Palette, std::string> luciole::loadPalette(const std::filesystem::
     if (!std::filesystem::exists(path, error) && !error) {
       return defaultPalette(scheme);
     }
-    return std::unexpected(std::format("{}: cannot be read", path.string()));
+    return std::unexpected(std::format("{}: cannot be read", path.string())); // check-i18n:ignore-line
   }
   std::ostringstream text;
   text << file.rdbuf();

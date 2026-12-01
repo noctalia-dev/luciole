@@ -1,15 +1,16 @@
 #include "browser/selection_tools.h"
 
 #include "fs/name_matching.h"
+#include "i18n/i18n.h"
 
 std::optional<std::string> luciole::selectionPatternProblem(const std::string& pattern) {
   if (pattern.empty()) {
-    return "Enter a pattern.";
+    return i18n::tr("browser.selection-tools.enter-pattern");
   }
   if (pattern.size() > 256
       || pattern.contains('\0')
       || !g_utf8_validate(pattern.data(), static_cast<gssize>(pattern.size()), nullptr)) {
-    return "Use a valid UTF-8 pattern of at most 256 bytes.";
+    return i18n::tr("browser.selection-tools.use-valid-utf-8-pattern-of");
   }
   return std::nullopt;
 }

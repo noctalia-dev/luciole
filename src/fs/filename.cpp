@@ -1,21 +1,22 @@
 #include "fs/filename.h"
 
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <glib.h>
 
 std::optional<std::string> luciole::filenameProblem(const std::string& name) {
   if (name.empty()) {
-    return "Enter a name.";
+    return i18n::tr("fs.filename.enter-name");
   }
   if (name == "." || name == "..") {
-    return "Names cannot be . or ..";
+    return i18n::tr("fs.filename.names-cannot-be-or");
   }
   if (name.contains('/') || name.contains('\0')) {
-    return "Names cannot contain / or a NUL byte.";
+    return i18n::tr("fs.filename.names-cannot-contain-or-nul-byte");
   }
   if (!g_utf8_validate(name.data(), static_cast<gssize>(name.size()), nullptr)) {
-    return "Enter a valid UTF-8 name.";
+    return i18n::tr("fs.filename.enter-valid-utf-8-name");
   }
   return std::nullopt;
 }

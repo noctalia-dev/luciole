@@ -100,6 +100,7 @@ namespace luciole {
     OpenAdmin,
     OpenCurrentAdmin,
     LeaveAdmin,
+    DiskUsage,
     KeyboardShortcuts
   };
   // KeyboardShortcuts stays the last enumerator.
@@ -151,14 +152,14 @@ namespace luciole {
   std::vector<BrowserAction> itemMenuDeletionActions(bool inTrash, bool showPermanentDeletion);
   struct ActionState {
     bool enabled = true;
-    std::string_view reason;
+    std::string_view reasonKey;
     int checked = -1;
   };
   // Runs after the scope checks in ActionRegistry::state(); nullptr means always enabled.
   using ActionRule = ActionState (*)(const ActionContext& context, const ActionRequest& request);
   struct ActionDefinition {
     BrowserAction action;
-    std::string_view label;
+    std::string_view labelKey;
     std::string_view glyph;
     std::optional<KeybindCommand> keybind = std::nullopt;
     ActionScope scope = ActionScope::Global;

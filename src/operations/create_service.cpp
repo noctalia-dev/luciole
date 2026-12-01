@@ -5,6 +5,7 @@
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
 #include "fs/system_mounts.h"
+#include "i18n/i18n.h"
 #include "operations/create_receipt.h"
 #include "operations/creation_stage.h"
 #include "operations/provider_item.h"
@@ -40,7 +41,8 @@ namespace {
       if (luciole::templateRevision(luciole::statFd(current.get())) != source.revision
           || luciole::templateRevision(luciole::statFd(file.get())) != source.revision) {
         luciole::throwFileError(
-            luciole::FileErrorKind::Changed, "The template changed. Close this dialog and choose it again."
+            luciole::FileErrorKind::Changed,
+            i18n::tr("operations.create-service.template-changed-close-this-dialog-and")
         );
       }
     }
@@ -60,7 +62,8 @@ namespace {
       const auto current = luciole::checkedFd(::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
       if (!luciole::sameIdentity(luciole::statFd(current.get()), luciole::statFd(directory.get()))) {
         luciole::throwFileError(
-            luciole::FileErrorKind::Changed, "The destination folder changed. Close this dialog and try again."
+            luciole::FileErrorKind::Changed,
+            i18n::tr("operations.create-service.destination-folder-changed-close-this-dialog")
         );
       }
     }
@@ -81,7 +84,9 @@ namespace {
           || luciole::readFileIdentity(info.get()) != source.identity()
           || luciole::fileType(g_file_info_get_file_type(info.get())) != source.type
           || (g_file_info_get_is_symlink(info.get()) != FALSE) != source.symlink) {
-        luciole::throwFileError(luciole::FileErrorKind::Changed, "The selected item changed. Choose it again.");
+        luciole::throwFileError(
+            luciole::FileErrorKind::Changed, i18n::tr("operations.create-service.selected-item-changed-choose-it-again")
+        );
       }
       requireCurrent();
     }
@@ -91,7 +96,7 @@ namespace {
       if (::fstatat(parent.directory.get(), name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0
           || !luciole::sameIdentity(current, luciole::statFd(item.get()))) {
         luciole::throwFileError(
-            luciole::FileErrorKind::Changed, "The source was moved or replaced. Close this dialog and choose it again."
+            luciole::FileErrorKind::Changed, i18n::tr("operations.create-service.source-was-moved-or-replaced-close")
         );
       }
     }
@@ -105,7 +110,6 @@ namespace {
     std::shared_ptr<const luciole::CreateReceipt> receipt;
     bool removed = false, retireHistory = false;
   };
-  constexpr auto crossDeviceLink = "Hard links require a destination on the same filesystem.";
   Reply publish(
       luciole::CreationStage& stage, const Target& target, const std::string& name, luciole::CreateKind kind,
       const luciole::CancelToken& token
@@ -131,8 +135,10 @@ namespace {
       reply.receipt.reset();
       reply.error = luciole::FileError{
           .kind = luciole::FileErrorKind::Other,
-          .message = "The item was created, but its private folder could not be removed: "
-              + luciole::filenameDisplayText(stage.recoveryPath())
+          .message = i18n::tr(
+              "operations.create-service.item-was-created-but-its-private", "path",
+              luciole::filenameDisplayText(stage.recoveryPath())
+          )
       };
     }
     return reply;
@@ -276,7 +282,9 @@ bool luciole::CreateService::createLink(const Location& parent, std::string name
       m_state, [source = m_state->linkSource, parent, name = std::move(name), kind](const CancelToken& token) {
         const auto path = parent.nativePath();
         if (!path) {
-          throwFileError(FileErrorKind::Unsupported, "Choose a native destination folder.");
+          throwFileError(
+              FileErrorKind::Unsupported, i18n::tr("operations.create-service.choose-native-destination-folder")
+          );
         }
         const auto destinationMount = openSystemMount(parent, token, true);
         const auto sourceMount = openSystemMount(Location::fromPath(source->path), token, false);
@@ -286,12 +294,13 @@ bool luciole::CreateService::createLink(const Location& parent, std::string name
         const auto sourceInfo = statFd(source->item.get());
         if (kind == CreateKind::HardLink && !S_ISREG(sourceInfo.st_mode)) {
           throwFileError(
-              FileErrorKind::Unsupported,
-              "Hard links are available only for regular files, without following symbolic links."
+              FileErrorKind::Unsupported, i18n::tr("operations.create-service.hard-links-are-available-only-for")
           );
         }
         if (kind == CreateKind::HardLink && sourceInfo.st_dev != statFd(destination.directory.get()).st_dev) {
-          throwFileError(FileErrorKind::Unsupported, crossDeviceLink);
+          throwFileError(
+              FileErrorKind::Unsupported, i18n::tr("operations.create-service.hard-links-require-destination-on-same")
+          );
         }
         const auto limit = ::fpathconf(destination.directory.get(), _PC_NAME_MAX);
         if (limit >= 0 && name.size() > static_cast<std::size_t>(limit)) {
@@ -307,7 +316,9 @@ bool luciole::CreateService::createLink(const Location& parent, std::string name
             : ::symlinkat(source->path.c_str(), stage.fd(), "item");
         if (result != 0) {
           if (errno == EXDEV) {
-            throwFileError(FileErrorKind::Unsupported, crossDeviceLink);
+            throwFileError(
+                FileErrorKind::Unsupported, i18n::tr("operations.create-service.hard-links-require-destination-on-same")
+            );
           }
           throwErrno(errno);
         }
@@ -337,7 +348,9 @@ bool luciole::CreateService::prepareTarget(
       m_state, [parent, source = std::move(source), image = std::move(image)](const CancelToken& token) mutable {
         const auto path = parent.nativePath();
         if (!path && !parent.isAdmin()) {
-          throwFileError(FileErrorKind::Unsupported, "Choose a local or administrator folder.");
+          throwFileError(
+              FileErrorKind::Unsupported, i18n::tr("operations.create-service.choose-local-or-administrator-folder")
+          );
         }
         const auto mount = openSystemMount(parent, token, true);
         const auto templateMount = source ? openSystemMount(source->location, token, false) : Fd{};
@@ -398,7 +411,7 @@ bool luciole::CreateService::create(std::string name) {
                       throwErrno(errno);
                     }
                     if (count == 0) {
-                      throwFileError(FileErrorKind::Changed, "The template changed.");
+                      throwFileError(FileErrorKind::Changed, i18n::tr("operations.create-service.template-changed"));
                     }
                     write(buffer.data(), static_cast<std::size_t>(count));
                     offset += static_cast<std::uint64_t>(count);

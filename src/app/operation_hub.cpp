@@ -1,6 +1,7 @@
 #include "app/operation_hub.h"
 
 #include "fs/background_job.h"
+#include "i18n/i18n.h"
 #include "operations/copy_receipt.h"
 #include "operations/create_receipt.h"
 #include "operations/history_mount.h"
@@ -263,8 +264,8 @@ void OperationHub::update(std::optional<luciole::WindowId> preferred) {
   for (auto& error : luciole::CopyReceipt::takeCleanupErrors()) {
     luciole::JobActivity activity;
     activity.id = ++m_next;
-    activity.title = "Discard undo data";
-    activity.summary = "Retained item needs inspection";
+    activity.title = i18n::tr("app.operation-hub.discard-undo-data");
+    activity.summary = i18n::tr("app.operation-hub.retained-item-needs-inspection");
     activity.state = luciole::ActivityState::Failed;
     activity.finished = true;
     activity.report = std::make_shared<const std::string>(std::move(error.message));
@@ -277,8 +278,8 @@ void OperationHub::update(std::optional<luciole::WindowId> preferred) {
   for (auto& error : luciole::transfer::takeCleanupErrors()) {
     luciole::JobActivity activity;
     activity.id = ++m_next;
-    activity.title = "Clean up cancelled transfer";
-    activity.summary = "Temporary folder needs inspection";
+    activity.title = i18n::tr("app.operation-hub.clean-up-cancelled-transfer");
+    activity.summary = i18n::tr("app.operation-hub.temporary-folder-needs-inspection");
     activity.state = luciole::ActivityState::Failed;
     activity.finished = true;
     activity.report = std::make_shared<const std::string>(std::move(error.message));
@@ -388,7 +389,8 @@ void OperationHub::prepareDriveRemoval(
         if (generation != m_historyGeneration) {
           done(
               luciole::FileError{
-                  luciole::FileErrorKind::Changed, "File operations changed while preparing removal. Try again."
+                  luciole::FileErrorKind::Changed,
+                  i18n::tr("app.operation-hub.file-operations-changed-while-preparing-removal")
               }
           );
           return;
@@ -493,38 +495,39 @@ bool OperationHub::canRedo() const {
       && !busy();
 }
 
-std::string_view OperationHub::historyLabel(bool redo) const {
+std::string OperationHub::historyLabel(bool redo) const {
   if (m_copyReceipt) {
     if (m_copyReceipt->action() == luciole::TransferAction::Link) {
-      return redo ? "Redo Create Links" : "Undo Create Links";
+      return redo ? i18n::tr("app.operation-hub.redo-create-links") : i18n::tr("app.operation-hub.undo-create-links");
     }
-    return redo ? "Redo Copy" : "Undo Copy";
+    return redo ? i18n::tr("app.operation-hub.redo-copy") : i18n::tr("app.operation-hub.undo-copy");
   }
   if (m_moveReceipt) {
-    return redo ? "Redo Move" : "Undo Move";
+    return redo ? i18n::tr("app.operation-hub.redo-move") : i18n::tr("app.operation-hub.undo-move");
   }
   if (m_createReceipt) {
     switch (m_createKind) {
     case luciole::CreateKind::Folder:
-      return redo ? "Redo Create Folder" : "Undo Create Folder";
+      return redo ? i18n::tr("app.operation-hub.redo-create-folder") : i18n::tr("app.operation-hub.undo-create-folder");
     case luciole::CreateKind::EmptyFile:
-      return redo ? "Redo Create File" : "Undo Create File";
+      return redo ? i18n::tr("app.operation-hub.redo-create-file") : i18n::tr("app.operation-hub.undo-create-file");
     case luciole::CreateKind::Document:
-      return redo ? "Redo Create Document" : "Undo Create Document";
+      return redo ? i18n::tr("app.operation-hub.redo-create-document")
+                  : i18n::tr("app.operation-hub.undo-create-document");
     case luciole::CreateKind::Image:
-      return redo ? "Redo Save Image" : "Undo Save Image";
+      return redo ? i18n::tr("app.operation-hub.redo-save-image") : i18n::tr("app.operation-hub.undo-save-image");
     case luciole::CreateKind::SymbolicLink:
     case luciole::CreateKind::HardLink:
-      return redo ? "Redo Create Link" : "Undo Create Link";
+      return redo ? i18n::tr("app.operation-hub.redo-create-link") : i18n::tr("app.operation-hub.undo-create-link");
     }
   }
   if (m_batchRenameReceipt) {
-    return redo ? "Redo Batch Rename" : "Undo Batch Rename";
+    return redo ? i18n::tr("app.operation-hub.redo-batch-rename") : i18n::tr("app.operation-hub.undo-batch-rename");
   }
   if (m_renameReceipt) {
-    return redo ? "Redo Rename" : "Undo Rename";
+    return redo ? i18n::tr("app.operation-hub.redo-rename") : i18n::tr("app.operation-hub.undo-rename");
   }
-  return redo ? "Redo" : "Undo";
+  return redo ? i18n::tr("common.redo") : i18n::tr("common.undo");
 }
 
 bool OperationHub::replayHistory(luciole::TabId page, bool redo) {

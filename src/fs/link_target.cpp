@@ -3,6 +3,7 @@
 #include "fs/file_error.h"
 #include "fs/gio_interop.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 luciole::Location luciole::linkTarget(const Location& link) {
   GError* raw = nullptr;
@@ -17,11 +18,11 @@ luciole::Location luciole::linkTarget(const Location& link) {
   // The raw bytes, not the display form: a target name need not be valid UTF-8.
   const char* target = g_file_info_get_attribute_byte_string(info.get(), G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET);
   if (g_file_info_get_is_symlink(info.get()) == FALSE || target == nullptr || target[0] == '\0') {
-    throwFileError(FileErrorKind::InvalidArgument, "This item is not a link.");
+    throwFileError(FileErrorKind::InvalidArgument, i18n::tr("fs.link-target.this-item-not-link"));
   }
   const auto folder = link.parent();
   if (!folder) {
-    throwFileError(FileErrorKind::InvalidArgument, "This item is not a link.");
+    throwFileError(FileErrorKind::InvalidArgument, i18n::tr("fs.link-target.this-item-not-link"));
   }
   auto resolved = folder->resolve(target);
   // Only the target itself must exist; it may be another link, even a broken one.
@@ -29,7 +30,7 @@ luciole::Location luciole::linkTarget(const Location& link) {
       gioFile(resolved).get(), G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, nullptr
   ));
   if (!found) {
-    throwFileError(FileErrorKind::Missing, "The link's target no longer exists.");
+    throwFileError(FileErrorKind::Missing, i18n::tr("fs.link-target.links-target-no-longer-exists"));
   }
   return resolved;
 }

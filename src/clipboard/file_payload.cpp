@@ -1,6 +1,7 @@
 #include "clipboard/file_payload.h"
 
 #include "fs/gio_interop.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -12,7 +13,7 @@ luciole::parseFilePayload(std::string_view mime, std::string_view bytes) {
       || bytes.size() > kFilePayloadLimit
       || bytes.contains('\0')
       || !g_utf8_validate(bytes.data(), static_cast<gssize>(bytes.size()), nullptr)) {
-    return std::unexpected("Invalid or oversized file clipboard data.");
+    return std::unexpected(i18n::tr("clipboard.file-payload.invalid-or-oversized-file-clipboard-data"));
   }
   FilePayload payload;
   bool header = mime == kGnomeFilesMime;
@@ -26,7 +27,7 @@ luciole::parseFilePayload(std::string_view mime, std::string_view bytes) {
     }
     if (header) {
       if (line != "copy" && line != "cut") {
-        return std::unexpected("Invalid file clipboard action.");
+        return std::unexpected(i18n::tr("clipboard.file-payload.invalid-file-clipboard-action"));
       }
       payload.cut = line == "cut";
       header = false;
@@ -36,42 +37,42 @@ luciole::parseFilePayload(std::string_view mime, std::string_view bytes) {
       continue;
     }
     if (line.empty() || std::ranges::any_of(line, [](unsigned char ch) { return ch <= 0x20 || ch == 0x7f; })) {
-      return std::unexpected("File URIs must escape spaces and control characters.");
+      return std::unexpected(i18n::tr("clipboard.file-payload.file-uris-must-escape-spaces-control"));
     }
     try {
       const std::unique_ptr<GUri, decltype(&g_uri_unref)> uri(
           g_uri_parse(std::string(line).c_str(), G_URI_FLAGS_ENCODED, nullptr), &g_uri_unref
       );
       if (!uri || g_uri_get_fragment(uri.get()) || g_uri_get_query(uri.get()) || line.contains("%00")) {
-        return std::unexpected("Invalid file URI in clipboard data.");
+        return std::unexpected(i18n::tr("clipboard.file-payload.invalid-file-uri-in-clipboard"));
       }
       auto location = Location::fromUri(std::string(line));
       if (!seen.insert(location.uri()).second) {
-        return std::unexpected("The file payload contains duplicate sources.");
+        return std::unexpected(i18n::tr("clipboard.file-payload.file-payload-contains-duplicate-sources"));
       }
       payload.locations.push_back(std::move(location));
     } catch (const std::exception&) {
-      return std::unexpected("Invalid file URI in clipboard data.");
+      return std::unexpected(i18n::tr("clipboard.file-payload.invalid-file-uri-in-clipboard"));
     }
     if (payload.locations.size() > kFilePayloadCount) {
-      return std::unexpected("Too many files in the clipboard data.");
+      return std::unexpected(i18n::tr("clipboard.file-payload.too-many-files-in-clipboard"));
     }
   }
   if (payload.locations.empty()) {
-    return std::unexpected("The clipboard contains no file URIs.");
+    return std::unexpected(i18n::tr("clipboard.file-payload.clipboard-contains-no-file-uris"));
   }
   return payload;
 }
 
 std::expected<std::string, std::string> luciole::encodeFilePayload(const FilePayload& payload, std::string_view mime) {
   if (payload.locations.empty() || payload.locations.size() > kFilePayloadCount) {
-    return std::unexpected("Select between one and 4096 items.");
+    return std::unexpected(i18n::tr("clipboard.file-payload.select-between-one-and-4096"));
   }
   if (mime == kKdeCutMime) {
     return payload.cut ? "1" : "0";
   }
   if (mime != kUriListMime && mime != kGnomeFilesMime) {
-    return std::unexpected("Unsupported file clipboard format.");
+    return std::unexpected(i18n::tr("clipboard.file-payload.unsupported-file-clipboard-format"));
   }
   std::string bytes = mime == kGnomeFilesMime ? (payload.cut ? "cut" : "copy") : "";
   for (const auto& location : payload.locations) {
@@ -83,11 +84,11 @@ std::expected<std::string, std::string> luciole::encodeFilePayload(const FilePay
       bytes += "\r\n";
     }
     if (bytes.size() > kFilePayloadLimit) {
-      return std::unexpected("The file selection exceeds the clipboard limit.");
+      return std::unexpected(i18n::tr("clipboard.file-payload.file-selection-exceeds-clipboard-limit"));
     }
   }
   if (!parseFilePayload(mime, bytes)) {
-    return std::unexpected("The selection cannot be represented as file URIs.");
+    return std::unexpected(i18n::tr("clipboard.file-payload.selection-cannot-be-represented-as"));
   }
   return bytes;
 }

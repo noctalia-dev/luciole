@@ -3,6 +3,7 @@
 #include "fs/background_job.h"
 #include "fs/directory_watch.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -27,32 +28,34 @@ namespace {
       }
       label.resize(end);
     }
-    return label.find_first_not_of(' ') == std::string::npos ? "Folder" : label;
+    return label.find_first_not_of(' ') == std::string::npos ? i18n::tr("browser.places.folder") : label;
   }
 } // namespace
 
 std::vector<luciole::UserPlace> luciole::configuredUserPlaces() {
   struct Special {
     GUserDirectory directory;
-    const char* label;
+    const char* labelKey;
     const char* glyph;
   };
   constexpr std::array specials{
-      Special{G_USER_DIRECTORY_DESKTOP, "Desktop", "device-desktop"},
-      Special{G_USER_DIRECTORY_DOCUMENTS, "Documents", "file-text"},
-      Special{G_USER_DIRECTORY_DOWNLOAD, "Downloads", "download"},
-      Special{G_USER_DIRECTORY_MUSIC, "Music", "music"},
-      Special{G_USER_DIRECTORY_PICTURES, "Pictures", "photo"},
-      Special{G_USER_DIRECTORY_VIDEOS, "Videos", "video"},
-      Special{G_USER_DIRECTORY_PUBLIC_SHARE, "Public", "users"},
-      Special{G_USER_DIRECTORY_TEMPLATES, "Templates", "file-plus"},
+      Special{G_USER_DIRECTORY_DESKTOP, "browser.places.desktop", "device-desktop"},
+      Special{G_USER_DIRECTORY_DOCUMENTS, "browser.places.documents", "file-text"},
+      Special{G_USER_DIRECTORY_DOWNLOAD, "browser.places.downloads", "download"},
+      Special{G_USER_DIRECTORY_MUSIC, "browser.places.music", "music"},
+      Special{G_USER_DIRECTORY_PICTURES, "browser.places.pictures", "photo"},
+      Special{G_USER_DIRECTORY_VIDEOS, "browser.places.videos", "video"},
+      Special{G_USER_DIRECTORY_PUBLIC_SHARE, "browser.places.public", "users"},
+      Special{G_USER_DIRECTORY_TEMPLATES, "browser.places.templates", "file-plus"},
   };
   std::vector<UserPlace> result;
   std::unordered_set<std::string> seen{Location::fromPath("/").uri()};
   if (const char* home = g_get_home_dir(); home != nullptr && g_path_is_absolute(home)) {
     auto location = Location::fromPath(home);
     seen.insert(location.uri());
-    result.push_back({{.label = "Home", .location = std::move(location), .iconName = {}}, "home"});
+    result.push_back(
+        {{.label = i18n::tr("browser.places.home"), .location = std::move(location), .iconName = {}}, "home"}
+    );
   }
   for (const auto& special : specials) {
     const char* path = g_get_user_special_dir(special.directory);
@@ -61,10 +64,14 @@ std::vector<luciole::UserPlace> luciole::configuredUserPlaces() {
     }
     auto location = Location::fromPath(path);
     if (seen.insert(location.uri()).second) {
-      result.push_back({{.label = special.label, .location = std::move(location), .iconName = {}}, special.glyph});
+      result.push_back(
+          {{.label = i18n::tr(special.labelKey), .location = std::move(location), .iconName = {}}, special.glyph}
+      );
     }
   }
-  result.push_back({{.label = "Trash", .location = Location::trash(), .iconName = {}}, "trash"});
+  result.push_back(
+      {{.label = i18n::tr("browser.places.trash"), .location = Location::trash(), .iconName = {}}, "trash"}
+  );
   return result;
 }
 
@@ -208,7 +215,7 @@ struct luciole::PinService::State : std::enable_shared_from_this<State> {
       result = std::move(initial);
     }
     if (std::ranges::none_of(result, [](const auto& pin) { return pin.location == Location::trash(); })) {
-      result.push_back({"Trash", Location::trash(), {}});
+      result.push_back({i18n::tr("browser.places.trash"), Location::trash(), {}});
     }
     return result;
   }
@@ -368,7 +375,7 @@ struct luciole::PinService::State : std::enable_shared_from_this<State> {
             result.ready = true;
             if (proposed) {
               if (proposed->size() > StateStore::placesLimit) {
-                result.error = "Places supports at most 268 rows; remove some bookmarks before adding more.";
+                result.error = i18n::tr("browser.places.places-supports-at-most-268-rows");
                 return result;
               }
               // Separators are only in state.toml, which isn't watched, so another instance's change to them is
@@ -376,7 +383,7 @@ struct luciole::PinService::State : std::enable_shared_from_this<State> {
               if (result.bookmarks != expected
                   || result.separators != expectedSeparators
                   || result.separatorHeadings != expectedHeadings) {
-                result.error = "Places changed in another application; review the updated list and retry.";
+                result.error = i18n::tr("browser.places.places-changed-in-another-application-review");
                 return result;
               }
               if (*proposed == result.bookmarks

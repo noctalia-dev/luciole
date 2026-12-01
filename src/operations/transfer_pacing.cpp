@@ -1,6 +1,7 @@
 #include "operations/transfer_pacing.h"
 
 #include "fs/filename.h"
+#include "i18n/i18n.h"
 #include "operations/transfer_copy.h"
 
 #include <algorithm>
@@ -174,22 +175,30 @@ namespace luciole::transfer {
     // and without crossing into mounted subtrees or failing on FAT32/exFAT/SMB3 directory permissions.
     void removeDetachedEntry(int parent, const std::string& name, dev_t stageDevice, unsigned depth) {
       if (depth > 256) {
-        throwFileError(FileErrorKind::Unsupported, "The private transfer folder is too deep.");
+        throwFileError(
+            FileErrorKind::Unsupported, i18n::tr("operations.transfer-pacing.private-transfer-folder-is-too-deep")
+        );
       }
       const auto entry = info(parent, name);
       if (entry.st_dev != stageDevice) {
-        throwFileError(FileErrorKind::Changed, "The private transfer folder crossed a filesystem boundary.");
+        throwFileError(
+            FileErrorKind::Changed,
+            i18n::tr("operations.transfer-pacing.private-transfer-folder-crossed-filesystem-boundary")
+        );
       }
       const bool folder = S_ISDIR(entry.st_mode);
       if (folder) {
         auto dir = directory(parent, name);
         const auto openedStat = statFd(dir.get());
         if (!sameIdentity(entry, openedStat) || openedStat.st_dev != stageDevice) {
-          throwFileError(FileErrorKind::Changed, "A private transfer subfolder changed during cleanup.");
+          throwFileError(
+              FileErrorKind::Changed,
+              i18n::tr("operations.transfer-pacing.private-transfer-subfolder-changed-during-cleanup")
+          );
         }
         if ((openedStat.st_mode & 0700) != 0700 && ::fchmod(dir.get(), 0700) != 0) {
           if (errno != EPERM && errno != EOPNOTSUPP && errno != ENOTSUP) {
-            fail("Could not clean temporary folder");
+            fail("operations.transfer-pacing.could-not-clean-temporary-folder");
           }
         }
         for (const auto& child : children(dir.get())) {
@@ -197,11 +206,14 @@ namespace luciole::transfer {
         }
         dir = Fd{};
         if (!sameIdentity(entry, info(parent, name))) {
-          throwFileError(FileErrorKind::Changed, "A private transfer subfolder changed during cleanup.");
+          throwFileError(
+              FileErrorKind::Changed,
+              i18n::tr("operations.transfer-pacing.private-transfer-subfolder-changed-during-cleanup")
+          );
         }
       }
       if (::unlinkat(parent, name.c_str(), folder ? AT_REMOVEDIR : 0) != 0) {
-        fail("Could not clean temporary item");
+        fail("operations.transfer-pacing.could-not-clean-temporary-item");
       }
     }
 
@@ -213,7 +225,7 @@ namespace luciole::transfer {
       if (::fstatat(stage.parent.get(), stage.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0
           || !sameIdentity(current, stage.identity)
           || !sameIdentity(current, statFd(stage.directory.get()))) {
-        throwFileError(FileErrorKind::Changed, "The private transfer folder changed.");
+        throwFileError(FileErrorKind::Changed, i18n::tr("operations.transfer-pacing.private-transfer-folder-changed"));
       }
       for (const auto& entry : children(stage.directory.get())) {
         removeDetachedEntry(stage.directory.get(), entry, stage.identity.st_dev, 0);
@@ -222,10 +234,10 @@ namespace luciole::transfer {
       stage.directory = Fd{};
       if (::fstatat(stage.parent.get(), stage.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0
           || !sameIdentity(current, stage.identity)) {
-        throwFileError(FileErrorKind::Changed, "The private transfer folder changed.");
+        throwFileError(FileErrorKind::Changed, i18n::tr("operations.transfer-pacing.private-transfer-folder-changed"));
       }
       if (::unlinkat(stage.parent.get(), stage.name.c_str(), AT_REMOVEDIR) != 0) {
-        fail("Could not remove staging folder");
+        fail("operations.transfer-pacing.could-not-remove-staging-folder");
       }
     }
 
@@ -248,15 +260,21 @@ namespace luciole::transfer {
       if (closeError || removeError) {
         std::string detail;
         if (closeError && removeError) {
-          detail = std::format("Close failed ({}); cleanup failed ({})", closeError->message, removeError->message);
+          detail = i18n::tr(
+              "operations.transfer-pacing.close-failed-cleanup-failed", "close", closeError->message, "cleanup",
+              removeError->message
+          );
         } else if (closeError) {
-          detail = "Close failed: " + closeError->message;
+          detail = i18n::tr("operations.transfer-pacing.close-failed", "error", closeError->message);
         } else {
           detail = removeError->message;
         }
         recordCleanupError({
             .kind = removeError ? removeError->kind : closeError->kind,
-            .message = "Cancelled transfer staging cleanup failed at " + filenameDisplayText(stagePath) + ": " + detail,
+            .message = i18n::tr(
+                "operations.transfer-pacing.cancelled-transfer-staging-cleanup-failed-at", "path",
+                filenameDisplayText(stagePath), "error", detail
+            ),
         });
       }
       unregisterCleanup(cleanupId);
@@ -351,14 +369,18 @@ namespace luciole::transfer {
         if (!useDataSync) {
           constexpr auto kMaxOff = static_cast<std::uint64_t>(std::numeric_limits<off_t>::max());
           if (offset > kMaxOff || length > kMaxOff - offset) {
-            failure = FileError{.kind = FileErrorKind::Unsupported, .message = "File offset exceeds range limit."};
+            failure = FileError{
+                .kind = FileErrorKind::Unsupported,
+                .message = i18n::tr("operations.transfer-pacing.file-offset-exceeds-range-limit")
+            };
           } else if (runSyncRange(state->fd, offset, length, state->syncRange) != 0) {
             const int code = errno;
             if (rangeSyncUnsupportedError(code)) {
               fellBack = true;
             } else {
               auto err = errnoError(code);
-              err.message = "Could not write data to destination: " + err.message;
+              err.message =
+                  i18n::tr("operations.transfer-pacing.could-not-write-data-to-destination", "error", err.message);
               failure = std::move(err);
             }
           }
@@ -366,7 +388,8 @@ namespace luciole::transfer {
         if (!failure && fellBack) {
           if (runDataSync(state->fd, state->dataSync) != 0) {
             auto err = errnoError(errno);
-            err.message = "Could not synchronize copied file: " + err.message;
+            err.message =
+                i18n::tr("operations.transfer-pacing.could-not-synchronize-copied-file", "error", err.message);
             failure = std::move(err);
           }
         }

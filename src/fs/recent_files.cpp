@@ -1,6 +1,7 @@
 #include "fs/recent_files.h"
 
 #include "fs/background_job.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <chrono>
@@ -14,7 +15,7 @@ namespace {
   BookmarkFile emptyList() { return {g_bookmark_file_new(), g_bookmark_file_free}; }
 
   std::string takeMessage(GError* error) {
-    std::string message = error != nullptr ? error->message : "Unknown error.";
+    std::string message = error != nullptr ? error->message : i18n::tr("common.unknown-error");
     g_clear_error(&error);
     return message;
   }
@@ -45,7 +46,7 @@ namespace {
       current.emplace(text, length);
       g_free(text);
     } else if (!g_error_matches(error, G_FILE_ERROR, G_FILE_ERROR_NOENT) && !clears) {
-      return "The recent files list could not be read: " + takeMessage(error);
+      return i18n::tr("fs.recent-files.recent-files-list-could-not-read", "error", takeMessage(error));
     } else {
       g_clear_error(&error);
     }
@@ -63,7 +64,7 @@ namespace {
             &error
         )
         == FALSE) {
-      return "The recent files list could not be saved: " + takeMessage(error);
+      return i18n::tr("fs.recent-files.recent-files-list-could-not-saved", "error", takeMessage(error));
     }
     return {};
   }
@@ -80,7 +81,7 @@ std::expected<std::optional<std::string>, std::string> luciole::editRecentList(
     if (g_bookmark_file_load_from_data(list.get(), current->data(), current->size(), &error) == FALSE) {
       auto message = takeMessage(error);
       if (!clears) {
-        return std::unexpected("The recent files list could not be read: " + message);
+        return std::unexpected(i18n::tr("fs.recent-files.recent-files-list-could-not-read", "error", message));
       }
       list = emptyList();
       changed = true;
@@ -109,7 +110,9 @@ std::expected<std::optional<std::string>, std::string> luciole::editRecentList(
   gsize length = 0;
   const std::unique_ptr<gchar, decltype(&g_free)> text(g_bookmark_file_to_data(list.get(), &length, &error), g_free);
   if (!text) {
-    return std::unexpected("The recent files list could not be written: " + takeMessage(error));
+    return std::unexpected(
+        i18n::tr("fs.recent-files.recent-files-list-could-not-written", "error", takeMessage(error))
+    );
   }
   return std::string(text.get(), length);
 }

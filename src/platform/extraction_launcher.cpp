@@ -2,6 +2,7 @@
 
 #include "fs/background_job.h"
 #include "fs/gio_interop.h"
+#include "i18n/i18n.h"
 
 #include <utility>
 
@@ -48,11 +49,16 @@ bool luciole::ExtractionLauncher::request(
       m_state->token,
       [offer = std::move(offer), destination = std::move(destination), token = m_state->token] {
         if (!valid(offer)) {
-          throwFileError(FileErrorKind::InvalidArgument, "Invalid archive extraction offer.");
+          throwFileError(
+              FileErrorKind::InvalidArgument, i18n::tr("platform.extraction-launcher.invalid-archive-extraction-offer")
+          );
         }
         const auto path = destination.nativePath();
         if (!path || !fieldValid(*path)) {
-          throwFileError(FileErrorKind::Unsupported, "This extraction offer requires a local UTF-8 folder path.");
+          throwFileError(
+              FileErrorKind::Unsupported,
+              i18n::tr("platform.extraction-launcher.this-extraction-offer-requires-local-utf")
+          );
         }
         GError* error = nullptr;
         const GioPtr<GFileInfo> info(g_file_query_info(
@@ -61,11 +67,15 @@ bool luciole::ExtractionLauncher::request(
         ));
         checkError(error);
         if (!info || g_file_info_get_file_type(info.get()) != G_FILE_TYPE_DIRECTORY) {
-          throwFileError(FileErrorKind::NotDirectory, "The extraction destination is not a folder.");
+          throwFileError(
+              FileErrorKind::NotDirectory, i18n::tr("platform.extraction-launcher.extraction-destination-is-not-folder")
+          );
         }
         if (g_file_info_has_attribute(info.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE)
             && !g_file_info_get_attribute_boolean(info.get(), G_FILE_ATTRIBUTE_ACCESS_CAN_WRITE)) {
-          throwFileError(FileErrorKind::Denied, "Writing to the extraction destination is not permitted.");
+          throwFileError(
+              FileErrorKind::Denied, i18n::tr("platform.extraction-launcher.writing-to-extraction-destination-is-not")
+          );
         }
         const GioPtr<GDBusConnection> connection(g_bus_get_sync(G_BUS_TYPE_SESSION, gioCancellable(token), &error));
         checkError(error);
@@ -76,7 +86,10 @@ bool luciole::ExtractionLauncher::request(
         );
         checkError(error);
         if (!reply) {
-          throwFileError(FileErrorKind::Unsupported, "The source did not acknowledge the extraction request.");
+          throwFileError(
+              FileErrorKind::Unsupported,
+              i18n::tr("platform.extraction-launcher.source-did-not-acknowledge-extraction-request")
+          );
         }
         g_variant_unref(reply);
         return true;

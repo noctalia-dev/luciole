@@ -7,6 +7,7 @@
 #include "browser/browser_controller.h"
 #include "browser/places.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/animation/animation_manager.h"
 #include "ui/builders.h"
@@ -14,7 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <format>
+#include <string>
 #include <utility>
 
 namespace {
@@ -150,10 +151,10 @@ void StatusBarController::sync(bool miller) {
   if (!m_actionError.empty()) {
     message = m_actionError;
   } else if (!m_pins.sessionError().empty()) {
-    message = std::format("Could not save session: {}", m_pins.sessionError());
+    message = i18n::tr("app.status-bar-controller.could-not-save-session", "error", m_pins.sessionError());
     role = ColorRole::Error;
   } else if (!m_pins.error().empty()) {
-    message = std::format("Could not update pins: {}", m_pins.error());
+    message = i18n::tr("app.status-bar-controller.could-not-update-pins", "error", m_pins.error());
     role = ColorRole::Error;
   } else if (!m_settings.error().empty()) {
     message = m_settings.error();
@@ -164,21 +165,21 @@ void StatusBarController::sync(bool miller) {
     message = snapshot.error->message;
     role = ColorRole::Error;
   } else if (!m_page.browser().searchQuery().empty()) {
-    status = std::format(
-        "{}{} results",
-        loading                                                      ? "Searching… · "
-            : snapshot.status == luciole::DirectoryStatus::Cancelled ? "Search stopped · "
-                                                                     : "",
-        model.rows().size()
-    );
-    if (m_page.browser().skippedSearchFolders() != 0) {
-      status += std::format(" · {} folders could not be searched", m_page.browser().skippedSearchFolders());
+    status = loading ? i18n::tr("app.status-bar-controller.searching") + " · "
+        : snapshot.status == luciole::DirectoryStatus::Cancelled
+        ? i18n::tr("app.status-bar-controller.search-stopped") + " · "
+        : std::string{};
+    status += i18n::trp("app.status-bar-controller.results", static_cast<long>(model.rows().size()));
+    if (const auto skipped = m_page.browser().skippedSearchFolders(); skipped != 0) {
+      status +=
+          " · " + i18n::trp("app.status-bar-controller.folders-could-not-be-searched", static_cast<long>(skipped));
     }
   } else if (loading) {
-    status =
-        snapshot.location && snapshot.location->isNetworkDiscovery() ? "Finding network locations…" : "Loading folder…";
+    status = snapshot.location && snapshot.location->isNetworkDiscovery()
+        ? i18n::tr("app.status-bar-controller.finding-network-locations")
+        : i18n::tr("app.status-bar-controller.loading-folder");
   } else if (snapshot.status == luciole::DirectoryStatus::Cancelled) {
-    status = "Loading stopped.";
+    status = i18n::tr("app.status-bar-controller.loading-stopped");
   } else {
     needed = alwaysShow;
     std::size_t hidden = 0;
@@ -187,37 +188,39 @@ void StatusBarController::sync(bool miller) {
         hidden += snapshot.entries.brief(i).hidden;
       }
     }
-    status = std::format("{} items", model.rows().size());
+    status = i18n::trp("app.status-bar-controller.items", static_cast<long>(model.rows().size()));
     if (hidden > 0) {
-      status += std::format(" · {} hidden", hidden);
+      status += " · " + i18n::tr("app.status-bar-controller.hidden", "count", hidden);
     }
   }
   if (snapshot.location && snapshot.location->isTrash() && !snapshot.error && !refreshing) {
-    append("Refresh to update");
+    append(i18n::tr("app.status-bar-controller.refresh-to-update"));
   }
   if (!model.selection().selected.empty()) {
     needed = true;
-    append(std::format("{} selected", model.selection().selected.size()));
+    append(i18n::tr("app.status-bar-controller.selected", "count", model.selection().selected.size()));
     const auto summary = model.selectionSummary();
     if (summary.pendingSizes != 0) {
-      append("reading file sizes…");
+      append(i18n::tr("app.status-bar-controller.reading-file-sizes"));
     } else if (summary.overflow) {
-      append("file size exceeds limit");
+      append(i18n::tr("app.status-bar-controller.file-size-exceeds-limit"));
     } else if (summary.files != 0 && summary.unknownSizes == summary.files) {
-      append("file size unknown");
+      append(i18n::tr("app.status-bar-controller.file-size-unknown"));
     } else if (summary.files != 0) {
       const luciole::GString size(g_format_size_full(summary.bytes, G_FORMAT_SIZE_IEC_UNITS));
+      const bool atLeast = summary.unknownSizes != 0;
+      const bool inFiles = summary.folders != 0 || summary.others != 0;
       append(
-          std::format(
-              "{}{}{}", summary.unknownSizes == 0 ? "" : "at least ", size.get(),
-              summary.folders != 0 || summary.others != 0 ? " in files" : ""
-          )
+          atLeast && inFiles ? i18n::tr("app.status-bar-controller.at-least-size-in-files", "size", size.get())
+              : atLeast      ? i18n::tr("app.status-bar-controller.at-least-size", "size", size.get())
+              : inFiles      ? i18n::tr("app.status-bar-controller.size-in-files", "size", size.get())
+                             : std::string(size.get())
       );
     }
   }
   if (const auto typed = m_keys.typeaheadText(); !typed.empty()) {
     needed = true;
-    status = "Select: " + typed + (status.empty() ? "" : " · " + status);
+    status = i18n::tr("app.status-bar-controller.select-typed", "text", typed) + (status.empty() ? "" : " · " + status);
   }
   // A hiding tab keeps its last message while it fades out.
   if (needed) {
@@ -241,7 +244,7 @@ void StatusBarController::sync(bool miller) {
       freeBytes && !snapshot.filesystemError && !snapshot.error && snapshot.location && !snapshot.location->isTrash();
   if (m_freeSpaceAvailable) {
     const luciole::GString size(g_format_size_full(*freeBytes, G_FORMAT_SIZE_IEC_UNITS));
-    m_freeSpace->setText(std::format("{} free", size.get()));
+    m_freeSpace->setText(i18n::tr("app.status-bar-controller.free", "size", size.get()));
   }
   if (std::exchange(m_needed, needed) != needed) {
     reveal();
@@ -255,8 +258,9 @@ void StatusBarController::sync(bool miller) {
     if (snapshot.error) {
       return {
           "alert-triangle",
-          snapshot.location && snapshot.location->isNetworkDiscovery() ? "Network browsing unavailable"
-                                                                       : "Could not open this folder",
+          snapshot.location && snapshot.location->isNetworkDiscovery()
+              ? i18n::tr("app.status-bar-controller.network-browsing-unavailable")
+              : i18n::tr("app.status-bar-controller.could-not-open-this-folder"),
           status
       };
     }
@@ -269,25 +273,32 @@ void StatusBarController::sync(bool miller) {
       return {"alert-triangle", status, {}};
     }
     if (const auto& query = m_page.browser().searchQuery(); !query.empty()) {
-      return {"search", "No results", std::format("No files or folders match “{}”.", query)};
+      return {
+          "search", i18n::tr("app.status-bar-controller.no-results"),
+          i18n::tr("app.status-bar-controller.no-files-or-folders-match", "query", query)
+      };
     }
     if (snapshot.entries.empty()) {
       if (snapshot.location && snapshot.location->isNetworkDiscovery()) {
         return {
-            "network", "No network locations found",
-            "You can still connect by entering a server address in the location bar."
+            "network", i18n::tr("app.status-bar-controller.no-network-locations-found"),
+            i18n::tr("app.status-bar-controller.you-can-still-connect-by")
         };
       }
       if (snapshot.location && snapshot.location->isDeviceRoot()) {
         return {
-            "device-mobile", "Device locked or transfer disabled",
-            "Unlock your phone and select “File transfer” (MTP) in the USB settings."
+            "device-mobile", i18n::tr("app.status-bar-controller.device-locked-or-transfer-disabled"),
+            i18n::tr("app.status-bar-controller.unlock-your-phone-and-select")
         };
       }
-      return snapshot.location == luciole::Location::trash() ? Notice{"trash", "Trash is empty", {}}
-                                                             : Notice{"folder-open", "This folder is empty", {}};
+      return snapshot.location == luciole::Location::trash()
+          ? Notice{"trash", i18n::tr("app.status-bar-controller.trash-is-empty"), {}}
+          : Notice{"folder-open", i18n::tr("app.status-bar-controller.this-folder-is-empty"), {}};
     }
-    return {"eye-off", "No visible items", "Hidden and backup files are not shown."};
+    return {
+        "eye-off", i18n::tr("app.status-bar-controller.no-visible-items"),
+        i18n::tr("app.status-bar-controller.hidden-and-backup-files-are")
+    };
   }();
   m_noticeGlyph->setGlyph(notice.glyph);
   m_notice->setText(notice.title);

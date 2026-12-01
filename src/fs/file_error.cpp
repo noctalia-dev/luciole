@@ -1,5 +1,7 @@
 #include "fs/file_error.h"
 
+#include "i18n/i18n.h"
+
 #include <cerrno>
 #include <cstring>
 #include <exception>
@@ -82,6 +84,6 @@ luciole::FileError luciole::currentFileError() {
   } catch (const std::exception& error) {
     return {.kind = FileErrorKind::Other, .message = error.what()};
   } catch (...) {
-    return {.kind = FileErrorKind::Other, .message = "Unknown error."};
+    return {.kind = FileErrorKind::Other, .message = i18n::tr("common.unknown-error")};
   }
 }

@@ -13,6 +13,7 @@
 #include "core/ui_phase.h"
 #include "fs/filename.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "operations/rename_service.h"
 #include "platform/desktop_integration.h"
 #include "render/core/renderer.h"
@@ -208,7 +209,7 @@ void RenameController::openFileRename(luciole::DirectoryEntry target) {
     return;
   }
   if (!m_page.canInlineRename(target, nullptr) || !m_page.targetsCurrent({target})) {
-    m_page.actionError("This item cannot be renamed right now.");
+    m_page.actionError(i18n::tr("app.rename-controller.item-cannot-be-renamed-right-now"));
     return;
   }
   beginInlineRename(std::move(target));
@@ -231,7 +232,7 @@ void RenameController::beginInlineRename(luciole::DirectoryEntry target) {
   m_fileRenameSubmitting = false;
   m_pendingSubmitName.reset();
   m_pendingNextTarget.reset();
-  m_inlineHint = validText ? "" : "Enter a new UTF-8 name for this item.";
+  m_inlineHint = validText ? "" : i18n::tr("app.rename-controller.enter-new-utf-8-name");
   m_inlineError.clear();
   m_inlineRowIndex = model.rowOf(m_fileRenameTarget->id);
   m_targetScannedGeneration.reset();
@@ -241,7 +242,7 @@ void RenameController::beginInlineRename(luciole::DirectoryEntry target) {
 
   const bool grid = m_page.viewMode() == luciole::ViewMode::Grid;
   m_inlineInput->setTextAlign(grid ? TextAlign::Center : TextAlign::Start);
-  m_inlineInput->setPlaceholder(validText ? "" : "Name");
+  m_inlineInput->setPlaceholder(validText ? "" : i18n::tr("common.name"));
   m_inlineInput->setValue(validText ? m_fileRenameTarget->name : "");
   m_inlineInput->setEnabled(true);
   m_inlineInput->setInvalid(false);
@@ -256,7 +257,7 @@ void RenameController::beginInlineRename(luciole::DirectoryEntry target) {
 
   m_job = m_page.jobs().create<luciole::RenameService>(JobScope::Page);
   if (!m_job->service<luciole::RenameService>().prepare(m_fileRenameTarget->location())) {
-    showInlineError("Another rename is still finishing.");
+    showInlineError(i18n::tr("app.rename-controller.another-rename-still-finishing"));
   }
   m_page.requestSync();
 }
@@ -457,7 +458,7 @@ void RenameController::submitInlineRename(std::string name, std::optional<Pendin
   }
   const auto previousId = m_fileRenameTarget->id;
   if (!resolveActiveTarget()) {
-    m_page.actionError("The item changed.");
+    m_page.actionError(i18n::tr("app.rename-controller.item-changed"));
     cancelFileRename(true);
     return;
   }
@@ -476,7 +477,7 @@ void RenameController::submitInlineRename(std::string name, std::optional<Pendin
   if (!renamer.rename(std::move(name))) {
     showInlineError(
         renamer.snapshot().error ? luciole::nameErrorText(*renamer.snapshot().error)
-                                 : "The item is unavailable. Reopen Rename."
+                                 : i18n::tr("app.rename-controller.item-unavailable-reopen-rename")
     );
     return;
   }
@@ -885,9 +886,9 @@ void RenameController::syncFileRename(OperationJob& job) {
       (void)job.takeResult();
     }
     m_page.setActionMessage(
-        job.historyReplay() == HistoryReplay::Undo       ? "Rename undone."
-            : job.historyReplay() == HistoryReplay::Redo ? "Rename redone."
-                                                         : ""
+        job.historyReplay() == HistoryReplay::Undo       ? i18n::tr("app.rename-controller.rename-undone")
+            : job.historyReplay() == HistoryReplay::Redo ? i18n::tr("app.rename-controller.rename-redone")
+                                                         : std::string()
     );
     auto& browser = m_page.browser();
     if (editor) {
@@ -922,11 +923,13 @@ void RenameController::syncFileRename(OperationJob& job) {
     }
   } else if (!editor) {
     if (snapshot.status == luciole::RenameStatus::Error) {
+      const auto error = renameErrorText(snapshot.error);
       m_page.actionError(
-          (job.historyReplay() == HistoryReplay::Undo       ? "Could not undo rename: "
-               : job.historyReplay() == HistoryReplay::Redo ? "Could not redo rename: "
-                                                            : "Could not rename: ")
-          + renameErrorText(snapshot.error)
+          job.historyReplay() == HistoryReplay::Undo
+              ? i18n::tr("app.rename-controller.could-not-undo-rename", "error", error)
+              : job.historyReplay() == HistoryReplay::Redo
+              ? i18n::tr("app.rename-controller.could-not-redo-rename", "error", error)
+              : i18n::tr("app.rename-controller.could-not-rename", "error", error)
       );
     }
   } else if (snapshot.status == luciole::RenameStatus::Ready) {
@@ -945,7 +948,7 @@ void RenameController::syncFileRename(OperationJob& job) {
     m_pendingSubmitName.reset();
     m_pendingNextTarget.reset();
     if (!resolveActiveTarget()) {
-      m_page.actionError("Could not rename: " + renameErrorText(snapshot.error));
+      m_page.actionError(i18n::tr("app.rename-controller.could-not-rename", "error", renameErrorText(snapshot.error)));
       cancelFileRename(true);
       return;
     }
@@ -961,19 +964,19 @@ void RenameController::openPlaceRename(const luciole::Bookmark& bookmark) {
   }
   const auto found = std::ranges::find(m_pins.bookmarks(), bookmark.location, &luciole::Bookmark::location);
   if (!m_pins.editable() || found == m_pins.bookmarks().end()) {
-    m_page.actionError("This place is unavailable for editing. Reload Places and try again.");
+    m_page.actionError(i18n::tr("app.rename-controller.place-unavailable-for-editing-reload"));
     return;
   }
   const auto current = *found; // NOLINT(performance-unnecessary-copy-initialization): own the editing snapshot.
   auto editor = std::make_unique<NameDialog>(
-      m_page.dialogWidth(DialogWidth::Small), "Rename Place", "pencil", current.label,
-      "Changes the place label without renaming the folder.",
+      m_page.dialogWidth(DialogWidth::Small), i18n::tr("app.rename-controller.rename-place"), "pencil", current.label,
+      i18n::tr("app.rename-controller.changes-place-label-without-renaming"),
       [](const std::string& label) -> std::optional<std::string> {
         if (const auto error = luciole::bookmarkLabelProblem(label)) {
           return error;
         }
         if (label.find_first_not_of(' ') == std::string::npos) {
-          return "Enter a label.";
+          return i18n::tr("app.rename-controller.enter-label");
         }
         return std::nullopt;
       },
@@ -1001,7 +1004,7 @@ void RenameController::openSeparatorHeading(std::size_t before) {
   if (!m_pins.editable()
       || before >= m_pins.bookmarks().size()
       || !std::ranges::contains(m_pins.separators(), before)) {
-    m_page.actionError("This separator is no longer available.");
+    m_page.actionError(i18n::tr("app.rename-controller.separator-no-longer-available"));
     return;
   }
   const auto current = m_pins.separatorHeading(before);
@@ -1009,8 +1012,10 @@ void RenameController::openSeparatorHeading(std::size_t before) {
   // Places changes while the dialog is open, in another window or another application.
   const auto anchor = m_pins.bookmarks()[before].location;
   auto editor = std::make_unique<NameDialog>(
-      m_page.dialogWidth(DialogWidth::Small), current.empty() ? "Add Heading" : "Rename Heading", "heading", current,
-      "Shown under the separator line. Only Luciole shows it.",
+      m_page.dialogWidth(DialogWidth::Small),
+      current.empty() ? i18n::tr("app.rename-controller.add-heading")
+                      : i18n::tr("app.rename-controller.rename-heading"),
+      "heading", current, i18n::tr("app.rename-controller.shown-under-separator-line-only"),
       [](const std::string& label) { return luciole::separatorHeadingProblem(label); },
       [this, anchor](std::string label) {
         const auto& pins = m_pins.bookmarks();
@@ -1021,22 +1026,23 @@ void RenameController::openSeparatorHeading(std::size_t before) {
             || !m_pins.setSeparatorHeading(row, std::move(label))) {
           if (m_headingEditor != nullptr) {
             m_headingEditor->showError(
-                m_pins.busy() ? "Places are being saved. Try again shortly."
-                              : "This separator changed. Close this dialog and try again."
+                m_pins.busy() ? i18n::tr("app.rename-controller.places-are-being-saved-try")
+                              : i18n::tr("app.rename-controller.separator-changed-close-dialog-and")
             );
           }
           return;
         }
         m_page.dismissPopup();
       },
-      [this] { m_page.dismissPopup(); }, current.empty() ? "Add" : "Rename", "Saving…"
+      [this] { m_page.dismissPopup(); },
+      current.empty() ? i18n::tr("app.rename-controller.add") : i18n::tr("common.rename"), i18n::tr("common.saving")
   );
   auto* control = editor.get();
   m_page.showDialog(std::move(editor), DialogWidth::Small);
   if (m_page.popupSurface() != nullptr) {
     m_page.activePopup().bind(ActivePopup::Kind::SeparatorHeading, [this] { m_headingEditor = nullptr; });
     m_headingEditor = control;
-    control->input()->setPlaceholder("Heading");
+    control->input()->setPlaceholder(i18n::tr("app.rename-controller.heading"));
     m_page.popupDispatcher().setFocus(control->input()->inputArea());
     control->input()->selectAll();
   }
@@ -1061,7 +1067,7 @@ void RenameController::openPlaceIconPicker(const luciole::Bookmark& bookmark) {
       popup->requestUpdate();
     }
   });
-  picker->setTitle("Choose Bookmark Icon");
+  picker->setTitle(i18n::tr("app.rename-controller.choose-bookmark-icon"));
   picker->setInitialGlyph(initialGlyph);
   auto* control = picker.get();
   picker->setOnCancel([this] { m_page.dismissPopup(); });
@@ -1098,9 +1104,9 @@ void RenameController::submitPlaceIcon(std::string iconName) {
     m_pendingPlaceIcon.reset();
     m_placeIconPicker->setEnabled(true);
     const bool targetExists = !m_pins.busy() && refreshPlaceIconTarget();
-    const std::string error = m_pins.busy() ? "Places are being saved. Try again shortly."
-        : targetExists                      ? "This place changed. Choose an icon again."
-                                            : "This place is no longer available. Close this dialog and try again.";
+    const std::string error = m_pins.busy() ? i18n::tr("app.rename-controller.places-are-being-saved-try")
+        : targetExists                      ? i18n::tr("app.rename-controller.place-changed-choose-icon-again")
+                                            : i18n::tr("app.rename-controller.place-no-longer-available-close");
     m_placeIconPicker->showError(error);
     m_page.actionError(error);
   }
@@ -1140,8 +1146,8 @@ void RenameController::submitPlaceRename(std::string label) {
     m_pendingPlaceLabel.reset();
     m_placeEditor->setSaving(false);
     m_placeEditor->showError(
-        m_pins.busy() ? "Places are being saved. Try again shortly."
-                      : "This place changed. Close this dialog and try again."
+        m_pins.busy() ? i18n::tr("app.rename-controller.places-are-being-saved-try")
+                      : i18n::tr("app.rename-controller.place-changed-close-dialog-and")
     );
     return;
   }
@@ -1158,8 +1164,8 @@ void RenameController::syncPlaceEditors() {
       } else {
         m_placeEditor->setSaving(false);
         m_placeEditor->showError(
-            m_pins.error().empty() ? "This place changed. Close this dialog and try again."
-                                   : "Could not save the label. Close this dialog and try again."
+            m_pins.error().empty() ? i18n::tr("app.rename-controller.place-changed-close-dialog-and")
+                                   : i18n::tr("app.rename-controller.could-not-save-label-close")
         );
       }
       m_pendingPlaceLabel.reset();
@@ -1172,9 +1178,9 @@ void RenameController::syncPlaceEditors() {
       } else {
         const bool targetExists = refreshPlaceIconTarget();
         m_placeIconPicker->setEnabled(true);
-        const std::string error = !targetExists ? "This place is no longer available. Close this dialog and try again."
-            : m_pins.error().empty()            ? "This place changed. Try choosing an icon again."
-                                                : "Could not save the bookmark icon. Try again.";
+        const std::string error = !targetExists ? i18n::tr("app.rename-controller.place-no-longer-available-close")
+            : m_pins.error().empty()            ? i18n::tr("app.rename-controller.place-changed-try-choosing-icon")
+                                                : i18n::tr("app.rename-controller.could-not-save-bookmark-icon");
         m_placeIconPicker->showError(error);
         m_page.actionError(error);
       }
