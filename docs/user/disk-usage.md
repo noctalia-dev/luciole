@@ -18,16 +18,20 @@ It works on local folders. Trash, Recent and network folders cannot be analyzed.
 
 The list on the left ranks the items in the current folder by size. The chart on the right shows the same items as a **Treemap** of nested boxes or as a **Sunburst** of rings; switch between them at the top. Small items are grouped into one box or ring segment.
 
-Sizes are the disk space actually used, so sparse files count only their written parts and hardlinked files count once. The scan stays on the folder's file system and skips anything mounted inside it. The footer reports skipped mounts and unreadable items.
+Sizes are the disk space actually used, so sparse files count only their written parts and hardlinked files count once, always under the same one of their paths. The scan stays on the folder's file system and skips anything mounted inside it. The footer reports skipped mounts, unreadable items and items that changed during the scan.
+
+A scan covers up to 2 million items. **Settings → Views → Disk Usage Limit** raises or lowers this, or removes it with **No Limit**; a folder with more items shows a partial result and the footer says the limit was reached. Which items make it into a partial result can differ from one scan to the next. A changed limit applies from the next scan or **Rescan**. Every scanned item stays in memory while the view is open, roughly 70 bytes each.
 
 ## Move around
 
-- Click a folder in the chart to open it. In the list, double-click it, or select it and press `Enter`.
+- Click a folder in the chart to open it. In the list, double-click it, or select it and press `Enter` or `Right`; the first item inside is selected, so pressing `Right` again goes deeper.
+- Double-click a file or press `Enter` on it to close the view and show it selected in its folder.
 - Click a file to select it. All other items fade, and the selected item gets an outline.
-- Use the path bar, the up arrow, `Backspace` or `Alt+Up` to go back up. In the Sunburst, the center also goes up.
+- Use the path bar, the up arrow, `Left`, `Backspace` or `Alt+Up` to go back up; the folder you left stays selected. In the Sunburst, the center also goes up.
 - The mouse Back and Forward buttons, `Alt+Left` and `Alt+Right` move through the folders you visited in the view.
 - Hover an item to see its size and contents in the footer.
-- `Up` and `Down` move the selection in the list.
+- `Up`, `Down`, `Home`, `End`, `Page Up` and `Page Down` move the selection in the list.
+- `Menu` or `Shift+F10` opens the context menu of the selected item; `Ctrl+Alt+C` copies its path.
 - `F5` scans again.
 - `Escape` clears the selection; press it again to close the view.
 

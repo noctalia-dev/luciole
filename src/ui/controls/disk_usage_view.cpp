@@ -233,14 +233,17 @@ public:
     swatchStyle.radius = kSwatchSize * 0.5F;
     w.swatch->setStyle(swatchStyle);
 
+    const auto* folder = m_view.m_tree->folderOf(nodeIdx);
     w.icon->bind(
-        iconSource(node.directory ? localFolderIcon() : localFileIcon()),
+        iconSource(folder != nullptr ? localFolderIcon() : localFileIcon()),
         colorSpecFromRole(selected ? ColorRole::OnPrimaryContainer : ColorRole::OnSurface)
     );
     w.name->setText(
-        node.unreadable ? std::format("{} ({})", node.name, i18n::tr("ui.disk-usage-view.unreadable")) : node.name
+        folder != nullptr && folder->unreadable
+            ? std::format("{} ({})", node.name(), i18n::tr("ui.disk-usage-view.unreadable"))
+            : std::string(node.name())
     );
-    w.name->setFontWeight(node.directory ? FontWeight::Medium : FontWeight::Normal);
+    w.name->setFontWeight(folder != nullptr ? FontWeight::Medium : FontWeight::Normal);
     w.size->setText(formatBytes(node.bytes));
     w.percent->setText(formatPercent(node.bytes, parentBytes));
 
@@ -437,7 +440,7 @@ luciole::DiskUsageView::DiskUsageView(FileIconCache& icons, DiskUsageChartMode i
       .onSelect = [this](std::uint32_t nodeIdx) { selectNode(nodeIdx); },
       .onDrillDown =
           [this](std::uint32_t nodeIdx) {
-            if (m_tree && nodeIdx < m_tree->nodes.size() && m_tree->nodes[nodeIdx].directory) {
+            if (m_tree && nodeIdx < m_tree->nodes.size() && m_tree->nodes[nodeIdx].directory()) {
               visit(nodeIdx);
             }
           },
@@ -669,11 +672,8 @@ void luciole::DiskUsageView::setCurrentNode(std::uint32_t nodeIndex) {
   }
   m_currentNode = nodeIndex;
   m_rows.clear();
-  const auto& node = m_tree->nodes[nodeIndex];
-  m_rows.reserve(node.childCount);
-  for (std::uint32_t i = 0; i < node.childCount; ++i) {
-    m_rows.push_back(m_tree->children[node.firstChild + i]);
-  }
+  const auto children = m_tree->childrenOf(nodeIndex);
+  m_rows.assign(children.begin(), children.end());
   m_selectedNode.reset();
   m_hoveredNode.reset();
   ++m_listRevision;
@@ -692,16 +692,18 @@ void luciole::DiskUsageView::navigateUp() {
   if (!m_tree || m_currentNode == 0 || m_currentNode >= m_tree->nodes.size()) {
     return;
   }
-  const auto parent = m_tree->nodes[m_currentNode].parent;
+  const auto from = m_currentNode;
+  const auto parent = m_tree->nodes[from].parent;
   if (parent != kDiskUsageNoParent) {
     visit(parent);
+    selectNode(from);
   }
 }
 
 std::uint32_t luciole::DiskUsageView::nearestFolder(const Location& location) const {
   Location probe = location;
   while (true) {
-    if (const auto found = m_tree->findLocation(probe); found && m_tree->nodes[*found].directory) {
+    if (const auto found = m_tree->findLocation(probe); found && m_tree->nodes[*found].directory()) {
       return *found;
     }
     const auto parent = probe.parent();
@@ -730,8 +732,12 @@ bool luciole::DiskUsageView::navigateHistory(bool back) {
   // Locations, not node indices, so history survives the rescan after a removal.
   const auto target = nearestFolder(from.back());
   from.pop_back();
-  to.push_back(m_tree->locationOf(m_currentNode));
+  const auto left = m_currentNode;
+  to.push_back(m_tree->locationOf(left));
   setCurrentNode(target);
+  if (left != target && rowOf(left)) {
+    selectNode(left);
+  }
   return true;
 }
 
@@ -773,17 +779,8 @@ void luciole::DiskUsageView::selectNode(std::uint32_t nodeIndex) {
   }
   m_selectedNode = nodeIndex;
   m_chart->setSelectedNode(nodeIndex);
-  std::uint32_t rowNode = nodeIndex;
-  while (rowNode != m_currentNode && rowNode != kDiskUsageNoParent) {
-    const auto parent = m_tree->nodes[rowNode].parent;
-    if (parent == m_currentNode) {
-      break;
-    }
-    rowNode = parent;
-  }
-  const auto found = std::ranges::find(m_rows, rowNode);
-  if (found != m_rows.end()) {
-    ensureRowVisible(static_cast<std::size_t>(found - m_rows.begin()));
+  if (const auto row = rowOf(nodeIndex)) {
+    ensureRowVisible(*row);
   }
   ++m_listRevision;
   m_list->notifyDataChanged();
@@ -792,13 +789,58 @@ void luciole::DiskUsageView::selectNode(std::uint32_t nodeIndex) {
 }
 
 void luciole::DiskUsageView::activateRow(std::size_t row) {
-  if (!m_tree || row >= m_rows.size()) {
+  if (row < m_rows.size()) {
+    activateNode(m_rows[row]);
+  }
+}
+
+void luciole::DiskUsageView::activateNode(std::uint32_t nodeIndex) {
+  if (!m_tree || nodeIndex >= m_tree->nodes.size()) {
     return;
   }
-  const auto nodeIdx = m_rows[row];
-  if (m_tree->nodes[nodeIdx].directory) {
-    visit(nodeIdx);
+  if (!m_tree->nodes[nodeIndex].directory()) {
+    if (m_callbacks.revealFile) {
+      m_callbacks.revealFile(m_tree->locationOf(nodeIndex));
+    }
+    return;
   }
+  visit(nodeIndex);
+  if (m_currentNode == nodeIndex && !m_rows.empty()) {
+    selectRow(0, true);
+  }
+}
+
+std::optional<std::size_t> luciole::DiskUsageView::rowOf(std::uint32_t nodeIndex) const {
+  if (!m_tree || nodeIndex >= m_tree->nodes.size()) {
+    return std::nullopt;
+  }
+  std::uint32_t rowNode = nodeIndex;
+  while (rowNode != kDiskUsageNoParent && m_tree->nodes[rowNode].parent != m_currentNode) {
+    rowNode = m_tree->nodes[rowNode].parent;
+  }
+  const auto found = std::ranges::find(m_rows, rowNode);
+  if (rowNode == kDiskUsageNoParent || found == m_rows.end()) {
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(found - m_rows.begin());
+}
+
+void luciole::DiskUsageView::showSelectionContextMenu() {
+  if (!m_tree) {
+    return;
+  }
+  const auto row = m_selectedNode ? rowOf(*m_selectedNode) : std::nullopt;
+  float localY = m_list->height() * 0.5F;
+  if (row) {
+    localY = std::clamp(
+        static_cast<float>(*row) * (kRowHeight + 2.0F) - m_list->scrollView().scrollOffset() + kRowHeight * 0.5F, 0.0F,
+        m_list->height()
+    );
+  }
+  float sceneX = 0.0F;
+  float sceneY = 0.0F;
+  Node::mapToScene(m_list, m_list->width() * 0.5F, localY, sceneX, sceneY);
+  showNodeContextMenu(m_selectedNode.value_or(m_currentNode), sceneX, sceneY);
 }
 
 void luciole::DiskUsageView::showNodeContextMenu(std::uint32_t nodeIndex, float sceneX, float sceneY) {
@@ -809,7 +851,7 @@ void luciole::DiskUsageView::showNodeContextMenu(std::uint32_t nodeIndex, float 
     return;
   }
   const auto& node = m_tree->nodes[nodeIndex];
-  m_callbacks.contextMenu(m_tree->locationOf(nodeIndex), node.directory, sceneX, sceneY);
+  m_callbacks.contextMenu(m_tree->locationOf(nodeIndex), node.directory(), sceneX, sceneY);
 }
 
 void luciole::DiskUsageView::rebuildCrumbs() {
@@ -836,7 +878,7 @@ void luciole::DiskUsageView::rebuildCrumbs() {
     const bool last = i + 1 == chain.size();
     m_crumbs->addChild(
         ui::button(
-            {.text = m_tree->nodes[idx].name,
+            {.text = std::string(m_tree->nodes[idx].name()),
              .controlHeight = 28.0F,
              .variant = last ? ButtonVariant::Secondary : ButtonVariant::Ghost,
              .padding = Style::spaceXs,
@@ -849,11 +891,12 @@ void luciole::DiskUsageView::rebuildCrumbs() {
 void luciole::DiskUsageView::syncInfo() {
   if (m_tree && m_currentNode < m_tree->nodes.size()) {
     const auto& node = m_tree->nodes[m_currentNode];
-    m_title->setText(i18n::tr("ui.disk-usage-view.title-with-folder", "folder", node.name));
+    const auto* folder = m_tree->folderOf(m_currentNode);
+    m_title->setText(i18n::tr("ui.disk-usage-view.title-with-folder", "folder", node.name()));
     std::string info = std::format(
         "{} · {} · {}", formatBytes(node.bytes),
-        i18n::trp("ui.disk-usage-view.files-count", static_cast<std::int64_t>(node.files)),
-        i18n::trp("ui.disk-usage-view.folders-count", static_cast<std::int64_t>(node.folders))
+        i18n::trp("ui.disk-usage-view.files-count", static_cast<std::int64_t>(folder ? folder->files : 0)),
+        i18n::trp("ui.disk-usage-view.folders-count", static_cast<std::int64_t>(folder ? folder->folders : 0))
     );
     if (m_tree->filesystemTotalBytes && m_tree->filesystemFreeBytes) {
       info += " · "
@@ -891,11 +934,11 @@ void luciole::DiskUsageView::syncStatus() {
     const auto& node = m_tree->nodes[*activeNode];
     const std::uint64_t parentBytes = m_tree->nodes[m_currentNode].bytes;
     std::string detail =
-        std::format("{} · {} ({})", node.name, formatBytes(node.bytes), formatPercent(node.bytes, parentBytes));
-    if (node.directory) {
+        std::format("{} · {} ({})", node.name(), formatBytes(node.bytes), formatPercent(node.bytes, parentBytes));
+    if (const auto* folder = m_tree->folderOf(*activeNode)) {
       detail += std::format(
-          " · {} · {}", i18n::trp("ui.disk-usage-view.files-count", static_cast<std::int64_t>(node.files)),
-          i18n::trp("ui.disk-usage-view.folders-count", static_cast<std::int64_t>(node.folders))
+          " · {} · {}", i18n::trp("ui.disk-usage-view.files-count", static_cast<std::int64_t>(folder->files)),
+          i18n::trp("ui.disk-usage-view.folders-count", static_cast<std::int64_t>(folder->folders))
       );
     }
     m_statusText->setText(std::move(detail));
@@ -922,6 +965,9 @@ void luciole::DiskUsageView::syncStatus() {
     if (m_snapshot.limited) {
       notes.push_back(i18n::tr("ui.disk-usage-view.item-limit-reached"));
     }
+    if (m_snapshot.changed > 0) {
+      notes.push_back(i18n::tr("ui.disk-usage-view.items-changed-during-scan"));
+    }
     std::string combined;
     for (const auto& note : notes) {
       combined += combined.empty() ? note : " · " + note;
@@ -946,9 +992,9 @@ void luciole::DiskUsageView::syncButtons() {
   if (hasSelection) {
     const auto& node = m_tree->nodes[*m_selectedNode];
     m_selectionLabel->setText(
-        i18n::tr("ui.disk-usage-view.selected-item", "name", node.name, "size", formatBytes(node.bytes))
+        i18n::tr("ui.disk-usage-view.selected-item", "name", node.name(), "size", formatBytes(node.bytes))
     );
-    m_trashButton->setTooltip(i18n::tr("ui.disk-usage-view.move-item-to-trash", "name", node.name));
+    m_trashButton->setTooltip(i18n::tr("ui.disk-usage-view.move-item-to-trash", "name", node.name()));
   } else {
     m_selectionLabel->setText({});
     m_trashButton->setTooltip({});
@@ -972,11 +1018,8 @@ bool luciole::DiskUsageView::key(std::uint32_t symbol, std::uint32_t modifiers) 
     return true;
   }
   if (keybindMatches(K::Open, symbol, modifiers)) {
-    if (m_selectedNode
-        && m_tree
-        && *m_selectedNode < m_tree->nodes.size()
-        && m_tree->nodes[*m_selectedNode].directory) {
-      visit(*m_selectedNode);
+    if (m_selectedNode) {
+      activateNode(*m_selectedNode);
     }
     return true;
   }
@@ -993,16 +1036,42 @@ bool luciole::DiskUsageView::key(std::uint32_t symbol, std::uint32_t modifiers) 
     }
     return true;
   }
+  if (keybindMatches(K::ContextMenu, symbol, modifiers)) {
+    showSelectionContextMenu();
+    return true;
+  }
+  if (keybindMatches(K::CopyTargetPath, symbol, modifiers)) {
+    if (m_tree && m_callbacks.copyPath) {
+      const auto node = m_selectedNode && *m_selectedNode < m_tree->nodes.size() ? *m_selectedNode : m_currentNode;
+      m_callbacks.copyPath(m_tree->locationOf(node));
+    }
+    return true;
+  }
+  constexpr std::array sideCommands{K::MoveLeft, K::MoveRight};
+  if (const auto match = keybindBestMatch(sideCommands, symbol, modifiers)) {
+    if ((match->command == K::MoveRight) != Style::rtl()) {
+      if (m_selectedNode
+          && m_tree
+          && *m_selectedNode < m_tree->nodes.size()
+          && m_tree->nodes[*m_selectedNode].directory()) {
+        activateNode(*m_selectedNode);
+      }
+    } else {
+      navigateUp();
+    }
+    return true;
+  }
   constexpr std::array navCommands{K::MoveUp, K::MoveDown, K::MoveFirst, K::MoveLast, K::MovePageUp, K::MovePageDown};
   if (const auto match = keybindBestMatch(navCommands, symbol, modifiers); match && !m_rows.empty()) {
-    std::size_t current = 0;
-    if (m_selectedNode) {
-      const auto found = std::ranges::find(m_rows, *m_selectedNode);
-      if (found != m_rows.end()) {
-        current = static_cast<std::size_t>(found - m_rows.begin());
-      }
+    const auto selected = m_selectedNode ? rowOf(*m_selectedNode) : std::nullopt;
+    if (!selected) {
+      selectRow(match->command == K::MoveLast ? m_rows.size() - 1 : 0, true);
+      return true;
     }
-    constexpr std::size_t kPageStep = 8;
+    std::size_t current = *selected;
+    const auto page = std::max<std::size_t>(
+        1, static_cast<std::size_t>(m_list->scrollView().contentViewportHeight() / (kRowHeight + 2.0F))
+    );
     switch (match->command) {
     case K::MoveFirst:
       current = 0;
@@ -1011,10 +1080,10 @@ bool luciole::DiskUsageView::key(std::uint32_t symbol, std::uint32_t modifiers) 
       current = m_rows.size() - 1;
       break;
     case K::MovePageUp:
-      current = current > kPageStep ? current - kPageStep : 0;
+      current = current > page ? current - page : 0;
       break;
     case K::MovePageDown:
-      current = std::min(current + kPageStep, m_rows.size() - 1);
+      current = std::min(current + page, m_rows.size() - 1);
       break;
     case K::MoveUp:
       if (current > 0) {
