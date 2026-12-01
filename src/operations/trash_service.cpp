@@ -1,5 +1,6 @@
 #include "operations/trash_service.h"
 
+#include "config/keybinds.h"
 #include "fs/background_job.h"
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
@@ -16,12 +17,14 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace {
   struct Parent {
@@ -66,7 +69,7 @@ namespace {
   // host or prove a .Trash-uid folder (nested subvolumes, ntfs-3g, CIFS, GVfs FUSE mounts). Staging an
   // item into a trash directory replicates the on-disk shape GLib writes: the info file is reserved
   // with O_EXCL and complete before the payload lands. Only a rename on the same storage succeeds.
-  void stageIntoTrash(const Target& target, const std::string& root, const std::string& original) {
+  void stageIntoTrash(const Target& target, const std::string& root, const std::string& original, bool* crossDevice) {
     struct stat pinned{};
     if (::fstat(target.item.get(), &pinned) != 0) {
       luciole::throwErrno(errno);
@@ -76,15 +79,35 @@ namespace {
           luciole::FileErrorKind::Unsupported, i18n::tr("operations.trash-service.only-files-folders-and-links-can")
       );
     }
+    // Remove trash folders this attempt created; pre-existing ones stay untouched.
+    std::vector<std::string> created;
+    const auto releaseTrashDirs = [&] {
+      for (const auto& directory : created | std::views::reverse) {
+        ::rmdir(directory.c_str());
+      }
+    };
     for (const auto& directory : {root, root + "/info", root + "/files"}) {
-      if (::mkdir(directory.c_str(), 0700) != 0 && errno != EEXIST) {
+      if (::mkdir(directory.c_str(), 0700) == 0) {
+        created.push_back(directory);
+      } else if (errno != EEXIST) {
+        releaseTrashDirs();
         luciole::throwErrno(errno);
       }
     }
-    const auto infoDirectory =
-        luciole::checkedFd(::open((root + "/info").c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-    const auto filesDirectory =
-        luciole::checkedFd(::open((root + "/files").c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+    const auto infoFd = ::open((root + "/info").c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (infoFd < 0) {
+      const auto code = errno;
+      releaseTrashDirs();
+      luciole::throwErrno(code);
+    }
+    const luciole::Fd infoDirectory(infoFd);
+    const auto filesFd = ::open((root + "/files").c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (filesFd < 0) {
+      const auto code = errno;
+      releaseTrashDirs();
+      luciole::throwErrno(code);
+    }
+    const luciole::Fd filesDirectory(filesFd);
     std::string base = target.name;
     std::string candidate;
     std::string infoName;
@@ -117,6 +140,7 @@ namespace {
     if (::localtime_r(&now, &local) == nullptr
         || std::strftime(deletionDate, sizeof(deletionDate), "%Y-%m-%dT%H:%M:%S", &local) == 0) {
       releaseReservation();
+      releaseTrashDirs();
       luciole::throwFileError(
           luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-record-trash-deletion-date")
       );
@@ -145,13 +169,16 @@ namespace {
     if (!written) {
       const auto code = errno;
       releaseReservation();
+      releaseTrashDirs();
       luciole::throwErrno(code);
     }
     if (::renameat(target.parent->directory.get(), target.name.c_str(), filesDirectory.get(), candidate.c_str()) == 0) {
       return;
     }
     const auto code = errno;
+    *crossDevice = code == EXDEV;
     releaseReservation();
+    releaseTrashDirs();
     luciole::throwErrno(code);
   }
   // Mountinfo encodes spaces and control characters in octal.
@@ -218,26 +245,57 @@ namespace {
   }
   // The storage itself refuses the GVfs Trash: write the .Trash-uid folder on it.
   // When that folder cannot be written, report an error instead.
+  // Name the live keybind for permanent deletion; unbound commands get a hint.
+  std::string permanentDeletionHint() {
+    for (const auto& chord : luciole::activeKeybinds().chords(luciole::KeybindCommand::DeletePermanently)) {
+      if (chord) {
+        return i18n::tr(
+            "operations.trash-service.this-storage-does-not-accept-trash", "keybind", luciole::keybindChordLabel(*chord)
+        );
+      }
+    }
+    return i18n::tr("operations.trash-service.this-storage-does-not-accept-trash-no-keybind");
+  }
+
+  // Trash root candidates, shallowest first: the mount root, then the item's own ancestors down to
+  // its folder. SMB referrals and similar in-mount boundaries make renames to the mount root EXDEV,
+  // so staging retries at the nearest folder boundary that can still host the item by rename.
   void trashViaFallback(const Target& target) {
     const std::string source = *target.location.nativePath();
     if (const auto top = findTrashTopDir(source); top) {
-      const auto root = *top + "/.Trash-" + std::to_string(static_cast<unsigned long>(::geteuid()));
-      std::string original = source;
-      if (original.size() > top->size() + 1 && original.starts_with(*top) && original[top->size()] == '/') {
-        original.erase(0, top->size() + 1);
+      std::vector<std::string> roots{*top};
+      std::vector<std::string> deeper;
+      for (auto folder = std::filesystem::path(source).parent_path(); folder.native() != *top;
+           folder = folder.parent_path()) {
+        deeper.push_back(folder.native());
+        if (folder.parent_path() == folder) {
+          break;
+        }
       }
-      try {
-        stageIntoTrash(target, root, original);
-        return;
-      } catch (const std::exception&) {
-        if (luciole::currentFileError().kind == luciole::FileErrorKind::Cancelled) {
-          throw;
+      roots.insert(roots.end(), deeper.rbegin(), deeper.rend());
+      for (const auto& ancestor : roots) {
+        const auto root = ancestor + "/.Trash-" + std::to_string(static_cast<unsigned long>(::geteuid()));
+        std::string original = source;
+        if (original.size() > ancestor.size() + 1
+            && original.starts_with(ancestor)
+            && original[ancestor.size()] == '/') {
+          original.erase(0, ancestor.size() + 1);
+        }
+        bool crossDevice = false;
+        try {
+          stageIntoTrash(target, root, original, &crossDevice);
+          return;
+        } catch (const std::exception&) {
+          if (luciole::currentFileError().kind == luciole::FileErrorKind::Cancelled) {
+            throw;
+          }
+          if (!crossDevice) {
+            break;
+          }
         }
       }
     }
-    luciole::throwFileError(
-        luciole::FileErrorKind::Unsupported, i18n::tr("operations.trash-service.this-storage-does-not-accept-trash")
-    );
+    luciole::throwFileError(luciole::FileErrorKind::Unsupported, permanentDeletionHint());
   }
 } // namespace
 

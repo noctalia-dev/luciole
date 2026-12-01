@@ -1961,7 +1961,8 @@
       "item-was-replaced-or-moved-select": "The item was replaced or moved. Select it again.",
       "moving-remote-items-to-trash-is": "Moving remote items to Trash is not supported yet.",
       "only-files-folders-and-links-can": "Only files, folders, and links can move to Trash.",
-      "this-storage-does-not-accept-trash": "This storage does not accept a Trash folder. Use permanent deletion.",
+      "this-storage-does-not-accept-trash": "This storage does not accept a Trash folder. Use Delete Permanently ({keybind}).",
+      "this-storage-does-not-accept-trash-no-keybind": "This storage does not accept a Trash folder. Use Delete Permanently (no keybind set).",
       "trash-requires-native-items-from-expected": "Trash requires native items from the expected containing folders.",
       "trash-selection-contains-invalid-or-repeated": "The Trash selection contains an invalid or repeated item.",
       "trash-selection-contains-overlapping-items": "The Trash selection contains overlapping items."
