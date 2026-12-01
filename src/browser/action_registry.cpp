@@ -141,9 +141,7 @@ namespace {
     if (!rename && (!ready(c) || r.targets.size() > 4096)) {
       return unavailable("browser.action-registry.select-at-most-4096-native-items");
     }
-    if (!all(c, r, [&](const DirectoryEntry& entry) {
-          return (rename ? entry.access.rename : entry.access.trash).value_or(true);
-        })) {
+    if (rename && !all(c, r, [&](const DirectoryEntry& entry) { return entry.access.rename.value_or(true); })) {
       return unavailable("browser.action-registry.provider-does-not-permit-this-operation");
     }
     return {};

@@ -1957,8 +1957,11 @@
     "trash-service": {
       "containing-folder-changed-select-items-again": "The containing folder changed. Select the items again.",
       "could-not-move-item-to-trash": "Could not move the item to Trash.",
+      "could-not-record-trash-deletion-date": "Could not record the Trash deletion date.",
       "item-was-replaced-or-moved-select": "The item was replaced or moved. Select it again.",
       "moving-remote-items-to-trash-is": "Moving remote items to Trash is not supported yet.",
+      "only-files-folders-and-links-can": "Only files, folders, and links can move to Trash.",
+      "this-storage-does-not-accept-trash": "This storage does not accept a Trash folder. Use permanent deletion.",
       "trash-requires-native-items-from-expected": "Trash requires native items from the expected containing folders.",
       "trash-selection-contains-invalid-or-repeated": "The Trash selection contains an invalid or repeated item.",
       "trash-selection-contains-overlapping-items": "The Trash selection contains overlapping items."

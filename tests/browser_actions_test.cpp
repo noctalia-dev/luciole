@@ -1021,13 +1021,10 @@ namespace {
     context.query = "different";
     TEST_CHECK(!R::state(A::Trash, context, request).enabled);
     context.query = "match";
-    for (const auto field : {0, 1, 2, 3, 4}) {
+    for (const auto field : {1, 2, 3, 4}) {
       auto denied = data;
       ++denied.generation;
       test::editEntries(denied, [field](auto& entries) {
-        if (field == 0) {
-          entries[1].access.trash = false;
-        }
         if (field == 1) {
           entries[1].metadataPending = true;
         }
@@ -1047,6 +1044,14 @@ namespace {
       model.applySnapshot(data);
       model.selectAll();
     }
+    auto hint = data;
+    ++hint.generation;
+    test::editEntries(hint, [](auto& entries) { entries[1].access.trash = false; });
+    model.applySnapshot(hint);
+    TEST_CHECK(R::state(A::Trash, context, R::capture(context)).enabled);
+    data.generation = hint.generation + 1;
+    model.applySnapshot(data);
+    model.selectAll();
     test::editEntries(data, [](auto& entries) {
       entries[1].place = luciole::Location::fromPath("/tmp/action-fixture/second/replaced.txt");
     });
@@ -1101,7 +1106,7 @@ namespace {
     model.applySnapshot(data);
     TEST_CHECK(
         !R::state(A::Rename, c, request).enabled
-        && !R::state(A::Trash, c, request).enabled
+        && R::state(A::Trash, c, request).enabled
         && !R::state(A::Open, c, request).enabled
     );
     test::editEntries(data, [&](auto& entries) { entries[1].access = {}; });

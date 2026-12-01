@@ -249,6 +249,108 @@ namespace {
     search.setChangedCallback({});
   }
 
+  void mountTrashOrError(const Fixture& fixture, Pump& pump) {
+    // /dev/shm is a separate tmpfs that libmount marks system-internal, so GIO refuses its
+    // per-mount Trash exactly as it refuses nested btrfs subvolumes. Luciole stages a
+    // .Trash-<uid> on the device itself (rename, no copy); when that folder is blocked the
+    // items stay put and the result reports an error.
+    const auto tag = std::to_string(::getpid());
+    const auto mountTrash = fs::path("/dev/shm/.Trash-" + std::to_string(::geteuid()));
+    const auto staging = fs::path("/dev/shm/luciole-trash-" + tag);
+    std::error_code ignored;
+    fs::remove_all(staging, ignored);
+    const auto box = staging / "box";
+    struct stat boxStat{};
+    struct stat homeStat{};
+    if (!fs::create_directories(box)
+        || ::stat(box.c_str(), &boxStat) != 0
+        || ::stat(fixture.home.c_str(), &homeStat) != 0
+        || boxStat.st_dev == homeStat.st_dev) {
+      fs::remove_all(staging, ignored);
+      return;
+    }
+    luciole::TrashService service;
+    const auto stage = [&](const fs::path& folder, const std::string& suffix) {
+      write(folder / ("note" + suffix + ".txt"), "shm" + suffix);
+      fs::create_directory(folder / ("inner" + suffix));
+      write(folder / ("inner" + suffix) / "child", "nested");
+      fs::create_symlink(folder / ("note" + suffix + ".txt"), folder / ("link" + suffix));
+      write(folder / ("same" + suffix), "one" + suffix);
+      return std::vector<fs::path>{
+          folder / ("note" + suffix + ".txt"), folder / ("inner" + suffix), folder / ("link" + suffix),
+          folder / ("same" + suffix)
+      };
+    };
+    // A plain file named .Trash-<uid> blocks the device trash: expect a failure, no copies anywhere.
+    fs::remove_all(mountTrash, ignored);
+    {
+      write(mountTrash, "");
+      auto pair = staging / "pair";
+      fs::create_directory(pair);
+      write(pair / "same1", "two1");
+      const auto paths = stage(box, "1");
+      std::vector<luciole::Location> sources;
+      sources.reserve(paths.size() + 1);
+      for (const auto& path : paths) {
+        sources.push_back(location(path));
+      }
+      sources.push_back(location(pair / "same1"));
+      TEST_CHECK(service.prepare(std::move(sources)));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.canTrash());
+      pump.trash(service);
+      TEST_CHECK(service.completed() == 5 && std::ranges::all_of(service.snapshot().results, [](const auto& item) {
+                   return item.outcome == luciole::TrashOutcome::Failed
+                       && item.error
+                       && item.error->kind == luciole::FileErrorKind::Unsupported;
+                 }));
+      TEST_CHECK(
+          read(box / "note1.txt") == "shm1"
+          && read(box / "inner1/child") == "nested"
+          && fs::is_symlink(box / "link1")
+          && read(box / "same1") == "one1"
+          && read(pair / "same1") == "two1"
+      );
+      TEST_CHECK(fixture.archived(box / "note1.txt").empty());
+      fs::remove(mountTrash, ignored);
+    }
+    // With the device trash free: expect renames into .Trash-<uid> and Path lines relative to the mount.
+    auto pair = staging / "pair";
+    fs::create_directory(pair);
+    write(pair / "same2", "two2");
+    const auto paths = stage(box, "2");
+    std::vector<luciole::Location> sources;
+    sources.reserve(paths.size() + 1);
+    for (const auto& path : paths) {
+      sources.push_back(location(path));
+    }
+    sources.push_back(location(pair / "same2"));
+    TEST_CHECK(service.prepare(std::move(sources)));
+    pump.until([&] { return !service.busy(); });
+    TEST_CHECK(service.canTrash());
+    pump.trash(service);
+    TEST_CHECK(service.completed() == 5 && std::ranges::all_of(service.snapshot().results, [](const auto& item) {
+                 return item.outcome == luciole::TrashOutcome::Trashed;
+               }));
+    TEST_CHECK(
+        !fs::exists(box / "note2.txt")
+        && !fs::exists(box / "inner2")
+        && !fs::exists(box / "link2")
+        && !fs::exists(box / "same2")
+        && !fs::exists(pair / "same2")
+        && fs::exists(box / "note1.txt")
+    );
+    TEST_CHECK(read(mountTrash / "files" / "note2.txt") == "shm2");
+    TEST_CHECK(read(mountTrash / "files/inner2/child") == "nested");
+    TEST_CHECK(fs::read_symlink(mountTrash / "files/link2") == box / "note2.txt");
+    const auto info = read(mountTrash / "info/note2.txt.trashinfo");
+    TEST_CHECK(info.contains("Path=luciole-trash-" + tag + "/box/note2.txt") && info.contains("DeletionDate="));
+    TEST_CHECK(read(mountTrash / "files/same2") == "one2" && read(mountTrash / "files/same2.2") == "two2");
+    TEST_CHECK(fixture.archived(box / "note2.txt").empty());
+    fs::remove_all(staging, ignored);
+    fs::remove_all(mountTrash, ignored);
+  }
+
   void invalidDropPayloads(const Fixture& fixture, Pump& pump) {
     const auto parent = fixture.folder("drop-invalid");
     fs::create_directory(parent / "a");
@@ -445,6 +547,7 @@ int main() {
     preservesRecoverableContent(fixture, pump);
     multipleParents(fixture, pump);
     recursiveSearchSelection(fixture, pump);
+    mountTrashOrError(fixture, pump);
     invalidDropPayloads(fixture, pump);
     rawNames(fixture, pump);
     staleTargetsAndPartialResults(fixture, pump);

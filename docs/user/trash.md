@@ -6,6 +6,8 @@ Move files to Trash, restore them, or delete them permanently.
 
 Press `Delete` or choose **Move to Trash** to send the selected native items to Trash. This also works on search results from different folders: only the selected items move, and the search stays active.
 
+Some mounts may refuse the system Trash service: nested btrfs subvolumes, system-internal mounts, and many NTFS, CIFS, or SMB shares. In those cases, Luciole writes a Trash folder (`.Trash-1000`) directly on that storage, so nothing is copied and other file managers see the same Trash. If the storage also rejects that folder, the item stays where it is and the operation reports an error. Use **Delete Permanently** for such items.
+
 To find what takes up space before cleaning up, use [Disk Usage](disk-usage.md).
 
 You can also drag native files and folders onto **Trash** in Places, including from another Luciole window. Copy-only drags, `Ctrl` copy, `Alt` action choices, remote files and archive extractions are rejected. A failed move never turns into permanent deletion.
