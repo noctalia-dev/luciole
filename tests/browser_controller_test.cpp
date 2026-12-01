@@ -1036,6 +1036,7 @@ namespace {
     const auto childId = id(browser, "child");
     int changes = 0;
     browser.setChangedCallback([&] { ++changes; });
+    browser.setFolderSizeEnabled(true);
     // Two walks at once; the third waits for a slot.
     browser.requestFolderSize(emptyId);
     browser.requestFolderSize(sizedId);
@@ -1100,6 +1101,7 @@ namespace {
     browser.open(Location::fromPath(fixture.path.native()));
     pump.ready(browser);
     const auto refusalId = id(browser, "remote-ish");
+    browser.setFolderSizeEnabled(true);
     browser.requestFolderSize(refusalId);
     pump.until([&] { return browser.folderSize(refusalId) != nullptr; });
     TEST_CHECK(browser.folderSize(refusalId)->phase == luciole::FolderTotalsPhase::Unsupported);
@@ -1141,10 +1143,16 @@ namespace {
       return browser.folderSize(bulkyId) && browser.folderSize(childId) && browser.folderSize(crowdedId);
     };
     // Sorting by name walks nothing until a view binds a row.
+    browser.setFolderSizeEnabled(true);
     pump.drainFor(150ms);
     TEST_CHECK(!browser.folderSize(bulkyId) && !browser.folderSize(childId) && !browser.folderSize(crowdedId));
-    // Sorting by Size alone walks every listed folder, then re-sorts by the totals.
+    // Nor does sorting by Size while folder sizes are disabled.
+    browser.setFolderSizeEnabled(false);
     browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
+    pump.drainFor(150ms);
+    TEST_CHECK(!browser.folderSize(bulkyId) && !browser.folderSize(childId) && !browser.folderSize(crowdedId));
+    // Enabled, sorting by Size alone walks every listed folder, then re-sorts by the totals.
+    browser.setFolderSizeEnabled(true);
     pump.until(totals);
     TEST_CHECK(
         browser.folderSize(bulkyId)->bytes == 5000
@@ -1175,6 +1183,11 @@ namespace {
     TEST_CHECK(position(bulkyId) < position(crowdedId) && position(crowdedId) < position(childId));
     pump.until([&] { return browser.folderSize(childId) && browser.folderSize(childId)->bytes == 6013; });
     pump.until([&] { return position(childId) < position(bulkyId) && position(bulkyId) < position(crowdedId); });
+    // A new limit drops every total; sorting by Size counts every listed folder again.
+    browser.setFolderSizeLimit(1);
+    TEST_CHECK(!totals());
+    pump.until(totals);
+    TEST_CHECK(browser.folderSize(bulkyId)->limited);
     // Back to names: the totals no longer order anything.
     browser.setDefaultSort({});
     TEST_CHECK(position(bulkyId) < position(childId) && position(childId) < position(crowdedId));

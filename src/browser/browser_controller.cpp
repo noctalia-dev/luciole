@@ -745,9 +745,7 @@ void luciole::BrowserController::publish(DirectorySnapshot snapshot) {
   });
   if (syncFolderSizes()) {
     // The snapshot was sorted by totals counted before these folders changed; they wait after the counted ones.
-    m_publishing = true;
-    m_model.folderSizesChanged();
-    m_publishing = false;
+    resortFolderSizes();
   }
   m_sortingBySize = m_model.sort().field == SortField::Size;
   m_sortRowCount = m_model.rows().size();
@@ -784,7 +782,7 @@ void luciole::BrowserController::requestFolderSize(EntryId id) {
       m_folderSizeCache.contains(id) || std::ranges::any_of(m_folderSizeSlots, [id](const FolderSizeSlot& slot) {
         return slot.running && slot.id == id;
       });
-  if (claimed || (!m_folderSizeQueue.empty() && m_folderSizeQueue.back() == id)) {
+  if (!m_folderSizeEnabled || claimed || (!m_folderSizeQueue.empty() && m_folderSizeQueue.back() == id)) {
     return;
   }
   // The queue runs newest first: a bound row moves ahead of folders queued for the sort.
@@ -793,6 +791,18 @@ void luciole::BrowserController::requestFolderSize(EntryId id) {
   }
   m_folderSizeQueue.push_back(id);
   pumpFolderSizes();
+}
+
+void luciole::BrowserController::setFolderSizeEnabled(bool enabled) {
+  if (enabled == m_folderSizeEnabled) {
+    return;
+  }
+  m_folderSizeEnabled = enabled;
+  if (enabled) {
+    requestSortFolderSizes();
+  } else {
+    cancelFolderSizes();
+  }
 }
 
 void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {
@@ -805,6 +815,8 @@ void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {
   }
   cancelFolderSizes();
   m_folderSizeCache.clear();
+  resortFolderSizes();
+  requestSortFolderSizes();
   notify();
 }
 
@@ -849,7 +861,7 @@ bool luciole::BrowserController::syncFolderSizes() {
 }
 
 void luciole::BrowserController::requestSortFolderSizes() {
-  if (m_model.sort().field != SortField::Size) {
+  if (!m_folderSizeEnabled || m_model.sort().field != SortField::Size) {
     return;
   }
   // Once every listed folder has its total, this is one cache lookup per row.
@@ -900,10 +912,7 @@ void luciole::BrowserController::scheduleFolderSort() {
         auto* owner = static_cast<BrowserController*>(data);
         auto* source = std::exchange(owner->m_folderSortTimeout, nullptr);
         g_source_unref(source);
-        // New facts, not an interaction: like a publication, it keeps a pending viewport restore.
-        owner->m_publishing = true;
-        owner->m_model.folderSizesChanged();
-        owner->m_publishing = false;
+        owner->resortFolderSizes();
         // notify may reach an observer that destroys the controller.
         owner->notify();
         return G_SOURCE_REMOVE;
@@ -911,6 +920,12 @@ void luciole::BrowserController::scheduleFolderSort() {
       this, nullptr
   );
   g_source_attach(m_folderSortTimeout, g_main_context_default());
+}
+
+void luciole::BrowserController::resortFolderSizes() {
+  m_publishing = true;
+  m_model.folderSizesChanged();
+  m_publishing = false;
 }
 
 void luciole::BrowserController::pumpFolderSizes() {

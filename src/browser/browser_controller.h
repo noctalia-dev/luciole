@@ -115,13 +115,15 @@ namespace luciole {
 
     // Folder sizes for the list view's bound rows, and for every listed folder while sorting by Size (the model then
     // orders folders by these totals and re-sorts as they arrive): lazily walked, cached per entry, invalidated on
-    // publication. A bound row goes ahead of folders queued only for the sort.
+    // publication. A bound row goes ahead of folders queued only for the sort. Nothing is walked while disabled.
     void requestFolderSize(EntryId id);
+    // Disabling drops queued walks and stops running ones; cached sizes stay.
+    void setFolderSizeEnabled(bool enabled);
+    bool folderSizeEnabled() const { return m_folderSizeEnabled; }
     // Drops cached sizes and running walks so visible rows count again under the new limit.
     void setFolderSizeLimit(std::size_t items);
+    std::size_t folderSizeLimit() const { return m_folderSizeLimit; }
     const FolderTotalsSnapshot* folderSize(EntryId id) const;
-    // Drops queued walks and stops running ones; cached sizes stay.
-    void cancelFolderSizes();
 
     std::uint64_t contextSerial() const { return m_contextSerial; }
     bool canBack() const;
@@ -170,11 +172,14 @@ namespace luciole {
     void folderSizeSlotChanged(std::size_t index);
     // Drops the totals of folders that changed or left. True when a listed folder lost the total it was sorted by.
     bool syncFolderSizes();
+    void cancelFolderSizes();
     void releaseFolderSizesUnder(const Location& root);
     // Sorting by Size: queue every listed folder without a total (on each publication, a switch to Size or more
     // rows); arriving totals re-sort at most every 250 ms.
     void requestSortFolderSizes();
     void scheduleFolderSort();
+    // Re-sorts by the current totals; like a publication, it keeps a pending viewport restore.
+    void resortFolderSizes();
     void cancelFolderSort();
     GSource* m_folderSortTimeout = nullptr;
     bool m_sortingBySize = false;
@@ -195,6 +200,7 @@ namespace luciole {
     std::vector<EntryId> m_folderSizeQueue;
     std::unordered_map<EntryId, FolderSizeCache> m_folderSizeCache;
     std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
+    bool m_folderSizeEnabled = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;
