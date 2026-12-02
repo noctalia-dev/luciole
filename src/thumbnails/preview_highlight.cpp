@@ -4,6 +4,7 @@
 #include "thumbnails/provider_process.h"
 
 #include <charconv>
+#include <chrono>
 #include <optional>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -11,6 +12,7 @@
 
 namespace {
   constexpr std::size_t kOutputLimit = 128U * 1024U;
+  constexpr auto kHighlightTimeout = std::chrono::seconds(2);
 
   std::optional<unsigned> nextStyleValue(std::string_view& params) {
     const auto separator = params.find(';');
@@ -86,7 +88,7 @@ namespace {
     const luciole::Fd output(::memfd_create("luciole-bat-output", MFD_CLOEXEC));
     if (!output.valid()
         || !luciole::runProviderProcess(
-            std::move(args), input, cancellable, kOutputLimit, 0, output.get(), std::chrono::milliseconds(250)
+            std::move(args), input, cancellable, kOutputLimit, 0, output.get(), kHighlightTimeout
         )) {
       return {};
     }
