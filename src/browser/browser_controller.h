@@ -28,7 +28,7 @@ namespace luciole {
   class BrowserController {
   public:
     BrowserController(
-        SortOptions sort, bool showHidden, bool showBackups = true,
+        SortOptions sort, bool showHidden, bool showBackups = true, DirectorySession::MediaFactsCheck mediaFacts = {},
         const FolderTotalsService::NetworkFilesystemCheck& networkCheck = [](const std::string& path) {
           return luciole::networkFilesystem(path);
         }
@@ -204,6 +204,7 @@ namespace luciole {
     std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
     bool m_folderSizeEnabled = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
+    DirectorySession::MediaFactsCheck m_mediaFacts;
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;
     DirectorySession m_session;
