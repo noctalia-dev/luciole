@@ -2305,7 +2305,9 @@
     "file-preview-view": {
       "calculating": "Calculating…",
       "close-preview": "Close preview",
+      "collapse-text-preview": "Collapse text preview",
       "contents": "Contents",
+      "expand-text-preview": "Expand text preview",
       "file-size": "File Size",
       "open-with": "Open With…",
       "partial-result": "Partial result",

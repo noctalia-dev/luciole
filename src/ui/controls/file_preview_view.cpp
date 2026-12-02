@@ -34,7 +34,7 @@ namespace {
 
 FilePreviewView::FilePreviewView(
     luciole::FileIconCache& icons, bool quick, std::function<void()> close, std::function<void()> open,
-    std::function<void()> openWith
+    std::function<void()> openWith, std::function<void()> toggleExpanded
 )
     : m_quick(quick) {
   setDirection(FlexDirection::Vertical);
@@ -42,7 +42,20 @@ FilePreviewView::FilePreviewView(
   if (quick) {
     // The quick preview is a dialog: same chrome, header, and footer as the others.
     luciole::applyDialogStyle(*this);
-    addChild(luciole::dialogHeader(i18n::tr("ui.file-preview-view.preview"), "eye", std::move(close), &m_heading));
+    auto expand = ui::button(
+        {.out = &m_expandPreview,
+         .glyph = "arrows-maximize",
+         .variant = ButtonVariant::Ghost,
+         .tooltip = i18n::tr("ui.file-preview-view.expand-text-preview"),
+         .visible = false,
+         .participatesInLayout = false,
+         .onClick = std::move(toggleExpanded)}
+    );
+    addChild(
+        luciole::dialogHeader(
+            i18n::tr("ui.file-preview-view.preview"), "eye", std::move(close), &m_heading, std::move(expand)
+        )
+    );
   } else {
     // Docked, the preview is part of the flush content plane.
     setPadding(Style::spaceMd);
@@ -190,7 +203,7 @@ FilePreviewView::FilePreviewView(
   );
 }
 void FilePreviewView::sync(
-    const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel
+    const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel, bool expanded
 ) {
   const float budget = std::max(40.0F, width - Style::spaceMd * 2 - Style::scrollbarWidth - Style::scrollbarGap);
   // Both headers hold a glyph ahead of the title.
@@ -203,7 +216,7 @@ void FilePreviewView::sync(
   m_name->setMaxWidth(budget);
   // Half the card: the "Details" heading keeps its room beside the badge.
   m_status->setMaxWidth(std::max(40.0F, budget / 2.0F - Style::spaceSm * 2));
-  const auto stage = luciole::previewStage(width, height, m_quick);
+  const auto stage = luciole::previewStage(width, height, m_quick, expanded);
   // The stage holds the image box plus room for its shadow; the text page fills all of it.
   const float stageHeight = stage.height + luciole::kPreviewImageInset * 2;
   m_stage->setMinHeight(stageHeight);
@@ -272,6 +285,18 @@ void FilePreviewView::sync(
     m_image->setPreparedImage(nullptr);
   }
   const bool page = !pixels && !snapshot.text.empty();
+  if (m_expandPreview) {
+    m_expandPreview->setVisible(page);
+    m_expandPreview->setParticipatesInLayout(page);
+    if (m_expanded != expanded) {
+      m_expanded = expanded;
+      m_expandPreview->setGlyph(expanded ? "arrows-minimize" : "arrows-maximize");
+      m_expandPreview->setTooltip(
+          expanded ? i18n::tr("ui.file-preview-view.collapse-text-preview")
+                   : i18n::tr("ui.file-preview-view.expand-text-preview")
+      );
+    }
+  }
   m_stage->setVisible(entry.has_value());
   m_stage->setParticipatesInLayout(entry.has_value());
   m_image->setVisible(!page);

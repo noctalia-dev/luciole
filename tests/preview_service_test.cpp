@@ -184,6 +184,10 @@ namespace {
   }
   void checks(const std::filesystem::path& root) {
     // A portrait image is bounded by the stage height, a landscape one by the narrow pane's width.
+    const auto compact = luciole::previewStage(600, 620, true);
+    const auto expanded = luciole::previewStage(880, 700, true, true);
+    TEST_CHECK(expanded.width > compact.width && expanded.height > compact.height);
+    TEST_CHECK(luciole::previewStage(600, 620, false, true).height == luciole::previewStage(600, 620, false).height);
     const auto stage = luciole::previewStage(320, 1300, false);
     const int portrait = luciole::previewImagePixels(1000, 3000, 320, 1300, 1, false);
     TEST_CHECK(std::abs(portrait - static_cast<int>(std::ceil(stage.height))) <= 1);
