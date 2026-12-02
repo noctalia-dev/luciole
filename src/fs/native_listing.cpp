@@ -1,6 +1,7 @@
 #include "fs/native_listing.h"
 
 #include "fs/gio_interop.h"
+#include "fs/trash_info.h"
 
 #include <cerrno>
 #include <cstring>
@@ -295,6 +296,7 @@ luciole::listNativeFolder(const std::string& path, std::size_t entryLimit, GCanc
     icons.setLocalFolder(path.c_str());
   }
   const auto folderLocation = std::make_shared<const Location>(Location::fromPath(path));
+  const auto trashDirs = luciole::physicalTrashFolders(*folderLocation);
   BrowseCatalogue browse{
       .folder = folderLocation,
       .device = static_cast<std::uint64_t>(folderInfo.st_dev),
@@ -448,6 +450,12 @@ luciole::listNativeFolder(const std::string& path, std::size_t entryLimit, GCanc
     entry.icon = icons.getLocal(
         name, gioFileType(mode), entry.contentType ? entry.contentType->c_str() : nullptr, *folderLocation
     );
+    if (trashDirs) {
+      if (const auto trash = luciole::readPhysicalTrashInfo(*trashDirs, name)) {
+        entry.setParentDisplayName(luciole::trashOriginalParentText(*trash));
+        entry.setTrash(trash);
+      }
+    }
     if (uncertain) {
       result.uncertain.push_back(static_cast<std::uint32_t>(result.entries.size()));
     }

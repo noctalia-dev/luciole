@@ -18,6 +18,7 @@
 #include <functional>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -269,7 +270,7 @@ namespace {
 namespace luciole {
   luciole::DirectoryEntry readEntry(
       GFileInfo* info, const std::shared_ptr<const luciole::Location>& folder, luciole::FileIconPool& icons, bool local,
-      bool trashFolder
+      bool trashFolder, const luciole::PhysicalTrashFolders* precomputedTrashDirs = nullptr
   ) {
     const char* name = g_file_info_get_name(info);
     DirectoryEntry entry{
@@ -303,7 +304,9 @@ namespace luciole {
       auto trash = readTrashInfo(info);
       entry.setParentDisplayName(trashOriginalParentText(trash));
       entry.setTrash(std::move(trash));
-    } else if (const auto trashDirs = physicalTrashFolders(*folder)) {
+    } else if (
+        const auto trashDirs = precomputedTrashDirs ? *precomputedTrashDirs : physicalTrashFolders(*folder); trashDirs
+    ) {
       if (const auto trash = readPhysicalTrashInfo(*trashDirs, name)) {
         entry.setParentDisplayName(trashOriginalParentText(*trash));
         entry.setTrash(trash);
@@ -370,6 +373,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     bool local = false;
     bool network = false;
     bool trash = false;
+    bool trashMerged = false;
     DirectoryMetadata metadata;
     std::optional<FileError> accessError;
     std::optional<FileError> filesystemError;
@@ -1580,6 +1584,99 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     scan->entries.push_back(std::move(entry));
   }
 
+  // GVfs's trash:/// omits .Trash-<uid> folders on network, referral, and subvolume mounts. After the provider
+  // listing ends, a worker pass merges those items in; their entries carry physical locations, so Restore and
+  // Delete Permanently work on them unchanged.
+  using TrashMerge = std::vector<std::pair<std::shared_ptr<const luciole::Location>, std::vector<GioPtr<GFileInfo>>>>;
+
+  void startTrashMerge() {
+    runJob<TrashMerge>(
+        scan->preparation,
+        [requested = scan, token = scan->preparation] {
+          TrashMerge batches;
+          for (const auto& trashDir : boundaryTrashFolders(token)) {
+            if (token.cancelled() || g_cancellable_is_cancelled(requested->cancellable.get())) {
+              break;
+            }
+            const auto folder = std::make_shared<const luciole::Location>(trashDir.child("files"));
+            std::vector<GioPtr<GFileInfo>> infos;
+            const auto file = gioFile(*folder);
+            GError* raw = nullptr;
+            const GioPtr<GFileEnumerator> walker(g_file_enumerate_children(
+                file.get(), kAttributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, requested->cancellable.get(), &raw
+            ));
+            g_clear_error(&raw);
+            if (!walker) {
+              continue;
+            }
+            for (;;) {
+              raw = nullptr;
+              GioPtr<GFileInfo> info(g_file_enumerator_next_file(walker.get(), requested->cancellable.get(), &raw));
+              g_clear_error(&raw);
+              if (!info) {
+                break;
+              }
+              infos.push_back(std::move(info));
+            }
+            if (!infos.empty()) {
+              batches.emplace_back(folder, std::move(infos));
+            }
+          }
+          return batches;
+        },
+        [weak = weak_from_this(), requested = scan](JobResult<TrashMerge> result) {
+          const auto state = weak.lock();
+          if (!state || state->scan != requested) {
+            return;
+          }
+          if (result) {
+            // GVfs already lists trash folders of block-device mounts; skip merged items it has listed too.
+            std::set<std::pair<std::string, std::string>> listed;
+            for (const auto& entry : state->scan->entries) {
+              if (const auto id = entry.identity()) {
+                listed.insert({id->filesystem, id->file});
+              }
+            }
+            for (auto& [folder, infos] : *result) {
+              const auto trashDirs = physicalTrashFolders(*folder);
+              for (auto& info : infos) {
+                if (state->entryLimit && state->scan->entries.size() >= state->entryLimit) {
+                  break;
+                }
+                if (const auto id = readFileIdentity(info.get());
+                    id && !listed.insert({id->filesystem, id->file}).second) {
+                  continue;
+                }
+                state->appendMerged(info.get(), folder, trashDirs ? &*trashDirs : nullptr);
+              }
+            }
+          }
+          state->scan->trashMerged = true;
+          state->complete(std::nullopt);
+        }
+    );
+  }
+
+  void appendMerged(
+      GFileInfo* info, const std::shared_ptr<const luciole::Location>& folder,
+      const luciole::PhysicalTrashFolders* trashDirs
+  ) {
+    auto entry = readEntry(info, folder, icons, true, false, trashDirs);
+    // Trash roots can share a basename; the model keys entries by name, so a clash becomes a whole-location place.
+    if (scan->identities.contains(entry.name)) {
+      const std::string displayed = entry.name;
+      auto name = displayed;
+      for (std::size_t n = 2; scan->identities.contains(name); ++n) {
+        name = displayed + " (" + std::to_string(n) + ")";
+      }
+      entry.place = luciole::EntryPlace(entry.location());
+      entry.name = std::move(name);
+      entry.setDisplayName(displayed);
+    }
+    entry.id = identify(entry);
+    scan->entries.push_back(std::move(entry));
+  }
+
   void nextBatch() {
     g_file_enumerator_next_files_async(
         scan->enumerator.get(), kBatchSize, G_PRIORITY_DEFAULT, scan->cancellable.get(),
@@ -1591,7 +1688,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             if (error != nullptr) {
               state->complete(fileError(*error));
             } else if (infos == nullptr) {
-              state->complete(std::nullopt);
+              if (state->scan->trash && !state->scan->trashMerged) {
+                state->startTrashMerge();
+              } else {
+                state->complete(std::nullopt);
+              }
             } else {
               // Request the next batch before converting this one, so GIO's worker overlaps this thread's work.
               // A batch that can reach the entry limit decides first whether another request is needed.

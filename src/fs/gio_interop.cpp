@@ -139,3 +139,53 @@ bool luciole::readIsSymlink(GFileInfo* info) {
   return infoUint32(info, G_FILE_ATTRIBUTE_STANDARD_TYPE) == std::uint32_t{G_FILE_TYPE_SYMBOLIC_LINK}
   || infoBoolean(info, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK).value_or(false);
 }
+
+void luciole::deleteTreeGFile(GFile* file, GCancellable* cancellable, unsigned depth) {
+  GError* typeRaw = nullptr;
+  const luciole::GioPtr<GFileInfo> type(g_file_query_info(
+      file, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &typeRaw
+  ));
+  if (type && g_file_info_get_file_type(type.get()) == G_FILE_TYPE_DIRECTORY && depth < 64) {
+    GError* enumRaw = nullptr;
+    const luciole::GioPtr<GFileEnumerator> walker(g_file_enumerate_children(
+        file, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &enumRaw
+    ));
+    if (!walker) {
+      const auto failure =
+          enumRaw != nullptr ? luciole::fileError(*enumRaw) : FileError{.kind = FileErrorKind::Other, .message = {}};
+      g_clear_error(&enumRaw);
+      luciole::throwFileError(failure.kind, failure.message);
+    }
+    for (;;) {
+      GError* nextRaw = nullptr;
+      const luciole::GioPtr<GFileInfo> child(g_file_enumerator_next_file(walker.get(), cancellable, &nextRaw));
+      if (nextRaw != nullptr) {
+        const auto failure = luciole::fileError(*nextRaw);
+        g_error_free(nextRaw);
+        luciole::throwFileError(failure.kind, failure.message);
+      }
+      if (!child) {
+        break;
+      }
+      const char* name = g_file_info_get_name(child.get());
+      if (name != nullptr && *name != '\0') {
+        const luciole::GioPtr<GFile> childFile(g_file_get_child(file, name));
+        deleteTreeGFile(childFile.get(), cancellable, depth + 1);
+      }
+    }
+    GError* closeRaw = nullptr;
+    g_file_enumerator_close(walker.get(), cancellable, &closeRaw);
+    g_clear_error(&closeRaw);
+  }
+  g_clear_error(&typeRaw);
+  GError* raw = nullptr;
+  const gboolean removed = g_file_delete(file, cancellable, &raw);
+  if (removed == FALSE) {
+    if (raw != nullptr) {
+      const auto failure = luciole::fileError(*raw);
+      g_error_free(raw);
+      luciole::throwFileError(failure.kind, failure.message);
+    }
+    luciole::throwFileError(FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-delete-item"));
+  }
+}

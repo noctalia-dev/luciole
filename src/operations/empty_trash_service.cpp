@@ -431,6 +431,7 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
           }
           const auto& target = (*targets)[index];
           auto& result = results[index];
+          const bool pinned = outsideTrash || target.location.isNative();
           try {
             if (outsideTrash && !target.location.isNative()) {
               if (target.identity != queryTrashItem(target.location, token).identity()) {
@@ -465,15 +466,15 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
             // Pin the confirmed item before checking it, so a later swap at its path is detected.
             Fd parent;
             std::string name;
-            struct stat pinned{};
-            if (outsideTrash) {
+            struct stat pinnedStat{};
+            if (pinned) {
               const std::filesystem::path path(*target.location.nativePath());
               name = path.filename().native();
               parent = transfer::opened(::open(path.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-              pinned = transfer::info(parent.get(), name);
+              pinnedStat = transfer::info(parent.get(), name);
             }
             if (target.identity != queryTrashItem(target.location, token).identity()
-                || (outsideTrash && !sameIdentity(pinned, transfer::info(parent.get(), name)))) {
+                || (pinned && !sameIdentity(pinnedStat, transfer::info(parent.get(), name)))) {
               result.outcome = EmptyTrashOutcome::Failed;
               result.error = FileError{
                   .kind = FileErrorKind::Changed,
@@ -483,8 +484,8 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
               if (token.cancelled()) {
                 break;
               }
-              if (outsideTrash) {
-                if (S_ISDIR(pinned.st_mode) && std::ranges::any_of(configured, &MountConfiguration::automount)) {
+              if (pinned) {
+                if (S_ISDIR(pinnedStat.st_mode) && std::ranges::any_of(configured, &MountConfiguration::automount)) {
                   const auto pinnedLocation =
                       Location::fromPath((std::filesystem::path(descriptorPath(parent.get())) / name).native());
                   if (const auto childMount = automountInside(pinnedLocation, configured)) {
@@ -500,6 +501,7 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
                 try {
                   removeTree(parent.get(), name, parent.get());
                   result.outcome = EmptyTrashOutcome::Deleted;
+                  removePhysicalTrashInfo(target.location);
                 } catch (const std::exception&) {
                   result.error = currentFileError();
                   result.outcome = EmptyTrashOutcome::Unconfirmed;

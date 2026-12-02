@@ -71,6 +71,50 @@ namespace {
   private:
     GlibPollSource m_source;
   };
+  // The provider branch trashes into the real home Trash; these helpers let it detect a missing
+  // trash service and remove only entries whose Path= points into this suite's temp roots.
+  bool trashAvailable() {
+    char* probeRoot = g_dir_make_tmp("luciole-restore-probe-XXXXXX", nullptr);
+    if (probeRoot == nullptr) {
+      return false;
+    }
+    const fs::path root(probeRoot);
+    write(root / "probe", "probe");
+    GError* error = nullptr;
+    const bool ok =
+        g_file_trash(luciole::gioFile(luciole::Location::fromPath((root / "probe").native())).get(), nullptr, &error);
+    g_clear_error(&error);
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    return ok;
+  }
+  void purgeSuiteTrash() {
+    const fs::path dataDir = fs::path(g_get_user_data_dir()) / "Trash";
+    std::string tmpPrefix(g_get_tmp_dir());
+    while (tmpPrefix.size() > 1 && tmpPrefix.ends_with('/')) {
+      tmpPrefix.pop_back();
+    }
+    tmpPrefix += "/luciole-restore";
+    std::error_code ec;
+    for (fs::directory_iterator it(dataDir / "info", fs::directory_options::skip_permission_denied, ec);
+         !ec && it != fs::directory_iterator{}; it.increment(ec)) {
+      std::ifstream file(it->path());
+      std::string line;
+      std::string original;
+      while (std::getline(file, line)) {
+        if (line.starts_with("Path=")) {
+          original = line.substr(5);
+        }
+      }
+      file.close();
+      if (!original.starts_with(tmpPrefix)) {
+        continue;
+      }
+      const std::string leaf = it->path().filename().native();
+      fs::remove(dataDir / "info" / leaf, ec);
+      fs::remove(dataDir / "files" / (leaf.ends_with(".trashinfo") ? leaf.substr(0, leaf.size() - 10) : leaf), ec);
+    }
+  }
   void trash(const fs::path& path) {
     GError* error = nullptr;
     const bool result =
@@ -390,7 +434,15 @@ namespace {
     write(
         trashRoot / "info" / "note.txt.trashinfo", "[Trash Info]\nPath=sub/note.txt\nDeletionDate=2026-01-02T03:04:05\n"
     );
-    auto entries = pump.listing(luciole::Location::fromPath(trashRoot / "files"));
+    luciole::DirectorySession session;
+    session.open(luciole::Location::fromPath(trashRoot / "files"));
+    pump.until([&] { return session.snapshot().status != luciole::DirectoryStatus::Loading; });
+    TEST_CHECK(session.snapshot().status == luciole::DirectoryStatus::Ready);
+    pump.until([&] {
+      const auto& listing = session.snapshot().entries;
+      return !listing.empty() && listing.front().trashInfo().original.has_value();
+    });
+    auto entries = session.snapshot().entries;
     TEST_CHECK(entries.size() == 1);
     const auto& entry = entries.front();
     TEST_CHECK(entry.trashInfo().original == luciole::Location::fromPath((fixture.root / "sub/note.txt").native()));
@@ -427,6 +479,7 @@ namespace {
     }));
     fs::permissions(shm / "target", fs::perms::owner_all, ec);
     TEST_CHECK(fs::is_empty(shm / "target", ec));
+    fs::permissions(shm / "target", fs::perms::owner_read | fs::perms::owner_exec, ec);
     write(fixture.root / "kept.txt", "kept body");
     trash(fixture.root / "kept.txt");
     const auto kept = pump.trashed(fixture.root / "kept.txt");
@@ -443,12 +496,74 @@ namespace {
     TEST_CHECK(read(shm / "open/kept.txt") == "kept body");
     fs::remove_all(shm, ec);
   }
+  // The permanent-delete offer must remove folders too; a non-empty trashed folder replaced via
+  // the offer used to survive silently.
+  void folderPermanentDeleteOffer(Pump& pump) {
+    std::error_code ec;
+    const fs::path shm = "/dev/shm/luciole-restore-folder-" + std::to_string(::getpid());
+    fs::remove_all(shm, ec);
+    const Fixture fixture;
+    fs::create_directories(fixture.root / "fardir" / "deep");
+    write(fixture.root / "fardir" / "deep" / "a.txt", "nested body");
+    write(fixture.root / "fardir" / "a.txt", "top body");
+    trash(fixture.root / "fardir");
+    const auto entry = pump.trashed(fixture.root / "fardir");
+    fs::create_directories(shm / "locked", ec);
+    fs::permissions(shm / "locked", fs::perms::owner_read | fs::perms::owner_exec, ec);
+    luciole::RestoreService service;
+    TEST_CHECK(service.move({entry.location()}, luciole::Location::fromPath((shm / "locked").native())));
+    pump.until([&] { return service.conflict().has_value() || !service.busy(); });
+    TEST_CHECK(service.conflict() && service.conflict()->permanentDeleteOffer);
+    TEST_CHECK(service.resolve(service.conflict()->id, C::Replace));
+    pump.done(service);
+    TEST_CHECK(service.results().front().outcome == O::Failed);
+    fs::permissions(shm / "locked", fs::perms::owner_all, ec);
+    TEST_CHECK(fs::is_empty(shm / "locked", ec));
+    const auto remaining = pump.listing(luciole::Location::trash());
+    TEST_CHECK(std::ranges::none_of(remaining, [&](const auto& item) {
+      return item.trashInfo().original == luciole::Location::fromPath((fixture.root / "fardir").native());
+    }));
+    fs::remove_all(shm, ec);
+  }
+  // A cancelled boundary copy must leave no half-written destination behind; the item stays in Trash.
+  void copyCancellationKeepsTrashItem(Pump& pump) {
+    std::error_code ec;
+    const fs::path shm = "/dev/shm/luciole-restore-cancel-" + std::to_string(::getpid());
+    fs::remove_all(shm, ec);
+    const Fixture fixture;
+    {
+      std::ofstream out(fixture.root / "bulk.bin");
+      const std::string block(1 << 20, 'x');
+      for (int chunk = 0; chunk < 512; ++chunk) {
+        out << block;
+      }
+    }
+    trash(fixture.root / "bulk.bin");
+    const auto entry = pump.trashed(fixture.root / "bulk.bin");
+    fs::create_directories(shm / "open", ec);
+    luciole::RestoreService service;
+    TEST_CHECK(service.move({entry.location()}, luciole::Location::fromPath((shm / "open").native())));
+    service.cancel();
+    pump.done(service);
+    TEST_CHECK(service.results().front().outcome != O::Restored);
+    TEST_CHECK(fs::is_empty(shm / "open", ec));
+    const auto remaining = pump.listing(luciole::Location::trash());
+    TEST_CHECK(std::ranges::any_of(remaining, [&](const auto& item) {
+      return item.trashInfo().original == luciole::Location::fromPath((fixture.root / "bulk.bin").native());
+    }));
+    fs::remove_all(shm, ec);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
   try {
     Pump pump;
     if (argc == 2 && std::string_view(argv[1]) == "--provider") {
+      if (!trashAvailable()) {
+        std::println("restore-service: no GVfs trash service available, skipping provider checks");
+        return 77;
+      }
+      purgeSuiteTrash();
       ordinaryRestore(pump);
       moveToChosenFolder(pump);
       moveGuards(pump);
@@ -457,6 +572,9 @@ int main(int argc, char** argv) {
       failuresAndCancellation(pump);
       physicalTrashRestore(pump);
       crossDeviceRestore(pump);
+      folderPermanentDeleteOffer(pump);
+      copyCancellationKeepsTrashItem(pump);
+      purgeSuiteTrash();
     } else {
       TEST_CHECK(argc == 1);
       guardsAndUnavailable(pump);

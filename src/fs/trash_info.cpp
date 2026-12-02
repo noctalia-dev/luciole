@@ -1,12 +1,19 @@
 #include "fs/trash_info.h"
 
+#include "fs/cancel_token.h"
 #include "fs/filename.h"
 #include "fs/gio_interop.h"
+#include "fs/system_mounts.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <set>
+#include <string>
 #include <string_view>
+#include <sys/stat.h>
+#include <unistd.h>
 
 luciole::TrashInfo luciole::readTrashInfo(GFileInfo* info) {
   TrashInfo result;
@@ -35,6 +42,9 @@ std::string luciole::trashOriginalParentText(const TrashInfo& info) {
 }
 
 namespace {
+  bool scanAcceptsTrashName(std::string_view name) {
+    return name == ".Trash-" + std::to_string(static_cast<unsigned long>(::geteuid()));
+  }
   bool isTrashDirectoryName(std::string_view name) {
     if (name == ".Trash") {
       return true;
@@ -105,13 +115,12 @@ void luciole::removePhysicalTrashInfo(const Location& source) {
   if (!dirs) {
     return;
   }
-  const auto path = uriPath(source);
-  const std::string_view name = path ? uriLeaf(*path) : std::string_view{};
-  if (name.empty()) {
+  const auto name = source.basename();
+  if (!name || name->empty()) {
     return;
   }
   GError* raw = nullptr;
-  g_file_delete(gioFile(dirs->infoDir.child(std::string(name) + ".trashinfo")).get(), nullptr, &raw);
+  g_file_delete(gioFile(dirs->infoDir.child(*name + ".trashinfo")).get(), nullptr, &raw);
   g_clear_error(&raw);
 }
 
@@ -151,4 +160,116 @@ luciole::readPhysicalTrashInfo(const PhysicalTrashFolders& folders, const std::s
     return std::nullopt;
   }
   return result;
+}
+
+namespace {
+  // Filesystems that hold no user files; their trash is nobody's to list.
+  bool scannableFilesystem(const std::string& type) {
+    static const std::set<std::string> kSkip{
+        "autofs",     "binfmt_misc", "bpf",       "cgroup",   "cgroup2", "configfs", "debugfs", "devpts", "devtmpfs",
+        "efivarfs",   "fusectl",     "hugetlbfs", "mqueue",   "nsfs",    "overlay",  "proc",    "pstore", "ramfs",
+        "rpc_pipefs", "securityfs",  "selinuxfs", "squashfs", "sysfs",   "tmpfs",    "tracefs",
+    };
+    return !kSkip.contains(type);
+  }
+  // Hidden folders and symlinks are never entered, huge trees like /home will be limited.
+  void walkTrashDirs(
+      const std::filesystem::path& dir, std::size_t depth, std::size_t maxDepth, std::size_t& budget,
+      std::vector<std::filesystem::path>& found, const luciole::CancelToken* token
+  ) {
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, ec);
+         !ec && it != std::filesystem::directory_iterator{}; it.increment(ec)) {
+      if (budget == 0 || (token != nullptr && token->cancelled())) {
+        return;
+      }
+      const std::filesystem::path name = it->path().filename();
+      if (it->is_symlink(ec) || ec || !it->is_directory(ec) || ec) {
+        continue;
+      }
+      // The scan feeds Trash and Empty Trash, so it must only ever discover the current
+      // user's folders; uid-mapped shares can carry another user's .Trash-<uid>.
+      if (scanAcceptsTrashName(name.native())) {
+        std::error_code filesEc;
+        if (std::filesystem::is_directory(it->path() / "files", filesEc) && !filesEc) {
+          found.push_back(it->path());
+        }
+        continue;
+      }
+      if (!name.native().starts_with('.') && depth < maxDepth) {
+        --budget;
+        walkTrashDirs(it->path(), depth + 1, maxDepth, budget, found, token);
+      }
+    }
+  }
+} // namespace
+
+std::vector<luciole::Location>
+luciole::boundaryTrashFoldersUnder(const std::filesystem::path& root, std::size_t maxDepth) {
+  std::size_t budget = 20000;
+  std::vector<std::filesystem::path> dirs;
+  walkTrashDirs(root, 0, maxDepth, budget, dirs, nullptr);
+  std::vector<Location> found;
+  found.reserve(dirs.size());
+  for (const auto& dir : dirs) {
+    found.push_back(Location::fromPath(dir.native()));
+  }
+  return found;
+}
+std::vector<luciole::Location> luciole::boundaryTrashFolders(const CancelToken& token, std::size_t maxDepth) {
+  // LUCIOLE_TRASH_BOUNDARY: "off" disables the scan
+  // "roots:a:b" scans exactly those fixture roots instead of mountinfo.
+  const char* setting = std::getenv("LUCIOLE_TRASH_BOUNDARY");
+  const std::string_view value = setting != nullptr ? std::string_view(setting) : std::string_view();
+  if (value == "off") {
+    return {};
+  }
+  std::vector<Location> found;
+  if (value.starts_with("roots:")) {
+    std::string_view roots = value.substr(std::strlen("roots:"));
+    while (!roots.empty()) {
+      const auto sep = roots.find(':');
+      const auto part = roots.substr(0, sep);
+      if (!part.empty()) {
+        for (const auto& dir : boundaryTrashFoldersUnder(std::filesystem::path(part), maxDepth)) {
+          found.push_back(dir);
+        }
+      }
+      if (sep == std::string_view::npos) {
+        break;
+      }
+      roots.remove_prefix(sep + 1);
+    }
+    return found;
+  }
+  std::set<std::string> visited;
+  std::set<std::pair<std::uint64_t, std::uint64_t>> seenFolders;
+  for (const auto& mount : readMountedFilesystems()) {
+    if (token.cancelled()) {
+      break;
+    }
+    // "/" and /run hold no boundary trash worth walking; the hidden-folder rule keeps GVfs's home trash out.
+    if (!scannableFilesystem(mount.type)
+        || mount.path == "/"
+        || mount.path.starts_with("/run")
+        || mount.path.starts_with("/snap")
+        || !visited.insert(mount.path).second) {
+      continue;
+    }
+    std::size_t budget = 20000;
+    std::vector<std::filesystem::path> dirs;
+    walkTrashDirs(mount.path, 0, maxDepth, budget, dirs, &token);
+    for (const auto& dir : dirs) {
+      // One subvolume mounted at several paths is one trash folder; dedupe by identity, not path.
+      struct stat st{};
+      if (::stat(dir.c_str(), &st) == 0
+          && S_ISDIR(st.st_mode)
+          && !seenFolders.emplace(static_cast<std::uint64_t>(st.st_dev), static_cast<std::uint64_t>(st.st_ino))
+                  .second) {
+        continue;
+      }
+      found.push_back(Location::fromPath(dir.native()));
+    }
+  }
+  return found;
 }

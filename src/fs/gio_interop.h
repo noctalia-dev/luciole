@@ -26,6 +26,8 @@ namespace luciole {
   FileType fileType(GFileType type);
   // Providers may omit the separate boolean when their type already describes the item.
   bool readIsSymlink(GFileInfo* info);
+  // Deletes the item and its whole content, children first, symlinks never followed. Throws on failure.
+  void deleteTreeGFile(GFile* file, GCancellable* cancellable, unsigned depth = 0);
   // Typed attribute reads; absent or differently typed attributes are null. One name lookup each.
   const char* infoString(GFileInfo* info, const char* attribute);
   std::optional<bool> infoBoolean(GFileInfo* info, const char* attribute);

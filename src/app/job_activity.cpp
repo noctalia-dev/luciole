@@ -605,7 +605,7 @@ namespace {
       }
       if (!job.running()) {
         for (const auto& result : snapshot.results) {
-          if (result.outcome == luciole::TrashOutcome::Trashed) {
+          if (result.outcome == luciole::TrashOutcome::Trashed || result.outcome == luciole::TrashOutcome::Deleted) {
             ++counts.done;
           } else if (result.outcome == luciole::TrashOutcome::Failed) {
             ++counts.failed;
@@ -615,8 +615,11 @@ namespace {
           if (details) {
             report.add(
                 itemName(result.source),
-                result.outcome == luciole::TrashOutcome::Trashed ? i18n::tr("app.job-activity.trashed")
-                                                                 : i18n::tr("app.job-activity.not-trashed"),
+                result.outcome == luciole::TrashOutcome::Trashed
+                    ? i18n::tr("app.job-activity.trashed")
+                    : (result.outcome == luciole::TrashOutcome::Deleted
+                           ? i18n::tr("app.job-activity.deleted-permanently")
+                           : i18n::tr("app.job-activity.not-trashed")),
                 result.error
             );
           }

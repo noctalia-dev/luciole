@@ -6,7 +6,9 @@
 #include "fs/posix_fd.h"
 #include "fs/system_mounts.h"
 #include "fs/transfer_types.h"
+#include "fs/trash_info.h"
 #include "i18n/i18n.h"
+#include "operations/conflict_gate.h"
 
 #include <array>
 #include <atomic>
@@ -74,8 +76,9 @@ namespace {
   }
   // GLib refuses per-mount Trash on system-internal or subvolume mounts and on filesystems that cannot
   // host or prove a .Trash-uid folder (nested subvolumes, ntfs-3g, CIFS, GVfs FUSE mounts). Staging an
-  // item into a trash directory replicates the on-disk shape GLib writes: the info file is reserved
-  // with O_EXCL and complete before the payload lands. Only a rename on the same storage succeeds.
+  // item into a trash directory uses the freedesktop .Trash-<uid> shape with Path= relative to the
+  // boundary folder (GLib itself only writes this layout for volume-root trashes). The info file is
+  // reserved with O_EXCL and complete before the payload lands. Only a rename on the same storage.
   void stageIntoTrash(const Target& target, const std::string& root, const std::string& original, bool* crossDevice) {
     struct stat pinned{};
     if (::fstat(target.item.get(), &pinned) != 0) {
@@ -101,6 +104,13 @@ namespace {
         luciole::throwErrno(errno);
       }
     }
+    // A world-writable mount root could hold a planted .Trash-<uid> (symlink or foreign owner)
+    // that redirects the reservation; the folder must be our own real directory.
+    struct stat trashStat{};
+    if (::lstat(root.c_str(), &trashStat) != 0 || !S_ISDIR(trashStat.st_mode) || trashStat.st_uid != ::geteuid()) {
+      releaseTrashDirs();
+      luciole::throwErrno(EACCES);
+    }
     const auto infoFd = ::open((root + "/info").c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
     if (infoFd < 0) {
       const auto code = errno;
@@ -116,77 +126,87 @@ namespace {
     }
     const luciole::Fd filesDirectory(filesFd);
     std::string base = target.name;
-    std::string candidate;
-    std::string infoName;
-    luciole::Fd reservation;
-    for (int index = 1;;) {
-      candidate = uniqueTrashName(base, index);
-      infoName = candidate + ".trashinfo";
-      const auto fd = ::openat(infoDirectory.get(), infoName.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
-      if (fd >= 0) {
-        reservation = luciole::Fd(fd);
-        break;
-      }
-      if (errno == ENAMETOOLONG && base.size() > std::string_view(".trashinfo").size()) {
-        base.resize(base.size() - std::string_view(".trashinfo").size());
-        index = 1;
+    // Reserve the .trashinfo exclusively, then rename without replacing: a payload-only clash
+    // (orphan in files/ with no info) retries under the next unique name instead of clobbering.
+    for (int index = 1;; ++index) {
+      const auto candidate = uniqueTrashName(base, index);
+      const auto infoName = candidate + ".trashinfo";
+      const auto rawFd = ::openat(infoDirectory.get(), infoName.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+      if (rawFd < 0) {
+        if (errno == ENAMETOOLONG && base.size() > std::string_view(".trashinfo").size()) {
+          base.resize(base.size() - std::string_view(".trashinfo").size());
+          --index;
+          continue;
+        }
+        if (errno != EEXIST) {
+          luciole::throwErrno(errno);
+        }
         continue;
       }
-      if (errno != EEXIST) {
-        luciole::throwErrno(errno);
+      luciole::Fd reservation(rawFd);
+      char deletionDate[20]{};
+      std::time_t now = std::time(nullptr);
+      struct tm local{};
+      const bool dated = ::localtime_r(&now, &local) != nullptr
+          && std::strftime(deletionDate, sizeof(deletionDate), "%Y-%m-%dT%H:%M:%S", &local) != 0;
+      const luciole::GString escaped(g_uri_escape_string(original.c_str(), "/", FALSE));
+      const std::string contents = dated ? "[Trash Info]\nPath="
+              + std::string(escaped ? escaped.get() : original.c_str())
+              + "\nDeletionDate="
+              + deletionDate
+              + "\n"
+                                         : std::string();
+      bool written = dated;
+      for (std::size_t offset = 0; written && offset < contents.size();) {
+        const auto chunk = ::write(reservation.get(), contents.data() + offset, contents.size() - offset);
+        if (chunk < 0 && errno == EINTR) {
+          continue;
+        }
+        if (chunk <= 0) {
+          written = false;
+          break;
+        }
+        offset += static_cast<std::size_t>(chunk);
       }
-      ++index;
-    }
-    const auto releaseReservation = [&] {
-      reservation.close();
-      ::unlinkat(infoDirectory.get(), infoName.c_str(), 0);
-    };
-    char deletionDate[20]{};
-    std::time_t now = std::time(nullptr);
-    struct tm local{};
-    if (::localtime_r(&now, &local) == nullptr
-        || std::strftime(deletionDate, sizeof(deletionDate), "%Y-%m-%dT%H:%M:%S", &local) == 0) {
-      releaseReservation();
-      releaseTrashDirs();
-      luciole::throwFileError(
-          luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-record-trash-deletion-date")
-      );
-    }
-    const luciole::GString escaped(g_uri_escape_string(original.c_str(), "/", FALSE));
-    const std::string contents = "[Trash Info]\nPath="
-        + std::string(escaped ? escaped.get() : original.c_str())
-        + "\nDeletionDate="
-        + deletionDate
-        + "\n";
-    bool written = true;
-    for (std::size_t offset = 0; offset < contents.size();) {
-      const auto chunk = ::write(reservation.get(), contents.data() + offset, contents.size() - offset);
-      if (chunk < 0 && errno == EINTR) {
-        continue;
-      }
-      if (chunk <= 0) {
+      if (reservation.close() != 0) {
         written = false;
-        break;
       }
-      offset += static_cast<std::size_t>(chunk);
-    }
-    if (reservation.close() != 0) {
-      written = false;
-    }
-    if (!written) {
-      const auto code = errno;
-      releaseReservation();
+      if (!written) {
+        const auto code = errno;
+        ::unlinkat(infoDirectory.get(), infoName.c_str(), 0);
+        releaseTrashDirs();
+        if (!dated) {
+          luciole::throwFileError(
+              luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-record-trash-deletion-date")
+          );
+        }
+        luciole::throwErrno(code);
+      }
+      int code = 0;
+      if (::renameat2(
+              target.parent->directory.get(), target.name.c_str(), filesDirectory.get(), candidate.c_str(),
+              RENAME_NOREPLACE
+          )
+          == 0) {
+        return;
+      }
+      code = errno;
+      if (code == ENOSYS || code == EINVAL) {
+        // Filesystem without NOREPLACE support: plain rename, clashes then surface as EEXIST below.
+        if (::renameat(target.parent->directory.get(), target.name.c_str(), filesDirectory.get(), candidate.c_str())
+            == 0) {
+          return;
+        }
+        code = errno;
+      }
+      ::unlinkat(infoDirectory.get(), infoName.c_str(), 0);
+      if (code == EEXIST) {
+        continue;
+      }
+      *crossDevice = code == EXDEV;
       releaseTrashDirs();
       luciole::throwErrno(code);
     }
-    if (::renameat(target.parent->directory.get(), target.name.c_str(), filesDirectory.get(), candidate.c_str()) == 0) {
-      return;
-    }
-    const auto code = errno;
-    *crossDevice = code == EXDEV;
-    releaseReservation();
-    releaseTrashDirs();
-    luciole::throwErrno(code);
   }
   // Mountinfo encodes spaces and control characters in octal.
   std::string unescapeMountField(std::string_view field) {
@@ -272,9 +292,13 @@ namespace {
     if (const auto top = findTrashTopDir(source); top) {
       std::vector<std::string> roots{*top};
       std::vector<std::string> deeper;
+      const std::size_t topDepth = static_cast<std::size_t>(std::ranges::count(*top, '/'));
       for (auto folder = std::filesystem::path(source).parent_path(); folder.native() != *top;
            folder = folder.parent_path()) {
-        deeper.push_back(folder.native());
+        if (static_cast<std::size_t>(std::ranges::count(folder.native(), '/')) - topDepth
+            <= luciole::kBoundaryTrashDepth) {
+          deeper.push_back(folder.native());
+        }
         if (folder.parent_path() == folder) {
           break;
         }
@@ -375,19 +399,18 @@ namespace {
       );
     }
     luciole::GioPtr<GFileOutputStream> stream(rawStream);
-    const auto releaseReservation = [&] {
+    const luciole::GioPtr<GFile> reservation(infoFile);
+    const auto discardReservation = [&] {
       g_output_stream_close(G_OUTPUT_STREAM(stream.get()), nullptr, nullptr);
       stream.reset();
-      g_file_delete(infoFile, nullptr, nullptr);
-      g_object_unref(infoFile);
-      infoFile = nullptr;
+      g_file_delete(reservation.get(), nullptr, nullptr);
     };
     char deletionDate[20]{};
     std::time_t now = std::time(nullptr);
     struct tm local{};
     if (::localtime_r(&now, &local) == nullptr
         || std::strftime(deletionDate, sizeof(deletionDate), "%Y-%m-%dT%H:%M:%S", &local) == 0) {
-      releaseReservation();
+      discardReservation();
       removeCreatedRemoteDirs(created, luciole::gioCancellable(token));
       luciole::throwFileError(
           luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-record-trash-deletion-date")
@@ -406,13 +429,13 @@ namespace {
         )
         || written != contents.size()
         || !g_output_stream_close(G_OUTPUT_STREAM(stream.get()), luciole::gioCancellable(token), nullptr)) {
-      releaseReservation();
+      discardReservation();
       removeCreatedRemoteDirs(created, luciole::gioCancellable(token));
       luciole::throwFileError(
           luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-write-trash-info")
       );
     }
-    releaseReservation();
+    stream.reset(); // fully written; the payload move now decides whether the info file stays
     const luciole::GioPtr<GFile> destination(g_file_get_child(filesDirectory.get(), candidate.c_str()));
     GError* raw = nullptr;
     const gboolean moved = g_file_move(
@@ -422,6 +445,7 @@ namespace {
     );
     if (!moved) {
       const luciole::GErrorPtr error(raw);
+      g_file_delete(reservation.get(), nullptr, nullptr);
       removeCreatedRemoteDirs(created, luciole::gioCancellable(token));
       if (error) {
         throw luciole::FileErrorException(luciole::fileError(*error));
@@ -465,6 +489,9 @@ namespace {
           && sourceUri.starts_with(ancestorUri)
           && sourceUri[ancestorUri.size()] == '/') {
         original = sourceUri.substr(ancestorUri.size() + 1);
+        if (const luciole::GString unescaped(g_uri_unescape_string(original.c_str(), nullptr)); unescaped) {
+          original = unescaped.get();
+        }
       }
       try {
         stageRemoteIntoTrash(target, ancestor, original, token);
@@ -479,10 +506,22 @@ namespace {
   }
 } // namespace
 
+void luciole::stageRemoteItemIntoTrash(
+    const Location& source, const std::string& name, const Location& ancestor, const std::string& original,
+    const CancelToken& token
+) {
+  stageRemoteIntoTrash(RemoteTarget{.location = source, .name = name}, ancestor, original, token);
+}
+
+void luciole::trashRemoteItemViaFallback(const Location& source, const CancelToken& token) {
+  trashRemoteViaFallback(RemoteTarget{.location = source, .name = source.basename().value_or(std::string{})}, token);
+}
+
 struct luciole::TrashService::State {
   TrashSnapshot snapshot;
   std::shared_ptr<Prepared> prepared;
   CancelToken token;
+  ConflictGate<TransferConflict, TransferConflictChoice> gate;
   std::atomic<std::size_t> completed{0};
   bool active = false;
   std::function<void()> changed;
@@ -491,6 +530,37 @@ struct luciole::TrashService::State {
     if (callback) {
       callback();
     }
+  }
+  bool offerPermanentDeletion(const CancelToken& token, const luciole::Location& location, const std::string& name) {
+    const auto choice = gate.ask(
+        TransferConflict{
+            .id = 0,
+            .source = location,
+            .destination = location,
+            .name = name,
+            .sourceDirectory = false,
+            .destinationDirectory = false,
+            .sourceSize = std::nullopt,
+            .destinationSize = std::nullopt,
+            .sourceModified = std::nullopt,
+            .destinationModified = std::nullopt,
+            .canMerge = false,
+            .canApplyToAll = false,
+            .scopeLabel = {},
+            .permanentDeleteOffer = true,
+            .trashStageFailure = true,
+        },
+        token, [this] { notify(); }
+    );
+    if (choice != TransferConflictChoice::Replace) {
+      return false;
+    }
+    GError* raw = nullptr;
+    if (g_file_delete(gioFile(location).get(), gioCancellable(token), &raw) == FALSE) {
+      g_clear_error(&raw);
+      deleteTreeGFile(gioFile(location).get(), gioCancellable(token), 0);
+    }
+    return true;
   }
   static void launch(const std::shared_ptr<State>& owner, std::move_only_function<Reply(const CancelToken&)> work) {
     owner->active = true;
@@ -538,10 +608,24 @@ std::size_t luciole::TrashService::completed() const { return m_state->completed
 const luciole::TrashSnapshot& luciole::TrashService::snapshot() const { return m_state->snapshot; }
 void luciole::TrashService::cancel() {
   m_state->token.cancel();
+  m_state->gate.wake();
   m_state->prepared.reset();
   if (!busy() && m_state->snapshot.status != TrashStatus::Finished) {
     m_state->snapshot.status = TrashStatus::Cancelled;
   }
+}
+std::optional<luciole::TransferConflict> luciole::TrashService::conflict() const { return m_state->gate.pending(); }
+bool luciole::TrashService::resolve(std::uint64_t id, TransferConflictChoice choice) {
+  return m_state->gate.resolve(id, choice, [&](const TransferConflict&) {
+    if (choice == TransferConflictChoice::Merge || choice == TransferConflictChoice::KeepBoth) {
+      return false;
+    }
+    if (choice == TransferConflictChoice::Cancel) {
+      m_state->token.cancel();
+      return true;
+    }
+    return true;
+  });
 }
 bool luciole::TrashService::prepare(const Location& parent, std::vector<Location> sources) {
   return prepareSources(parent, std::move(sources));
@@ -734,9 +818,19 @@ bool luciole::TrashService::trash() {
               result.outcome = TrashOutcome::Trashed;
             } catch (const std::exception&) {
               failure = currentFileError();
+              if (failure.kind == luciole::FileErrorKind::Unsupported) {
+                if (owner->offerPermanentDeletion(token, target.location, target.name)) {
+                  result.outcome = TrashOutcome::Deleted;
+                } else {
+                  failure = FileError{
+                      .kind = FileErrorKind::Cancelled,
+                      .message = i18n::tr("operations.trash-service.item-kept-in-place")
+                  };
+                }
+              }
             }
           }
-          if (result.outcome != TrashOutcome::Trashed) {
+          if (result.outcome != TrashOutcome::Trashed && result.outcome != TrashOutcome::Deleted) {
             result.error = std::move(failure);
             result.outcome =
                 result.error->kind == FileErrorKind::Cancelled ? TrashOutcome::Cancelled : TrashOutcome::Failed;
@@ -768,9 +862,19 @@ bool luciole::TrashService::trash() {
               result.outcome = TrashOutcome::Trashed;
             } catch (const std::exception&) {
               failure = currentFileError();
+              if (failure.kind == luciole::FileErrorKind::Unsupported) {
+                if (owner->offerPermanentDeletion(token, target.location, target.name)) {
+                  result.outcome = TrashOutcome::Deleted;
+                } else {
+                  failure = FileError{
+                      .kind = FileErrorKind::Cancelled,
+                      .message = i18n::tr("operations.trash-service.item-kept-in-place")
+                  };
+                }
+              }
             }
           }
-          if (result.outcome != TrashOutcome::Trashed) {
+          if (result.outcome != TrashOutcome::Trashed && result.outcome != TrashOutcome::Deleted) {
             result.error = std::move(failure);
             result.outcome =
                 result.error->kind == FileErrorKind::Cancelled ? TrashOutcome::Cancelled : TrashOutcome::Failed;

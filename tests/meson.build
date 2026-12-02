@@ -1,6 +1,9 @@
 # Each test builds tests/<name>_test.cpp (dashes become underscores) with the
 # shared library identity, asset roots and English catalog setup, and links only the modules it exercises.
 gio_env = ['G_DEBUG=fatal-warnings', 'GIO_USE_VFS=local']
+# Unit tests must never scan the real mounts for boundary .Trash folders or empty them.
+trash_off = ['LUCIOLE_TRASH_BOUNDARY=off']
+gio_env += trash_off
 source_root_arg = '-DLUCIOLE_SOURCE_ROOT="' + meson.project_source_root() + '"'
 python = import('python').find_installation('python3')
 # The launcher suite starts its own private bus, never the desktop session bus.
@@ -114,18 +117,30 @@ foreach entry : test_table
     override_options: ['b_ndebug=false'],
   )
   if 'wrapper' in entry
-    test(name, python, args: [entry['wrapper'], exe], timeout: entry.get('timeout', 30), env: entry.get('env', []))
+    test(name, python, args: [entry['wrapper'], exe], timeout: entry.get('timeout', 30), env: entry.get('env', trash_off))
   else
-    test(name, exe, timeout: entry.get('timeout', 30), env: entry.get('env', []))
+    test(name, exe, timeout: entry.get('timeout', 30), env: entry.get('env', trash_off))
   endif
   if name in without_rename_flags
     test(name + '-without-rename-flags', exe,
       timeout: entry.get('timeout', 30),
-      env: entry.get('env', []) + ['LD_PRELOAD=' + rename_flags_unsupported.full_path()],
+      env: entry.get('env', trash_off) + ['LD_PRELOAD=' + rename_flags_unsupported.full_path()],
       depends: rename_flags_unsupported,
     )
   endif
 endforeach
+
+# Provider path of the restore suite (real GVfs Trash) without the local-VFS override; it exits
+# with 77 (meson skip) when the session has no trash service.
+restore_provider_exe = executable('restore-service-provider-test',
+  'library_test_setup.cpp',
+  'restore_service_test.cpp',
+  dependencies: [operations_dep, event_loop_dep, noctalia_ui_dep, gio],
+  cpp_args: [source_root_arg],
+  override_options: ['b_ndebug=false'],
+)
+test('restore-service-provider', restore_provider_exe,
+  args: ['--provider'], timeout: 120, env: trash_off)
 
 test('headless-cli', python,
   args: [files('cli_test.py'), app, meson.project_version()],

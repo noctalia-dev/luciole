@@ -8,7 +8,6 @@
 #include "operations/trash_item.h"
 
 #include <atomic>
-#include <filesystem>
 #include <set>
 #include <unistd.h>
 
@@ -102,19 +101,19 @@ struct luciole::RestoreService::State {
       const Location& destination, const TrashItemInfo& existing) {
     const auto choice = owner->gate.ask(
         TransferConflict{
-            0,
-            entry.location(),
-            destination,
-            destination.displayName().value_or(std::string{}),
-            entry.type == FileType::Directory,
-            existing.type == FileType::Directory,
-            entry.size,
-            existing.size,
-            entry.modifiedSeconds,
-            existing.modified,
-            false,
-            false,
-            {}
+            .id = 0,
+            .source = entry.location(),
+            .destination = destination,
+            .name = destination.displayName().value_or(std::string{}),
+            .sourceDirectory = entry.type == FileType::Directory,
+            .destinationDirectory = existing.type == FileType::Directory,
+            .sourceSize = entry.size,
+            .destinationSize = existing.size,
+            .sourceModified = entry.modifiedSeconds,
+            .destinationModified = existing.modified,
+            .canMerge = false,
+            .canApplyToAll = false,
+            .scopeLabel = {},
         },
         token, [&owner] { notify(owner); }
     );
@@ -127,21 +126,22 @@ struct luciole::RestoreService::State {
     const auto source = entry.location();
     const auto choice = owner->gate.ask(
         TransferConflict{
-            0,
-            source,
-            destination,
-            entry.name.empty() ? entry.location().displayName().value_or(i18n::tr("operations.restore-service.item"))
-                               : entry.displayName(),
-            entry.type == FileType::Directory,
-            false,
-            entry.size,
-            std::nullopt,
-            entry.modifiedSeconds,
-            std::nullopt,
-            false,
-            false,
-            {},
-            true
+            .id = 0,
+            .source = source,
+            .destination = destination,
+            .name = entry.name.empty()
+                ? entry.location().displayName().value_or(i18n::tr("operations.restore-service.item"))
+                : entry.displayName(),
+            .sourceDirectory = entry.type == FileType::Directory,
+            .destinationDirectory = false,
+            .sourceSize = entry.size,
+            .destinationSize = std::nullopt,
+            .sourceModified = entry.modifiedSeconds,
+            .destinationModified = std::nullopt,
+            .canMerge = false,
+            .canApplyToAll = false,
+            .scopeLabel = {},
+            .permanentDeleteOffer = true,
         },
         token, [&owner] { notify(owner); }
     );
@@ -149,10 +149,9 @@ struct luciole::RestoreService::State {
       return false;
     }
     GError* raw = nullptr;
-    const gboolean removed = g_file_delete(gioFile(source).get(), gioCancellable(token), &raw);
-    const GErrorPtr removeError(raw);
-    if (removed == FALSE) {
-      return false;
+    if (g_file_delete(gioFile(source).get(), gioCancellable(token), &raw) == FALSE) {
+      g_clear_error(&raw);
+      deleteTreeGFile(gioFile(source).get(), gioCancellable(token), 0);
     }
     removePhysicalTrashInfo(source);
     return true;

@@ -22,6 +22,7 @@
 #include "core/deferred_call.h"
 #include "fs/archive_type.h"
 #include "fs/entry_access.h"
+#include "fs/trash_info.h"
 #include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "platform/terminal_launcher.h"
@@ -243,7 +244,8 @@ std::vector<ContextMenuControlEntry> MenuController::itemMenuEntries(const lucio
   const auto* single = one ? model.entry(request.targets.front().id) : nullptr;
   const auto singleLocation = single ? std::optional(single->location()) : std::nullopt;
   const bool singleFolder = single != nullptr && single->isFolderLink();
-  const bool trash = request.targets.front().location.isTrash();
+  const auto& firstTarget = request.targets.front().location;
+  const bool trash = firstTarget.isTrash() || luciole::isPhysicalTrashItem(firstTarget);
 
   add(Action::Open);
   if (singleFolder && !single->symlink && singleLocation->administratorLocation()) {

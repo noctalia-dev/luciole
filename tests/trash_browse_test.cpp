@@ -193,11 +193,26 @@ namespace {
     pump.ready(browser);
     TEST_CHECK(browser.model().snapshot().location == luciole::Location::trash());
   }
+  void removesInfoUnderRawNames() {
+    std::error_code ec;
+    const fs::path root = "/dev/shm/luciole-browse-" + std::to_string(::getpid());
+    fs::remove_all(root, ec);
+    fs::create_directories(root / ".Trash-1000" / "files", ec);
+    fs::create_directories(root / ".Trash-1000" / "info", ec);
+    const std::string leaf = "my note ä.txt";
+    std::ofstream(root / ".Trash-1000" / "files" / leaf) << "body";
+    std::ofstream((root / ".Trash-1000" / "info" / leaf).native() + ".trashinfo") << "[Trash Info]\n";
+    luciole::removePhysicalTrashInfo(luciole::Location::fromPath((root / ".Trash-1000" / "files" / leaf).native()));
+    TEST_CHECK(!fs::exists(root / ".Trash-1000" / "info" / (leaf + ".trashinfo"), ec));
+    TEST_CHECK(fs::exists(root / ".Trash-1000" / "files" / leaf, ec));
+    fs::remove_all(root, ec);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
   try {
     metadataAndPresentation();
+    removesInfoUnderRawNames();
     if (argc == 2 && std::string_view(argv[1]) == "--uri-stress") {
       concurrentTrashLocations();
     } else if (argc == 2 && std::string_view(argv[1]) == "--provider") {

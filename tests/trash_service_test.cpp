@@ -8,6 +8,7 @@
 #include "test_check.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -93,6 +94,8 @@ namespace {
       TEST_CHECK(service.trash());
       until([&] { return !service.busy(); });
       TEST_CHECK(service.snapshot().status == luciole::TrashStatus::Finished);
+      TEST_CHECK(!service.conflict());
+      TEST_CHECK(!service.resolve(1, luciole::TransferConflictChoice::Replace));
     }
 
   private:
@@ -298,15 +301,39 @@ namespace {
       TEST_CHECK(service.prepare(std::move(sources)));
       pump.until([&] { return !service.busy(); });
       TEST_CHECK(service.canTrash());
-      pump.trash(service);
-      TEST_CHECK(service.completed() == 5 && std::ranges::all_of(service.snapshot().results, [](const auto& item) {
-                   return item.outcome == luciole::TrashOutcome::Failed
-                       && item.error
-                       && item.error->kind == luciole::FileErrorKind::Unsupported;
-                 }));
+      TEST_CHECK(service.trash());
+      // Replace removes for good (file and folder, recursively); Keep leaves the rest in place.
+      const std::array answers{
+          luciole::TransferConflictChoice::Replace, luciole::TransferConflictChoice::Replace,
+          luciole::TransferConflictChoice::Skip, luciole::TransferConflictChoice::Skip,
+          luciole::TransferConflictChoice::Skip
+      };
+      std::uint64_t lastOffer = 0;
+      for (std::size_t answered = 0; answered < 5; ++answered) {
+        pump.until([&] {
+          const auto pending = service.conflict();
+          return (pending && pending->id != lastOffer) || !service.busy();
+        });
+        const auto offer = service.conflict();
+        if (!offer || offer->id == lastOffer) {
+          break;
+        }
+        lastOffer = offer->id;
+        TEST_CHECK(offer->trashStageFailure);
+        TEST_CHECK(service.resolve(offer->id, answers[answered]));
+      }
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.completed() == 5);
+      const auto& results = service.snapshot().results;
       TEST_CHECK(
-          read(box / "note1.txt") == "shm1"
-          && read(box / "inner1/child") == "nested"
+          results[0].outcome == luciole::TrashOutcome::Deleted && results[1].outcome == luciole::TrashOutcome::Deleted
+      );
+      TEST_CHECK(std::all_of(results.begin() + 2, results.end(), [](const auto& item) {
+        return item.outcome == luciole::TrashOutcome::Cancelled;
+      }));
+      TEST_CHECK(
+          !fs::exists(box / "note1.txt")
+          && !fs::exists(box / "inner1")
           && fs::is_symlink(box / "link1")
           && read(box / "same1") == "one1"
           && read(pair / "same1") == "two1"
@@ -338,7 +365,7 @@ namespace {
         && !fs::exists(box / "link2")
         && !fs::exists(box / "same2")
         && !fs::exists(pair / "same2")
-        && fs::exists(box / "note1.txt")
+        && !fs::exists(box / "note1.txt")
     );
     TEST_CHECK(read(mountTrash / "files" / "note2.txt") == "shm2");
     TEST_CHECK(read(mountTrash / "files/inner2/child") == "nested");
@@ -551,18 +578,135 @@ void remoteSelectionsStageServerSide(const Fixture& fixture, Pump& pump) {
   pump.until([&] { return !service.busy(); });
   TEST_CHECK(service.snapshot().status == luciole::TrashStatus::Ready && service.canTrash());
   TEST_CHECK(service.trash());
+  std::uint64_t lastOffer = 0;
+  for (std::size_t answered = 0; answered < sources.size(); ++answered) {
+    pump.until([&] {
+      const auto pending = service.conflict();
+      return (pending && pending->id != lastOffer) || !service.busy();
+    });
+    const auto offer = service.conflict();
+    if (!offer || offer->id == lastOffer) {
+      break;
+    }
+    lastOffer = offer->id;
+    TEST_CHECK(service.resolve(offer->id, luciole::TransferConflictChoice::Skip));
+  }
   pump.until([&] { return !service.busy(); });
   const auto& snapshot = service.snapshot();
   TEST_CHECK(snapshot.results.size() == 2);
   TEST_CHECK(std::ranges::all_of(snapshot.results, [](const auto& result) {
-    return result.outcome == luciole::TrashOutcome::Failed;
+    return result.outcome == luciole::TrashOutcome::Failed || result.outcome == luciole::TrashOutcome::Cancelled;
   }));
+}
+
+// Server-side staging must leave payload AND info behind on success; a payload without an
+// info file is unrecoverable and was the review's blocker.
+void remoteStagingKeepsTrashInfo() {
+  std::error_code ec;
+  const auto staging = fs::path("/dev/shm/luciole-stage-" + std::to_string(::getpid()));
+  fs::remove_all(staging, ec);
+  fs::create_directories(staging / "sub");
+  write(staging / "sub" / "pay load.txt", "stage body");
+  luciole::CancelToken token;
+  luciole::stageRemoteItemIntoTrash(
+      luciole::Location::fromPath((staging / "sub" / "pay load.txt").native()), "pay load.txt",
+      luciole::Location::fromPath(staging.native()), "sub/pay load.txt", token
+  );
+  const auto trash = staging / ".Trash-1000";
+  TEST_CHECK(read(trash / "files" / "pay load.txt") == "stage body");
+  const auto info = read(trash / "info" / "pay load.txt.trashinfo");
+  TEST_CHECK(info.find("[Trash Info]") != std::string::npos);
+  TEST_CHECK(info.find("Path=sub/pay%20load.txt") != std::string::npos);
+  fs::remove_all(staging, ec);
+}
+// The network candidate chain must walk to the topmost boundary that accepts the rename and record
+// Path= relative to it, escaped once (URI leaves arrive percent-encoded).
+void remoteFallbackChainStagesAtTopmostBoundary() {
+  std::error_code ec;
+  const auto mountTrash = fs::path("/dev/shm/.Trash-" + std::to_string(::geteuid()));
+  const auto base = fs::path("/dev/shm/luciole-fallback-" + std::to_string(::getpid()));
+  fs::remove_all(base, ec);
+  fs::remove_all(mountTrash, ec);
+  fs::create_directories(base / "share" / "sub");
+  write(base / "share" / "sub" / "pay load.txt", "chain body");
+  luciole::CancelToken token;
+  luciole::trashRemoteItemViaFallback(
+      luciole::Location::fromPath((base / "share" / "sub" / "pay load.txt").native()), token
+  );
+  TEST_CHECK(read(mountTrash / "files" / "pay load.txt") == "chain body");
+  const auto info = read(mountTrash / "info" / "pay load.txt.trashinfo");
+  TEST_CHECK(
+      info.find("Path=luciole-fallback-" + std::to_string(::getpid()) + "/share/sub/pay%20load.txt")
+      != std::string::npos
+  );
+  fs::remove_all(base, ec);
+  fs::remove_all(mountTrash, ec);
+}
+// Staging must stop at the scan depth: a folder deeper than the Trash view reaches would hide the
+// item, so the chain offers permanent deletion instead of staging there.
+void stagingNeverDeeperThanScan(const Fixture& fixture, Pump& pump) {
+  (void)fixture;
+  std::error_code ec;
+  const std::string uid = ".Trash-" + std::to_string(::geteuid());
+  const auto deep = fs::path("/dev/shm/luciole-depth-" + std::to_string(::getpid()));
+  fs::remove_all(deep, ec);
+  fs::remove_all(fs::path("/dev/shm") / uid, ec);
+  fs::create_directories(deep / "a" / "b" / "c" / "d" / "e");
+  write(deep / "a" / "b" / "c" / "d" / "e" / "f.txt", "deep body");
+  // Block the mount root and every candidate inside the scan depth; depth 4 is not a candidate.
+  write(fs::path("/dev/shm") / uid, "block");
+  write(deep / uid, "block");
+  write(deep / "a" / uid, "block");
+  write(deep / "a" / "b" / uid, "block");
+  luciole::TrashService service;
+  TEST_CHECK(service.prepare({luciole::Location::fromPath((deep / "a" / "b" / "c" / "d" / "e" / "f.txt").native())}));
+  pump.until([&] { return service.snapshot().status == luciole::TrashStatus::Ready; });
+  TEST_CHECK(service.trash());
+  pump.until([&] { return service.conflict().has_value() || !service.busy(); });
+  TEST_CHECK(service.conflict() && service.conflict()->trashStageFailure);
+  TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Skip));
+  pump.until([&] { return !service.busy(); });
+  TEST_CHECK(service.snapshot().results.front().outcome == luciole::TrashOutcome::Cancelled);
+  TEST_CHECK(read(deep / "a" / "b" / "c" / "d" / "e" / "f.txt") == "deep body");
+  TEST_CHECK(!fs::exists(deep / "a" / "b" / "c" / uid / "files", ec));
+  TEST_CHECK(!fs::exists(deep / "a" / "b" / "c" / "d" / uid / "files", ec));
+  fs::remove_all(deep, ec);
+  fs::remove(fs::path("/dev/shm") / uid, ec);
+}
+// A payload left in files/ without its info file must never be replaced by a fresh trash move.
+void orphanPayloadNeverClobbered(const Fixture& fixture, Pump& pump) {
+  (void)fixture;
+  std::error_code ec;
+  const auto mountTrash = fs::path("/dev/shm/.Trash-" + std::to_string(::geteuid()));
+  const auto staging = fs::path("/dev/shm/luciole-orphan-" + std::to_string(::getpid()));
+  fs::remove_all(staging, ec);
+  fs::remove_all(mountTrash, ec);
+  fs::create_directories(staging, ec);
+  fs::create_directories(mountTrash / "files", ec);
+  fs::create_directories(mountTrash / "info", ec);
+  write(staging / "note.txt", "live body");
+  write(mountTrash / "files" / "note.txt", "orphan body");
+  luciole::TrashService service;
+  TEST_CHECK(service.prepare({luciole::Location::fromPath((staging / "note.txt").native())}));
+  pump.until([&] { return service.snapshot().status == luciole::TrashStatus::Ready; });
+  TEST_CHECK(service.trash());
+  pump.until([&] { return !service.busy(); });
+  TEST_CHECK(service.snapshot().results.front().outcome == luciole::TrashOutcome::Trashed);
+  TEST_CHECK(read(mountTrash / "files" / "note.txt") == "orphan body");
+  TEST_CHECK(read(mountTrash / "files" / "note.2.txt") == "live body");
+  TEST_CHECK(fs::exists(mountTrash / "info" / "note.2.txt.trashinfo", ec));
+  fs::remove_all(staging, ec);
+  fs::remove_all(mountTrash, ec);
 }
 
 int main() {
   try {
     Fixture fixture;
     Pump pump;
+    remoteStagingKeepsTrashInfo();
+    orphanPayloadNeverClobbered(fixture, pump);
+    remoteFallbackChainStagesAtTopmostBoundary();
+    stagingNeverDeeperThanScan(fixture, pump);
     preservesRecoverableContent(fixture, pump);
     multipleParents(fixture, pump);
     recursiveSearchSelection(fixture, pump);

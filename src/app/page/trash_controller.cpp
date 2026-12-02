@@ -346,11 +346,19 @@ void TrashController::trashChanged(OperationJob& job) {
   } else if (snapshot.status == luciole::TrashStatus::Finished) {
     const auto done =
         std::ranges::count(snapshot.results, luciole::TrashOutcome::Trashed, &luciole::TrashResult::outcome);
+    const auto deleted =
+        std::ranges::count(snapshot.results, luciole::TrashOutcome::Deleted, &luciole::TrashResult::outcome);
     const auto failed =
         std::ranges::count(snapshot.results, luciole::TrashOutcome::Failed, &luciole::TrashResult::outcome);
     const auto cancelled =
         std::ranges::count(snapshot.results, luciole::TrashOutcome::Cancelled, &luciole::TrashResult::outcome);
-    std::string message = i18n::trp("app.trash-controller.items-moved-to-trash", done);
+    std::string message;
+    if (done != 0) {
+      message = i18n::trp("app.trash-controller.items-moved-to-trash", done);
+    }
+    if (deleted != 0) {
+      message += (message.empty() ? "" : " · ") + i18n::trp("app.trash-controller.items-permanently-deleted", deleted);
+    }
     if (failed != 0) {
       message += " · " + i18n::tr("app.trash-controller.count-failed", "count", failed);
     }

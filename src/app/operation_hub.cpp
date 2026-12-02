@@ -121,6 +121,8 @@ std::optional<luciole::TransferConflict> OperationJob::conflict() const {
     return service<luciole::ArchiveService>().conflict();
   case JobKind::Restore:
     return service<luciole::RestoreService>().conflict();
+  case JobKind::Trash:
+    return service<luciole::TrashService>().conflict();
   default:
     return std::nullopt;
   }
@@ -134,6 +136,8 @@ bool OperationJob::resolve(std::uint64_t id, luciole::TransferConflictChoice cho
     return service<luciole::ArchiveService>().resolve(id, choice);
   case JobKind::Restore:
     return service<luciole::RestoreService>().resolve(id, choice);
+  case JobKind::Trash:
+    return service<luciole::TrashService>().resolve(id, choice);
   default:
     return false;
   }

@@ -272,7 +272,8 @@ void TransferController::trashDrop(
         snapshot.status == luciole::TrashStatus::Finished
         && !snapshot.results.empty()
         && std::ranges::all_of(snapshot.results, [](const auto& result) {
-             return result.outcome == luciole::TrashOutcome::Trashed;
+             return result.outcome == luciole::TrashOutcome::Trashed
+                 || result.outcome == luciole::TrashOutcome::Deleted;
            })
     );
   });
@@ -850,6 +851,7 @@ void TransferController::syncConflict() {
 }
 
 void TransferController::showPermanentDeleteOffer(OperationJob& job, const luciole::TransferConflict& conflict) {
+  const bool stageFailure = conflict.trashStageFailure;
   const ActiveConflict active{.job = job.id(), .conflict = conflict.id};
   const float width = m_page.dialogWidth(DialogWidth::Medium);
   const auto choose = [this, active](luciole::TransferConflictChoice choice) {
@@ -863,8 +865,11 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
       luciole::dialogHeader(
-          i18n::tr("app.transfer-controller.could-not-restore-the-item"), "alert-triangle",
-          [choose] { choose(luciole::TransferConflictChoice::Cancel); }
+          i18n::tr(
+              stageFailure ? "app.transfer-controller.could-not-move-to-trash"
+                           : "app.transfer-controller.could-not-restore-the-item"
+          ),
+          "alert-triangle", [choose] { choose(luciole::TransferConflictChoice::Cancel); }
       ),
       ui::label(
           {.text = conflict.name,
@@ -882,7 +887,10 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
       ),
       ui::separator({}),
       ui::label(
-          {.text = i18n::tr("app.transfer-controller.item-still-in-trash-keep-or-delete"),
+          {.text = i18n::tr(
+               stageFailure ? "app.transfer-controller.item-not-trashed-keep-or-delete"
+                            : "app.transfer-controller.item-still-in-trash-keep-or-delete"
+           ),
            .maxWidth = width - 24.0F,
            .maxLines = 3}
       ),
@@ -890,7 +898,9 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
           ui::button(
               {.out = &keepButton,
-               .text = i18n::tr("app.transfer-controller.keep-in-trash"),
+               .text = i18n::tr(
+                   stageFailure ? "app.transfer-controller.keep-the-item" : "app.transfer-controller.keep-in-trash"
+               ),
                .variant = ButtonVariant::Primary,
                .onClick = [choose] { choose(luciole::TransferConflictChoice::Skip); }}
           ),

@@ -157,5 +157,48 @@ std::vector<luciole::TrashItem> luciole::listTrashItems(const CancelToken& token
   if (!closed) {
     throwGio(closeError, i18n::tr("operations.trash-item.could-not-finish-reading-trash"));
   }
+  std::set<std::pair<std::string, std::string>> listed;
+  for (const auto& item : items) {
+    listed.insert({item.identity.id.filesystem, item.identity.id.file});
+  }
+  for (const auto& trashDir : boundaryTrashFolders(token)) {
+    if (token.cancelled()) {
+      break;
+    }
+    const auto filesDir = trashDir.child("files");
+    const GioPtr<GFile> files(gioFile(filesDir));
+    raw = nullptr;
+    const GioPtr<GFileEnumerator> walker(g_file_enumerate_children(
+        files.get(), attributes, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, gioCancellable(token), &raw
+    ));
+    const GErrorPtr walkError(raw);
+    if (!walker) {
+      continue;
+    }
+    for (;;) {
+      raw = nullptr;
+      const GioPtr<GFileInfo> info(g_file_enumerator_next_file(walker.get(), gioCancellable(token), &raw));
+      const GErrorPtr nextError(raw);
+      if (nextError || !info) {
+        break;
+      }
+      const char* name = g_file_info_get_name(info.get());
+      if (name == nullptr || *name == '\0' || std::string_view(name).contains('/')) {
+        continue;
+      }
+      std::optional<luciole::TrashItemIdentity> identity;
+      try {
+        identity = queryTrashItem(filesDir.child(name), token).identity();
+      } catch (const std::exception&) {
+        continue;
+      }
+      if (!identity || !listed.insert({identity->id.filesystem, identity->id.file}).second) {
+        continue; // Already listed by the provider enumeration (same file, other view).
+      }
+      const auto location = filesDir.child(name);
+      const GString valid(g_utf8_make_valid(name, -1));
+      items.push_back({location, valid.get(), *identity});
+    }
+  }
   return items;
 }

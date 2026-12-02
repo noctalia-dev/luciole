@@ -3,17 +3,20 @@
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
 #include "fs/trash_availability.h"
+#include "fs/trash_info.h"
 #include "operations/empty_trash_service.h"
 #include "test_check.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <print>
+#include <set>
 #include <stdexcept>
 #include <sys/mount.h>
 #include <sys/stat.h>
@@ -582,6 +585,50 @@ namespace {
     TEST_CHECK(service.snapshot().size == 6 && !service.snapshot().sizeIncomplete);
     pump.empty(service);
   }
+  void boundaryScanLimits() {
+    Fixture fixture;
+    const auto& root = fixture.root;
+    fs::create_directories(root / "vol/.Trash-1000/files");
+    fs::create_directories(root / "alpha/beta/.Trash-1000/files");
+    fs::create_directories(root / "deep/beyond/limit/.Trash-1000/files");
+    fs::create_directories(root / "deep/beyond/limit/far/.Trash-1000/files");
+    fs::create_directories(root / ".hidden/.Trash-1000/files");
+    fs::create_directories(root / "no-files/.Trash-1000");
+    fs::create_directories(root / ("foreign/.Trash-" + std::to_string(::geteuid() + 1) + "/files"));
+    const auto found = luciole::boundaryTrashFoldersUnder(root, 3);
+    std::set<std::string> paths;
+    for (const auto& location : found) {
+      paths.insert(*location.nativePath());
+    }
+    const std::set<std::string> expected{
+        (root / "vol/.Trash-1000").native(),
+        (root / "alpha/beta/.Trash-1000").native(),
+        (root / "deep/beyond/limit/.Trash-1000").native(),
+    };
+    TEST_CHECK(paths == expected);
+  }
+  void boundaryTrashMerge(Pump& pump) {
+    Fixture fixture;
+    const auto share = fixture.root / "share";
+    const auto trash = share / ".Trash-1000";
+    fs::create_directories(trash / "files/sub");
+    fs::create_directories(trash / "info");
+    write(trash / "files/one.txt", "one");
+    write(trash / "info/one.txt.trashinfo", "[Trash Info]\nPath=one.txt\nDeletionDate=2026-01-01T00:00:00\n");
+    write(trash / "files/sub/child", "child");
+    write(trash / "info/sub.trashinfo", "[Trash Info]\nPath=sub\nDeletionDate=2026-01-01T00:00:00\n");
+    // Count the provider's own trash first; empty() would wipe the real home trash, so this check
+    // verifies only that the merged listing appears.
+    luciole::EmptyTrashService baseline;
+    pump.prepare(baseline);
+    const auto homeCount = baseline.snapshot().results.size();
+    const std::string roots = "roots:" + share.native();
+    TEST_CHECK(::setenv("LUCIOLE_TRASH_BOUNDARY", roots.c_str(), 1) == 0);
+    luciole::EmptyTrashService service;
+    pump.prepare(service);
+    TEST_CHECK(service.snapshot().results.size() == homeCount + 2);
+    ::unsetenv("LUCIOLE_TRASH_BOUNDARY");
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -601,6 +648,8 @@ int main(int argc, char** argv) {
       confirmationDoesNotWaitForSize(pump);
       incompleteSize(pump);
       trashAvailability(pump);
+      boundaryScanLimits();
+      boundaryTrashMerge(pump);
     } else {
       TEST_CHECK(argc == 1);
       nativeDeletion(pump);
@@ -608,6 +657,7 @@ int main(int argc, char** argv) {
       queriedNativeDeletion(pump);
       unavailableAndLifetime(pump);
       unavailableTrashAvailability(pump);
+      boundaryScanLimits();
     }
     std::println("empty-trash-service checks passed");
     return 0;
