@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <map>
+#include <memory>
 
 class Button;
 class Input;
@@ -45,6 +46,8 @@ private:
   void addTerminal();
   void addGeneralPage();
   void addAppearancePage(bool compositorSupportsSSD);
+  void addPreviewTheme();
+  void syncPreviewTheme(const std::string& value);
   void addViewsPage();
   void addListColumnsPage();
   void addFilePickerPage();
@@ -125,4 +128,8 @@ private:
   std::size_t m_keybindScope = 0;
   // Shows m_current's value in a row's control.
   std::map<luciole::BrowserPreferenceId, std::function<void()>> m_rows;
+  Select* m_previewTheme = nullptr;
+  std::vector<std::string> m_batThemes;
+  Choices<std::string> m_previewThemeChoices;
+  std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
 };

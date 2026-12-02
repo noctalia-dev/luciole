@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fs/folder_totals.h"
+#include "thumbnails/preview_highlight.h"
 #include "thumbnails/preview_metadata.h"
 #include "thumbnails/thumbnail_service.h"
 
@@ -10,6 +11,7 @@ namespace luciole {
     std::optional<DirectoryEntry> entry;
     PreviewStatus status = PreviewStatus::Empty;
     std::string text, message;
+    std::shared_ptr<const std::vector<PreviewHighlightSpan>> highlights;
     std::shared_ptr<const FileIconImage> image;
     bool imageUpgradeFailed = false;
     MetadataFields metadata;
@@ -22,7 +24,10 @@ namespace luciole {
   public:
     explicit PreviewService(ThumbnailService& thumbnails);
     ~PreviewService();
-    void show(std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared = {});
+    void show(
+        std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared = {},
+        std::string_view highlightScheme = "auto"
+    );
     void clear();
     void thumbnailsChanged();
     void setFolderTotals(bool enabled);

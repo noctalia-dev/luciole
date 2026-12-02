@@ -16,6 +16,8 @@ Select one item and press `Space`. Press `Space` or `Escape` to close it.
 
 In the quick preview, `Left` and `Right` step one item. `Up` and `Down` step one list item or one grid row.
 
+For text files, use **Expand text preview** in the header to give the text more room. Use the same button to collapse it.
+
 Images, video stills or embedded video covers, the first PDF page and embedded audio artwork depend on available decoders and helpers. Video previews are still images, not playback. See [optional features](installation.md#optional-features).
 
 ## Use custom thumbnailers
@@ -26,7 +28,11 @@ Luciole reuses valid shared thumbnails first, then tries its built-in providers 
 
 ## Preview text and desktop entries
 
-Readable local UTF-8 text formats, including YAML and desktop-entry contents, have text previews. Desktop entries also show their localized application or link name and description in the preview and in Properties.
+Readable local UTF-8 text formats, including YAML and desktop-entry contents, have text previews. With `bat` or `batcat` installed, recognized languages are syntax highlighted in both the side and quick preview. Desktop entries also show their localized application or link name and description in the preview and in Properties.
+
+Choose **Settings → Appearance → Preview → Syntax Color Scheme** to follow the app theme, use a fixed dark or light palette, or select a theme bundled with your installed `bat`.
+
+Drag over text to select it in either preview. Press `Ctrl+A` with the text focused to select the whole excerpt and `Ctrl+C` to copy the selection.
 
 ## Check file types
 

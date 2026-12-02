@@ -1,6 +1,7 @@
 #include "ui/dialogs/settings_dialog.h"
 
 #include "i18n/i18n.h"
+#include "thumbnails/preview_highlight.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/card_style.h"
@@ -404,10 +405,66 @@ void SettingsDialog::addAppearancePage(bool compositorSupportsSSD) {
       P::ShowPreview, i18n::tr("ui.settings-dialog.show-preview"),
       i18n::tr("ui.settings-dialog.side-preview-of-selection-when-space")
   );
+  addPreviewTheme();
   addNumber(
       P::PreviewWidth, i18n::tr("ui.settings-dialog.preview-width"), widths(208, 800), "px",
       i18n::tr("ui.settings-dialog.width-of-side-preview")
   );
+}
+
+void SettingsDialog::addPreviewTheme() {
+  auto control = std::make_unique<Select>();
+  m_previewTheme = control.get();
+  m_previewTheme->setMinWidth(180.0F);
+  m_previewTheme->setMaxWidth(180.0F);
+  m_previewTheme->setFontSize(Style::fontSizeCaption);
+  m_previewTheme->setEnabled(false);
+  m_previewTheme->setOnSelectionChanged([this](std::size_t index, std::string_view) {
+    if (index < m_previewThemeChoices.size()) {
+      send(P::PreviewColorScheme, std::optional(m_previewThemeChoices[index].second));
+    }
+  });
+  addRow<std::string>(
+      P::PreviewColorScheme, i18n::tr("ui.settings-dialog.syntax-color-scheme"),
+      [this](const std::string& value) { syncPreviewTheme(value); }, std::move(control),
+      i18n::tr("ui.settings-dialog.colors-for-syntax-highlighted-file-previews")
+  );
+  luciole::listPreviewThemesAsync([this, lifetime = std::weak_ptr(m_lifetime)](std::vector<std::string> themes) {
+    if (lifetime.expired()) {
+      return;
+    }
+    m_batThemes = std::move(themes);
+    syncPreviewTheme(m_current.previewColorScheme);
+    m_previewTheme->setEnabled(true);
+  });
+}
+
+void SettingsDialog::syncPreviewTheme(const std::string& value) {
+  Choices<std::string> choices{
+      {i18n::tr("ui.settings-dialog.follow-app-theme"), "auto"},
+      {i18n::tr("ui.settings-dialog.dark"), "dark"},
+      {i18n::tr("ui.settings-dialog.light"), "light"},
+  };
+  for (const auto& name : m_batThemes) {
+    if (!luciole::usesAppPreviewPalette(name)) {
+      choices.emplace_back(name, name);
+    }
+  }
+  auto found = std::ranges::find(choices, value, &Choices<std::string>::value_type::second);
+  const auto index = static_cast<std::size_t>(found - choices.begin());
+  if (found == choices.end()) {
+    choices.emplace_back(value, value);
+  }
+  if (choices != m_previewThemeChoices) {
+    std::vector<std::string> labels;
+    labels.reserve(choices.size());
+    for (const auto& choice : choices) {
+      labels.push_back(choice.first);
+    }
+    m_previewThemeChoices = std::move(choices);
+    m_previewTheme->setOptions(std::move(labels));
+  }
+  m_previewTheme->setSelectedIndexSilently(index);
 }
 
 void SettingsDialog::addViewsPage() {

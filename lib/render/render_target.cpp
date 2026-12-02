@@ -67,6 +67,13 @@ void ScaledRenderer::measureTextCharSpans(
   );
 }
 
+std::size_t ScaledRenderer::textIndexAtPoint(
+    std::string_view text, float fontSize, const TextFont& font, float maxWidth, Vec2 point
+) {
+  assert(m_context != nullptr && "ScaledRenderer text hit test without a bound RenderContext");
+  return m_context->textIndexAtPointScaled(currentScale(), text, fontSize * currentTextScale(), font, maxWidth, point);
+}
+
 TextMetrics ScaledRenderer::measureGlyph(char32_t codepoint, float fontSize) {
   assert(m_context != nullptr && "ScaledRenderer measureGlyph without a bound RenderContext");
   return m_context->measureGlyphScaled(currentScale(), codepoint, fontSize);

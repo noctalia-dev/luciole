@@ -86,7 +86,7 @@ namespace {
 
 std::expected<void, std::string> luciole::runProviderProcess(
     std::vector<std::string> args, int input, GCancellable* cancellable, std::uint64_t fileBytes, unsigned maxCpus,
-    int output, std::chrono::milliseconds timeout
+    int output, std::chrono::milliseconds timeout, std::span<const std::pair<const char*, const char*>> environment
 ) {
   if (g_cancellable_is_cancelled(cancellable)) {
     return std::unexpected("thumbnail request cancelled");
@@ -110,13 +110,18 @@ std::expected<void, std::string> luciole::runProviderProcess(
     g_subprocess_launcher_take_stdout_fd(launcher.get(), destination);
     g_subprocess_launcher_setenv(launcher.get(), "LC_ALL", "C", true);
   }
+  for (const auto& [name, value] : environment) {
+    g_subprocess_launcher_setenv(launcher.get(), name, value, true);
+  }
   ChildLimits limits{::getpid(), fileBytes, maxCpus, launches.fetch_add(1, std::memory_order_relaxed)};
   g_subprocess_launcher_set_child_setup(launcher.get(), childSetup, &limits, nullptr);
-  const int source = ::fcntl(input, F_DUPFD_CLOEXEC, 4);
-  if (source < 0) {
-    return std::unexpected("cannot pass source descriptor to thumbnail provider");
+  if (input >= 0) {
+    const int source = ::fcntl(input, F_DUPFD_CLOEXEC, 4);
+    if (source < 0) {
+      return std::unexpected("cannot pass source descriptor to thumbnail provider");
+    }
+    g_subprocess_launcher_take_fd(launcher.get(), source, 3);
   }
-  g_subprocess_launcher_take_fd(launcher.get(), source, 3);
   std::vector<const char*> argv;
   argv.reserve(args.size() + 1);
   for (const auto& argument : args) {

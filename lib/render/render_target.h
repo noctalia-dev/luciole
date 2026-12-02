@@ -53,6 +53,8 @@ public:
       std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets, float maxWidth,
       std::vector<TextCursorStop>& outStops, const TextFont& font = {}
   ) override;
+  std::size_t
+  textIndexAtPoint(std::string_view text, float fontSize, const TextFont& font, float maxWidth, Vec2 point) override;
   void measureTextCharSpans(
       std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       std::vector<TextCharSpan>& outSpans, const TextFont& font = {}

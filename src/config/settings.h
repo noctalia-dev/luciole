@@ -71,6 +71,7 @@ namespace luciole {
     int folderSizeLimit = kDefaultFolderSizeLimit; // 0 counts every item.
     int diskUsageLimit = kDefaultDiskUsageLimit;   // 0 scans every item.
     bool showPreview = true;
+    std::string previewColorScheme = "auto";
     // File picker windows keep their own preview visibility and layout.
     bool chooserShowPreview = false;
     ChooserStartFolder chooserStartFolder = ChooserStartFolder::Home;
@@ -167,6 +168,7 @@ namespace luciole {
     FolderSizeLimit,
     DiskUsageLimit,
     ShowPreview,
+    PreviewColorScheme,
     ChooserShowPreview,
     ChooserStartFolder,
     ChooserSortBy,
@@ -289,6 +291,7 @@ namespace luciole {
     static constexpr PreferenceKey<int> FolderSizeLimit{Id::FolderSizeLimit};
     static constexpr PreferenceKey<int> DiskUsageLimit{Id::DiskUsageLimit};
     static constexpr PreferenceKey<bool> ShowPreview{Id::ShowPreview};
+    static constexpr PreferenceKey<std::string> PreviewColorScheme{Id::PreviewColorScheme};
     static constexpr PreferenceKey<bool> ChooserShowPreview{Id::ChooserShowPreview};
     static constexpr PreferenceKey<luciole::ChooserStartFolder> ChooserStartFolder{Id::ChooserStartFolder};
     static constexpr PreferenceKey<luciole::SortField> ChooserSortBy{Id::ChooserSortBy};

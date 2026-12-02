@@ -93,7 +93,11 @@ namespace {
     std::span<const Named<T>> names;
   };
   template <> struct Rule<bool> {};
-  template <> struct Rule<std::string> {};
+  template <> struct Rule<std::string> {
+    std::size_t maxBytes = 4096;
+    std::string_view expected = "expected a single-line command of at most 4096 bytes";
+    bool allowEmpty = true;
+  };
   template <> struct Rule<int> {
     bool (*accepts)(int);
     std::string_view expected;
@@ -107,8 +111,11 @@ namespace {
   template <> struct Rule<luciole::ToolbarOrder> {};
   template <> struct Rule<luciole::KeybindConfig> {};
 
-  bool accepts(const Rule<std::string>& /*rule*/, const std::string& value) {
-    return value.size() <= 4096 && !value.contains('\0') && value.find_first_of("\r\n") == std::string::npos;
+  bool accepts(const Rule<std::string>& rule, const std::string& value) {
+    return (rule.allowEmpty || !value.empty())
+        && value.size() <= rule.maxBytes
+        && !value.contains('\0')
+        && value.find_first_of("\r\n") == std::string::npos;
   }
   bool accepts(const Rule<bool>& /*rule*/, bool /*value*/) { return true; }
   bool accepts(const Rule<int>& rule, int value) { return rule.accepts(value); }
@@ -131,9 +138,7 @@ namespace {
   std::optional<std::string> decode(const Rule<std::string>& /*rule*/, const toml::node& node) {
     return node.value_exact<std::string>();
   }
-  std::string expected(const Rule<std::string>& /*rule*/) {
-    return "expected a single-line command of at most 4096 bytes";
-  }
+  std::string expected(const Rule<std::string>& rule) { return std::string(rule.expected); }
   void encode(toml::table& table, std::string_view key, const Rule<std::string>& /*rule*/, const std::string& value) {
     table.insert(key, value);
   }
@@ -457,6 +462,10 @@ namespace {
            "expected 0 or 10000, 100000, 1000000, 2000000, or 10000000"}
       ),
       describe(P::ShowPreview, "show_preview", [](S& s) -> auto& { return s.showPreview; }),
+      describe(
+          P::PreviewColorScheme, "preview_color_scheme", [](S& s) -> auto& { return s.previewColorScheme; },
+          {128, "expected a nonempty theme name of at most 128 bytes on one line", false}
+      ),
       describe(P::ChooserShowPreview, "chooser_show_preview", [](S& s) -> auto& { return s.chooserShowPreview; }),
       describe(
           P::ChooserStartFolder, "chooser_start_folder", [](S& s) -> auto& { return s.chooserStartFolder; },
