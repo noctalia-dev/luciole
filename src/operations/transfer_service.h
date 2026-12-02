@@ -36,6 +36,7 @@ namespace luciole {
     std::string scopeLabel;
     bool permanentDeleteOffer = false;
     bool trashStageFailure = false;
+    bool canCopyToTrash = false;
   };
   struct TransferRequest {
     std::vector<Location> sources;

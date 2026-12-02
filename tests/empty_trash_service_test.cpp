@@ -585,29 +585,41 @@ namespace {
     TEST_CHECK(service.snapshot().size == 6 && !service.snapshot().sizeIncomplete);
     pump.empty(service);
   }
-  void boundaryScanLimits() {
+  void registryRoundTrip() {
     Fixture fixture;
-    const auto& root = fixture.root;
-    // Fixture folders must use the real uid: the scan only ever accepts .Trash-<geteuid()>.
+    std::error_code ec;
+    // Registry entries must carry the real uid; only .Trash-<geteuid()> is ever accepted.
     const std::string own = ".Trash-" + std::to_string(::geteuid());
-    fs::create_directories(root / "vol" / own / "files");
-    fs::create_directories(root / "alpha" / "beta" / own / "files");
-    fs::create_directories(root / "deep" / "beyond" / "limit" / own / "files");
-    fs::create_directories(root / "deep" / "beyond" / "limit" / "far" / own / "files");
-    fs::create_directories(root / ".hidden" / own / "files");
-    fs::create_directories(root / "no-files" / own);
-    fs::create_directories(root / ("foreign/.Trash-" + std::to_string(::geteuid() + 1) + "/files"));
-    const auto found = luciole::boundaryTrashFoldersUnder(root, 3);
+    const std::string foreign = ".Trash-" + std::to_string(::geteuid() + 1);
+    fs::create_directories(fixture.root / "vol" / own / "files");
+    fs::create_directories(fixture.root / "ghost" / own / "files");
+    fs::create_directories(fixture.root / "foreign" / foreign / "files");
+    TEST_CHECK(::setenv("XDG_STATE_HOME", (fixture.root / "state").c_str(), 1) == 0);
+    TEST_CHECK(::setenv("LUCIOLE_TRASH_BOUNDARY", "", 1) == 0);
+    luciole::registerTrashRoot((fixture.root / "vol" / own).native());
+    luciole::registerTrashRoot((fixture.root / "vol" / own).native());
+    luciole::registerTrashRoot((fixture.root / "ghost" / own).native());
+    luciole::registerTrashRoot((fixture.root / "foreign" / foreign).native());
+    fs::remove_all(fixture.root / "ghost", ec);
+    luciole::CancelToken token;
     std::set<std::string> paths;
-    for (const auto& location : found) {
+    for (const auto& location : luciole::registeredTrashFolders(token)) {
       paths.insert(*location.nativePath());
     }
-    const std::set<std::string> expected{
-        (root / "vol" / own).native(),
-        (root / "alpha" / "beta" / own).native(),
-        (root / "deep" / "beyond" / "limit" / own).native(),
-    };
-    TEST_CHECK(paths == expected);
+    TEST_CHECK(paths == std::set<std::string>{(fixture.root / "vol" / own).native()});
+    // The vanished and foreign registrations are pruned from the file, and the duplicate never lands.
+    std::ifstream registry(fixture.root / "state" / "luciole" / "trash_roots");
+    std::string contents{std::istreambuf_iterator<char>{registry}, std::istreambuf_iterator<char>{}};
+    TEST_CHECK(!contents.empty());
+    TEST_CHECK(contents.find("ghost") == std::string::npos && contents.find(foreign) == std::string::npos);
+    const std::string vol = (fixture.root / "vol" / own).native();
+    std::size_t occurrences = 0;
+    for (std::size_t at = contents.find(vol); at != std::string::npos; at = contents.find(vol, at + 1)) {
+      ++occurrences;
+    }
+    TEST_CHECK(occurrences == 1);
+    ::unsetenv("LUCIOLE_TRASH_BOUNDARY");
+    ::unsetenv("XDG_STATE_HOME");
   }
   void boundaryTrashMerge(Pump& pump) {
     Fixture fixture;
@@ -624,7 +636,7 @@ namespace {
     luciole::EmptyTrashService baseline;
     pump.prepare(baseline);
     const auto homeCount = baseline.snapshot().results.size();
-    const std::string roots = "roots:" + share.native();
+    const std::string roots = "roots:" + trash.native();
     TEST_CHECK(::setenv("LUCIOLE_TRASH_BOUNDARY", roots.c_str(), 1) == 0);
     luciole::EmptyTrashService service;
     pump.prepare(service);
@@ -650,7 +662,7 @@ int main(int argc, char** argv) {
       confirmationDoesNotWaitForSize(pump);
       incompleteSize(pump);
       trashAvailability(pump);
-      boundaryScanLimits();
+      registryRoundTrip();
       boundaryTrashMerge(pump);
     } else {
       TEST_CHECK(argc == 1);
@@ -659,7 +671,7 @@ int main(int argc, char** argv) {
       queriedNativeDeletion(pump);
       unavailableAndLifetime(pump);
       unavailableTrashAvailability(pump);
-      boundaryScanLimits();
+      registryRoundTrip();
     }
     std::println("empty-trash-service checks passed");
     return 0;

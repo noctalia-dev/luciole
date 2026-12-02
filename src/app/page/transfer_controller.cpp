@@ -852,6 +852,7 @@ void TransferController::syncConflict() {
 
 void TransferController::showPermanentDeleteOffer(OperationJob& job, const luciole::TransferConflict& conflict) {
   const bool stageFailure = conflict.trashStageFailure;
+  const bool copyOffer = stageFailure && conflict.canCopyToTrash;
   const ActiveConflict active{.job = job.id(), .conflict = conflict.id};
   const float width = m_page.dialogWidth(DialogWidth::Medium);
   const auto choose = [this, active](luciole::TransferConflictChoice choice) {
@@ -862,6 +863,12 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
     }
   };
   Button* keepButton = nullptr;
+  Button* copyButton = nullptr;
+  std::string sizeText;
+  if (stageFailure && conflict.sourceSize) {
+    const luciole::GString formatted(g_format_size_full(*conflict.sourceSize, G_FORMAT_SIZE_IEC_UNITS));
+    sizeText = i18n::tr("app.transfer-controller.item-size", "size", std::string(formatted ? formatted.get() : ""));
+  }
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
       luciole::dialogHeader(
@@ -887,8 +894,19 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
       ),
       ui::separator({}),
       ui::label(
+          {.text = sizeText,
+           .fontSize = Style::fontSizeCaption,
+           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+           .maxWidth = width - 24.0F,
+           .maxLines = 1,
+           .visible = !sizeText.empty(),
+           .participatesInLayout = !sizeText.empty(),
+           .configure = [](Label& size) { size.setUseMarkup(false); }}
+      ),
+      ui::label(
           {.text = i18n::tr(
-               stageFailure ? "app.transfer-controller.item-not-trashed-keep-or-delete"
+               stageFailure ? (copyOffer ? "app.transfer-controller.item-not-trashed-copy-delete-keep"
+                                         : "app.transfer-controller.item-not-trashed-keep-or-delete")
                             : "app.transfer-controller.item-still-in-trash-keep-or-delete"
            ),
            .maxWidth = width - 24.0F,
@@ -901,8 +919,16 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
                .text = i18n::tr(
                    stageFailure ? "app.transfer-controller.keep-the-item" : "app.transfer-controller.keep-in-trash"
                ),
-               .variant = ButtonVariant::Primary,
+               .variant = copyOffer ? ButtonVariant::Default : ButtonVariant::Primary,
                .onClick = [choose] { choose(luciole::TransferConflictChoice::Skip); }}
+          ),
+          ui::button(
+              {.out = &copyButton,
+               .text = i18n::tr("app.transfer-controller.copy-to-trash"),
+               .variant = ButtonVariant::Primary,
+               .visible = copyOffer,
+               .participatesInLayout = copyOffer,
+               .onClick = [choose] { choose(luciole::TransferConflictChoice::KeepBoth); }}
           ),
           ui::button(
               {.text = i18n::tr("browser.action-registry.delete-permanently"),
@@ -922,7 +948,7 @@ void TransferController::showPermanentDeleteOffer(OperationJob& job, const lucio
       }
     });
     m_activeConflict = active;
-    m_page.popupDispatcher().setFocus(keepButton->inputArea());
+    m_page.popupDispatcher().setFocus((copyOffer ? copyButton : keepButton)->inputArea());
   } else {
     (void)job.resolve(conflict.id, luciole::TransferConflictChoice::Cancel);
   }

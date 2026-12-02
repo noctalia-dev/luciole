@@ -8,7 +8,7 @@ Press `Delete` or choose **Move to Trash** to send the selected items to Trash. 
 
 ### When a mount refuses Trash
 
-Some mounts may refuse the system Trash service: nested btrfs subvolumes, system-internal mounts, and many NTFS, CIFS, or SMB shares. In those cases, Luciole writes a Trash folder (`.Trash-1000`) directly on that storage, at the mount point or the nearest folder boundary that can reach the item, so nothing is copied. The folder follows the freedesktop Trash layout for per-device Trash (`.Trash-1000` with `files/` and `info/`), with `Path=` recorded relative to that storage boundary. If the storage also rejects that folder, Luciole asks first; unless you confirm, nothing is deleted. The offer appears per item: **Keep the Item** leaves that item in place and continues with the rest, while closing the dialog cancels the whole operation.
+Some mounts may refuse the system Trash service: nested btrfs subvolumes, system-internal mounts, and many NTFS, CIFS, or SMB shares. In those cases, Luciole writes a Trash folder (`.Trash-1000`) directly on that storage, at the mount point or the nearest folder boundary that can reach the item, so nothing is copied. The folder follows the freedesktop Trash layout for per-device Trash (`.Trash-1000` with `files/` and `info/`), with `Path=` recorded relative to that storage boundary. If the storage also rejects that folder, Luciole falls back to copying the item into your personal home Trash: files of 1 GB or less, and folders, are copied as a cancellable job labeled like any move to Trash, and the copy only starts when the home volume has enough free space. Larger files, or a failed copy, ask per item instead: **Keep the Item** leaves that item in place, **Copy to Trash** copies it, and **Delete Permanently** removes it; closing the dialog cancels the whole operation. A source is only removed after its copy completed.
 
 ### Network locations
 
@@ -16,14 +16,14 @@ Network locations (`sftp://`, `smb://`, and WebDAV) get the same treatment: the 
 
 ### Seeing staged items
 
-The **Trash** view lists these staged items too: Luciole scans mounted drives up to three folder levels below each mount root for `.Trash-1000` folders and merges their contents into the listing. **Restore**, **Delete Permanently**, and **Empty Trash** work on them like on any other trashed item.
+The **Trash** view lists these staged items too: Luciole remembers every `.Trash-1000` folder it writes and merges their contents into the listing. **Restore**, **Delete Permanently**, and **Empty Trash** work on them like on any other trashed item. Trash folders written by other tools are not listed automatically; browse those folders to work on their items.
 
 To find what takes up space before cleaning up, use [Disk Usage](disk-usage.md).
 
 You can also drag files and folders onto **Trash** in Places, including from another Luciole window. Copy-only drags, `Ctrl` copy, `Alt` action choices, and archive extractions are rejected. A failed move never turns into permanent deletion.
 
 > [!NOTE]
-> The system Trash view and system Trash handling need the system's Trash service and a session D-Bus connection. Trash folders written on storages are scanned and listed even without them; reopen the Trash view to rescan. See [troubleshooting](troubleshooting.md) when Trash does nothing.
+> The system Trash view and system Trash handling need the system's Trash service and a session D-Bus connection. Trash folders written on storages are remembered and listed even without them. See [troubleshooting](troubleshooting.md) when Trash does nothing.
 
 ## Restore or delete trashed items
 

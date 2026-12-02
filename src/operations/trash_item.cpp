@@ -161,7 +161,7 @@ std::vector<luciole::TrashItem> luciole::listTrashItems(const CancelToken& token
   for (const auto& item : items) {
     listed.insert({item.identity.id.filesystem, item.identity.id.file});
   }
-  for (const auto& trashDir : boundaryTrashFolders(token)) {
+  for (const auto& trashDir : registeredTrashFolders(token)) {
     if (token.cancelled()) {
       break;
     }

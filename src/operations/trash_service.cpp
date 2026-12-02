@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cerrno>
 #include <climits>
+#include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <fcntl.h>
@@ -25,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
@@ -270,6 +272,267 @@ namespace {
     }
     return deepest;
   }
+  // GVfs trashed it itself on a mounted folder; remember that storage's own Trash root so it is listed.
+  void registerNativeTrashRootOnSuccess(const Target& target) {
+    const auto source = target.location.nativePath();
+    if (!source) {
+      return;
+    }
+    const auto top = findTrashTopDir(*source);
+    if (!top) {
+      return;
+    }
+    const std::string root = *top + "/.Trash-" + std::to_string(static_cast<unsigned long>(::geteuid()));
+    struct stat st{};
+    if (::stat(root.c_str(), &st) == 0 && S_ISDIR(st.st_mode) && st.st_uid == ::geteuid()) {
+      luciole::registerTrashRoot(root);
+    }
+  }
+  // Staging failed: a file this size or smaller moves into the user's home Trash by copy without
+  // asking; larger files decide first. Folders are never pre-sized, their copy stays cancellable.
+  constexpr std::uint64_t kCopyToTrashThresholdBytes = 1ULL << 30;
+
+  std::filesystem::path homeTrashRoot() { return std::filesystem::path(g_get_user_data_dir()) / "Trash"; }
+
+  // "too large to recycle" guard.
+  bool homeTrashHasSpace(std::uint64_t bytes) {
+    struct statvfs vfs{};
+    if (::statvfs(homeTrashRoot().parent_path().c_str(), &vfs) != 0) {
+      return false;
+    }
+    const std::uint64_t block = vfs.f_frsize != 0 ? vfs.f_frsize : 1;
+    const std::uint64_t needed = bytes / block + (bytes % block != 0 ? 1 : 0);
+    return vfs.f_bavail >= needed;
+  }
+
+  [[noreturn]] void throwTrashCopyOther() {
+    luciole::throwFileError(
+        luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-move-item-to-trash")
+    );
+  }
+
+  bool deleteGFileTree(GFile* file, GCancellable* cancellable) {
+    GError* raw = nullptr;
+    if (g_file_delete(file, cancellable, &raw)) {
+      return true;
+    }
+    g_clear_error(&raw);
+    luciole::deleteTreeGFile(file, cancellable, 0);
+    GError* checkRaw = nullptr;
+    const luciole::GioPtr<GFileInfo> check(
+        g_file_query_info(file, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, nullptr, &checkRaw)
+    );
+    g_clear_error(&checkRaw);
+    return check == nullptr;
+  }
+
+  void copyTreeGFile(GFile* source, GFile* destination, const luciole::CancelToken& token, unsigned depth) {
+    if (token.cancelled()) {
+      luciole::throwFileError(
+          luciole::FileErrorKind::Cancelled, i18n::tr("operations.trash-service.item-kept-in-place")
+      );
+    }
+    auto* const cancellable = luciole::gioCancellable(token);
+    GError* raw = nullptr;
+    const luciole::GioPtr<GFileInfo> info(g_file_query_info(
+        source, G_FILE_ATTRIBUTE_STANDARD_TYPE, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &raw
+    ));
+    if (!info) {
+      const luciole::GErrorPtr error(raw);
+      if (error) {
+        throw luciole::FileErrorException(luciole::fileError(*error));
+      }
+      throwTrashCopyOther();
+    }
+    switch (g_file_info_get_file_type(info.get())) {
+    case G_FILE_TYPE_DIRECTORY: {
+      GError* mkRaw = nullptr;
+      if (!g_file_make_directory(destination, cancellable, &mkRaw)) {
+        const luciole::GErrorPtr mkError(mkRaw);
+        const bool exists = mkError && mkError->domain == G_IO_ERROR && mkError->code == G_IO_ERROR_EXISTS;
+        if (!exists) {
+          if (mkError) {
+            throw luciole::FileErrorException(luciole::fileError(*mkError));
+          }
+          throwTrashCopyOther();
+        }
+      }
+      if (depth >= 64) {
+        luciole::throwFileError(
+            luciole::FileErrorKind::Unsupported, i18n::tr("operations.trash-service.only-files-folders-and-links-can")
+        );
+      }
+      GError* enumRaw = nullptr;
+      const luciole::GioPtr<GFileEnumerator> walker(g_file_enumerate_children(
+          source, G_FILE_ATTRIBUTE_STANDARD_NAME, G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, cancellable, &enumRaw
+      ));
+      if (!walker) {
+        const luciole::GErrorPtr enumError(enumRaw);
+        if (enumError) {
+          throw luciole::FileErrorException(luciole::fileError(*enumError));
+        }
+        throwTrashCopyOther();
+      }
+      for (;;) {
+        enumRaw = nullptr;
+        const luciole::GioPtr<GFileInfo> child(g_file_enumerator_next_file(walker.get(), cancellable, &enumRaw));
+        if (enumRaw != nullptr) {
+          const luciole::GErrorPtr enumError(enumRaw);
+          throw luciole::FileErrorException(luciole::fileError(*enumError));
+        }
+        if (!child) {
+          break;
+        }
+        const char* name = g_file_info_get_name(child.get());
+        if (name == nullptr) {
+          continue;
+        }
+        const luciole::GioPtr<GFile> childSource(g_file_get_child(source, name));
+        const luciole::GioPtr<GFile> childDestination(g_file_get_child(destination, name));
+        copyTreeGFile(childSource.get(), childDestination.get(), token, depth + 1);
+      }
+      break;
+    }
+    case G_FILE_TYPE_SYMBOLIC_LINK: {
+      // The raw link target is only obtainable locally (no public GIO attribute or vfunc serves it);
+      // a network link in a copy fallback stays where it is rather than being rewritten to a resolved path.
+      const char* native = g_file_peek_path(source);
+      if (native == nullptr) {
+        luciole::throwFileError(
+            luciole::FileErrorKind::Unsupported, i18n::tr("operations.trash-service.only-files-folders-and-links-can")
+        );
+      }
+      std::array<char, PATH_MAX> buffer{};
+      const auto length = ::readlink(native, buffer.data(), buffer.size() - 1);
+      if (length < 0) {
+        luciole::throwErrno(errno);
+      }
+      const std::string target(buffer.data(), static_cast<std::size_t>(length));
+      GError* mkRaw = nullptr;
+      if (!g_file_make_symbolic_link(destination, target.c_str(), cancellable, &mkRaw)) {
+        const luciole::GErrorPtr mkError(mkRaw);
+        if (mkError) {
+          throw luciole::FileErrorException(luciole::fileError(*mkError));
+        }
+        throwTrashCopyOther();
+      }
+      break;
+    }
+    default: {
+      GError* copyRaw = nullptr;
+      if (!g_file_copy(source, destination, G_FILE_COPY_NONE, cancellable, nullptr, nullptr, &copyRaw)) {
+        const luciole::GErrorPtr copyError(copyRaw);
+        if (copyError) {
+          throw luciole::FileErrorException(luciole::fileError(*copyError));
+        }
+        throwTrashCopyOther();
+      }
+      break;
+    }
+    }
+  }
+  // Copy fallback into the home Trash, same reservation discipline as staging: exclusive
+  // .trashinfo first, payload only under the matching unique name; a failed copy leaves nothing behind.
+  void copyToHomeTrash(const luciole::CancelToken& token, const luciole::Location& location, const std::string& name) {
+    if (token.cancelled()) {
+      luciole::throwFileError(
+          luciole::FileErrorKind::Cancelled, i18n::tr("operations.trash-service.item-kept-in-place")
+      );
+    }
+    auto* const cancellable = luciole::gioCancellable(token);
+    std::error_code ec;
+    std::filesystem::create_directories(homeTrashRoot() / "files", ec);
+    std::filesystem::create_directories(homeTrashRoot() / "info", ec);
+    const luciole::GioPtr<GFile> infoDirectory =
+        luciole::gioFile(luciole::Location::fromPath((homeTrashRoot() / "info").native()));
+    const luciole::GioPtr<GFile> filesDirectory =
+        luciole::gioFile(luciole::Location::fromPath((homeTrashRoot() / "files").native()));
+    const luciole::GioPtr<GFile> source = luciole::gioFile(location);
+    // Native originals record an absolute path; network ones record their URI, which our own restore round-trips.
+    const std::string original = location.nativePath().value_or(location.uri());
+    std::string base = name;
+    for (int index = 1;; ++index) {
+      if (token.cancelled()) {
+        luciole::throwFileError(
+            luciole::FileErrorKind::Cancelled, i18n::tr("operations.trash-service.item-kept-in-place")
+        );
+      }
+      const auto candidate = uniqueTrashName(base, index);
+      const luciole::GioPtr<GFile> reservation(
+          g_file_get_child(infoDirectory.get(), (candidate + ".trashinfo").c_str())
+      );
+      GError* raw = nullptr;
+      GFileOutputStream* rawStream = g_file_create(reservation.get(), G_FILE_CREATE_PRIVATE, cancellable, &raw);
+      if (rawStream == nullptr) {
+        const luciole::GErrorPtr error(raw);
+        if (error && error->domain == G_IO_ERROR && error->code == G_IO_ERROR_EXISTS) {
+          continue;
+        }
+        if (error
+            && error->domain == G_IO_ERROR
+            && error->code == G_IO_ERROR_FILENAME_TOO_LONG
+            && base.size() > std::string_view(".trashinfo").size()) {
+          base.resize(base.size() - std::string_view(".trashinfo").size());
+          --index;
+          continue;
+        }
+        if (error) {
+          throw luciole::FileErrorException(luciole::fileError(*error));
+        }
+        luciole::throwFileError(
+            luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-create-trash-info")
+        );
+      }
+      luciole::GioPtr<GFileOutputStream> stream(rawStream);
+      char deletionDate[20]{};
+      const std::time_t now = std::time(nullptr);
+      struct tm local{};
+      const bool dated = ::localtime_r(&now, &local) != nullptr
+          && std::strftime(deletionDate, sizeof(deletionDate), "%Y-%m-%dT%H:%M:%S", &local) != 0;
+      const luciole::GString escaped(g_uri_escape_string(original.c_str(), "/", FALSE));
+      const std::string contents = dated ? "[Trash Info]\nPath="
+              + std::string(escaped ? escaped.get() : original.c_str())
+              + "\nDeletionDate="
+              + deletionDate
+              + "\n"
+                                         : std::string();
+      gsize written = 0;
+      const bool writtenOk =
+          dated
+          && g_output_stream_write_all(
+              G_OUTPUT_STREAM(stream.get()), contents.data(), contents.size(), &written, cancellable, nullptr
+          )
+          && written == contents.size()
+          && g_output_stream_close(G_OUTPUT_STREAM(stream.get()), cancellable, nullptr);
+      stream.reset();
+      if (!writtenOk) {
+        g_file_delete(reservation.get(), nullptr, nullptr);
+        if (!dated) {
+          luciole::throwFileError(
+              luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-record-trash-deletion-date")
+          );
+        }
+        luciole::throwFileError(
+            luciole::FileErrorKind::Other, i18n::tr("operations.trash-service.could-not-write-trash-info")
+        );
+      }
+      const luciole::GioPtr<GFile> destination(g_file_get_child(filesDirectory.get(), candidate.c_str()));
+      try {
+        copyTreeGFile(source.get(), destination.get(), token, 0);
+      } catch (const std::exception&) {
+        g_file_delete(reservation.get(), nullptr, nullptr);
+        luciole::deleteTreeGFile(destination.get(), cancellable, 0);
+        throw;
+      }
+      if (!deleteGFileTree(source.get(), cancellable)) {
+        // The copy exists but the source survived: remove the copy and keep the item, never double-list it.
+        luciole::deleteTreeGFile(destination.get(), cancellable, 0);
+        g_file_delete(reservation.get(), nullptr, nullptr);
+        throwTrashCopyOther();
+      }
+      return;
+    }
+  }
   // The storage itself refuses the GVfs Trash: write the .Trash-uid folder on it.
   // When that folder cannot be written, report an error instead.
   // Name the live keybind for permanent deletion; unbound commands get a hint.
@@ -292,13 +555,9 @@ namespace {
     if (const auto top = findTrashTopDir(source); top) {
       std::vector<std::string> roots{*top};
       std::vector<std::string> deeper;
-      const std::size_t topDepth = static_cast<std::size_t>(std::ranges::count(*top, '/'));
       for (auto folder = std::filesystem::path(source).parent_path(); folder.native() != *top;
            folder = folder.parent_path()) {
-        if (static_cast<std::size_t>(std::ranges::count(folder.native(), '/')) - topDepth
-            <= luciole::kBoundaryTrashDepth) {
-          deeper.push_back(folder.native());
-        }
+        deeper.push_back(folder.native());
         if (folder.parent_path() == folder) {
           break;
         }
@@ -315,6 +574,7 @@ namespace {
         bool crossDevice = false;
         try {
           stageIntoTrash(target, root, original, &crossDevice);
+          luciole::registerTrashRoot(root);
           return;
         } catch (const std::exception&) {
           if (luciole::currentFileError().kind == luciole::FileErrorKind::Cancelled) {
@@ -495,6 +755,9 @@ namespace {
       }
       try {
         stageRemoteIntoTrash(target, ancestor, original, token);
+        luciole::registerTrashRoot(
+            ancestor.child(".Trash-" + std::to_string(static_cast<unsigned long>(::geteuid()))).uri()
+        );
         return;
       } catch (const std::exception&) {
         if (luciole::currentFileError().kind == luciole::FileErrorKind::Cancelled) {
@@ -531,16 +794,55 @@ struct luciole::TrashService::State {
       callback();
     }
   }
-  bool offerPermanentDeletion(const CancelToken& token, const luciole::Location& location, const std::string& name) {
+  luciole::TrashOutcome handleStagingFailure(
+      const CancelToken& token, const luciole::Location& location, const std::string& name,
+      std::optional<std::pair<bool, std::uint64_t>> facts, luciole::FileError& failure
+  ) {
+    bool directory = false;
+    std::uint64_t size = 0;
+    if (facts) {
+      directory = facts->first;
+      size = facts->second;
+    } else {
+      GError* raw = nullptr;
+      const luciole::GioPtr<GFileInfo> info(g_file_query_info(
+          gioFile(location).get(), G_FILE_ATTRIBUTE_STANDARD_TYPE "," G_FILE_ATTRIBUTE_STANDARD_SIZE,
+          G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS, gioCancellable(token), &raw
+      ));
+      if (info) {
+        directory = g_file_info_get_file_type(info.get()) == G_FILE_TYPE_DIRECTORY;
+        size = static_cast<std::uint64_t>(g_file_info_get_size(info.get()));
+      } else {
+        g_clear_error(&raw);
+        directory = true; // unknown shape: never block on sizing, the copy is cancellable anyway
+      }
+    }
+    bool copyFailed = false;
+    if (directory || (size <= kCopyToTrashThresholdBytes && homeTrashHasSpace(size))) {
+      try {
+        copyToHomeTrash(token, location, name);
+        return TrashOutcome::Trashed;
+      } catch (const std::exception&) {
+        if (token.cancelled()) {
+          failure = {
+              .kind = FileErrorKind::Cancelled, .message = i18n::tr("operations.trash-service.item-kept-in-place")
+          };
+          return TrashOutcome::Cancelled;
+        }
+        failure = currentFileError();
+        copyFailed = true;
+      }
+    }
+    const bool canCopy = !copyFailed && (directory || homeTrashHasSpace(size));
     const auto choice = gate.ask(
         TransferConflict{
             .id = 0,
             .source = location,
             .destination = location,
             .name = name,
-            .sourceDirectory = false,
+            .sourceDirectory = directory,
             .destinationDirectory = false,
-            .sourceSize = std::nullopt,
+            .sourceSize = directory ? std::nullopt : std::optional(size),
             .destinationSize = std::nullopt,
             .sourceModified = std::nullopt,
             .destinationModified = std::nullopt,
@@ -549,18 +851,34 @@ struct luciole::TrashService::State {
             .scopeLabel = {},
             .permanentDeleteOffer = true,
             .trashStageFailure = true,
+            .canCopyToTrash = canCopy,
         },
         token, [this] { notify(); }
     );
-    if (choice != TransferConflictChoice::Replace) {
-      return false;
+    if (choice == TransferConflictChoice::KeepBoth) {
+      try {
+        copyToHomeTrash(token, location, name);
+        return TrashOutcome::Trashed;
+      } catch (const std::exception&) {
+        failure = currentFileError();
+        if (token.cancelled()) {
+          failure = {
+              .kind = FileErrorKind::Cancelled, .message = i18n::tr("operations.trash-service.item-kept-in-place")
+          };
+          return TrashOutcome::Cancelled;
+        }
+      }
     }
-    GError* raw = nullptr;
-    if (g_file_delete(gioFile(location).get(), gioCancellable(token), &raw) == FALSE) {
-      g_clear_error(&raw);
-      deleteTreeGFile(gioFile(location).get(), gioCancellable(token), 0);
+    if (choice == TransferConflictChoice::Replace) {
+      GError* raw = nullptr;
+      if (g_file_delete(gioFile(location).get(), gioCancellable(token), &raw) == FALSE) {
+        g_clear_error(&raw);
+        deleteTreeGFile(gioFile(location).get(), gioCancellable(token), 0);
+      }
+      return TrashOutcome::Deleted;
     }
-    return true;
+    failure = {.kind = FileErrorKind::Cancelled, .message = i18n::tr("operations.trash-service.item-kept-in-place")};
+    return TrashOutcome::Cancelled;
   }
   static void launch(const std::shared_ptr<State>& owner, std::move_only_function<Reply(const CancelToken&)> work) {
     owner->active = true;
@@ -616,9 +934,13 @@ void luciole::TrashService::cancel() {
 }
 std::optional<luciole::TransferConflict> luciole::TrashService::conflict() const { return m_state->gate.pending(); }
 bool luciole::TrashService::resolve(std::uint64_t id, TransferConflictChoice choice) {
-  return m_state->gate.resolve(id, choice, [&](const TransferConflict&) {
-    if (choice == TransferConflictChoice::Merge || choice == TransferConflictChoice::KeepBoth) {
+  return m_state->gate.resolve(id, choice, [&](const TransferConflict& conflict) {
+    if (choice == TransferConflictChoice::Merge) {
       return false;
+    }
+    // Keep Both is the copy-to-Trash answer of a storage-refusal offer, nothing else.
+    if (choice == TransferConflictChoice::KeepBoth) {
+      return conflict.trashStageFailure;
     }
     if (choice == TransferConflictChoice::Cancel) {
       m_state->token.cancel();
@@ -805,6 +1127,7 @@ bool luciole::TrashService::trash() {
         GError* rawError = nullptr;
         if (g_file_trash(gioFile(target.location).get(), gioCancellable(token), &rawError)) {
           result.outcome = TrashOutcome::Trashed;
+          registerNativeTrashRootOnSuccess(target);
         } else {
           const GErrorPtr error(rawError);
           auto failure = error ? fileError(*error)
@@ -819,14 +1142,10 @@ bool luciole::TrashService::trash() {
             } catch (const std::exception&) {
               failure = currentFileError();
               if (failure.kind == luciole::FileErrorKind::Unsupported) {
-                if (owner->offerPermanentDeletion(token, target.location, target.name)) {
-                  result.outcome = TrashOutcome::Deleted;
-                } else {
-                  failure = FileError{
-                      .kind = FileErrorKind::Cancelled,
-                      .message = i18n::tr("operations.trash-service.item-kept-in-place")
-                  };
-                }
+                result.outcome = owner->handleStagingFailure(
+                    token, target.location, target.name,
+                    std::pair{S_ISDIR(current.st_mode), static_cast<std::uint64_t>(current.st_size)}, failure
+                );
               }
             }
           }
@@ -863,14 +1182,8 @@ bool luciole::TrashService::trash() {
             } catch (const std::exception&) {
               failure = currentFileError();
               if (failure.kind == luciole::FileErrorKind::Unsupported) {
-                if (owner->offerPermanentDeletion(token, target.location, target.name)) {
-                  result.outcome = TrashOutcome::Deleted;
-                } else {
-                  failure = FileError{
-                      .kind = FileErrorKind::Cancelled,
-                      .message = i18n::tr("operations.trash-service.item-kept-in-place")
-                  };
-                }
+                result.outcome =
+                    owner->handleStagingFailure(token, target.location, target.name, std::nullopt, failure);
               }
             }
           }

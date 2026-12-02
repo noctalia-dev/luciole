@@ -1594,7 +1594,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         scan->preparation,
         [requested = scan, token = scan->preparation] {
           TrashMerge batches;
-          for (const auto& trashDir : boundaryTrashFolders(token)) {
+          for (const auto& trashDir : registeredTrashFolders(token)) {
             if (token.cancelled() || g_cancellable_is_cancelled(requested->cancellable.get())) {
               break;
             }

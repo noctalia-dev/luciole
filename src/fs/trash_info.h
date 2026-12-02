@@ -24,7 +24,8 @@ namespace luciole {
   std::optional<TrashInfo> readPhysicalTrashInfo(const PhysicalTrashFolders& folders, const std::string& name);
   void removePhysicalTrashInfo(const Location& source);
 
-  inline constexpr std::size_t kBoundaryTrashDepth = 3;
-  std::vector<Location> boundaryTrashFolders(const CancelToken& token, std::size_t maxDepth = kBoundaryTrashDepth);
-  std::vector<Location> boundaryTrashFoldersUnder(const std::filesystem::path& root, std::size_t maxDepth);
+  // Where Luciole staged a .Trash-<uid> folder is remembered here; the Trash view and Empty Trash read
+  // this registry instead of scanning mounts.
+  void registerTrashRoot(const std::string& pathOrUri);
+  std::vector<Location> registeredTrashFolders(const CancelToken& token);
 } // namespace luciole

@@ -255,8 +255,8 @@ namespace {
   void mountTrashOrError(const Fixture& fixture, Pump& pump) {
     // /dev/shm is a separate tmpfs that libmount marks system-internal, so GIO refuses its
     // per-mount Trash exactly as it refuses nested btrfs subvolumes. Luciole stages a
-    // .Trash-<uid> on the device itself (rename, no copy); when that folder is blocked the
-    // items stay put and the result reports an error.
+    // .Trash-<uid> on the device itself (rename, no copy); when that folder is blocked, small
+    // items fall back to a copy into the home Trash.
     const auto tag = std::to_string(::getpid());
     const auto mountTrash = fs::path("/dev/shm/.Trash-" + std::to_string(::geteuid()));
     const auto staging = fs::path("/dev/shm/luciole-trash-" + tag);
@@ -284,7 +284,8 @@ namespace {
           folder / ("same" + suffix)
       };
     };
-    // A plain file named .Trash-<uid> blocks the device trash: expect a failure, no copies anywhere.
+    // A plain file named .Trash-<uid> blocks the device trash: every item here is under the copy
+    // threshold, so the payload lands in the home Trash and the source goes only after.
     fs::remove_all(mountTrash, ignored);
     {
       write(mountTrash, "");
@@ -302,43 +303,29 @@ namespace {
       pump.until([&] { return !service.busy(); });
       TEST_CHECK(service.canTrash());
       TEST_CHECK(service.trash());
-      // Replace removes for good (file and folder, recursively); Keep leaves the rest in place.
-      const std::array answers{
-          luciole::TransferConflictChoice::Replace, luciole::TransferConflictChoice::Replace,
-          luciole::TransferConflictChoice::Skip, luciole::TransferConflictChoice::Skip,
-          luciole::TransferConflictChoice::Skip
-      };
-      std::uint64_t lastOffer = 0;
-      for (std::size_t answered = 0; answered < 5; ++answered) {
-        pump.until([&] {
-          const auto pending = service.conflict();
-          return (pending && pending->id != lastOffer) || !service.busy();
-        });
-        const auto offer = service.conflict();
-        if (!offer || offer->id == lastOffer) {
-          break;
-        }
-        lastOffer = offer->id;
-        TEST_CHECK(offer->trashStageFailure);
-        TEST_CHECK(service.resolve(offer->id, answers[answered]));
-      }
       pump.until([&] { return !service.busy(); });
       TEST_CHECK(service.completed() == 5);
       const auto& results = service.snapshot().results;
-      TEST_CHECK(
-          results[0].outcome == luciole::TrashOutcome::Deleted && results[1].outcome == luciole::TrashOutcome::Deleted
-      );
-      TEST_CHECK(std::all_of(results.begin() + 2, results.end(), [](const auto& item) {
-        return item.outcome == luciole::TrashOutcome::Cancelled;
+      TEST_CHECK(std::all_of(results.begin(), results.end(), [](const auto& item) {
+        return item.outcome == luciole::TrashOutcome::Trashed;
       }));
       TEST_CHECK(
           !fs::exists(box / "note1.txt")
           && !fs::exists(box / "inner1")
-          && fs::is_symlink(box / "link1")
-          && read(box / "same1") == "one1"
-          && read(pair / "same1") == "two1"
+          && !fs::exists(box / "link1")
+          && !fs::exists(box / "same1")
+          && !fs::exists(pair / "same1")
       );
-      TEST_CHECK(fixture.archived(box / "note1.txt").empty());
+      const auto noteCopy = fixture.archived(box / "note1.txt");
+      TEST_CHECK(noteCopy.size() == 1 && read(noteCopy.front()) == "shm1");
+      const auto folderCopy = fixture.archived(box / "inner1");
+      TEST_CHECK(folderCopy.size() == 1 && read(*folderCopy.begin() / "child") == "nested");
+      const auto linkCopy = fixture.archived(box / "link1");
+      TEST_CHECK(linkCopy.size() == 1 && fs::is_symlink(linkCopy.front()));
+      const auto sameCopy = fixture.archived(box / "same1");
+      TEST_CHECK(
+          sameCopy.size() == 1 && read(sameCopy.front()) == "one1" && fixture.archived(pair / "same1").size() == 1
+      );
       fs::remove(mountTrash, ignored);
     }
     // With the device trash free: expect renames into .Trash-<uid> and Path lines relative to the mount.
@@ -642,10 +629,8 @@ void remoteFallbackChainStagesAtTopmostBoundary() {
   fs::remove_all(base, ec);
   fs::remove_all(mountTrash, ec);
 }
-// Staging must stop at the scan depth: a folder deeper than the Trash view reaches would hide the
-// item, so the chain offers permanent deletion instead of staging there.
-void stagingNeverDeeperThanScan(const Fixture& fixture, Pump& pump) {
-  (void)fixture;
+// Staging blocked on a small file: the copy fallback lands in the home Trash, staged nowhere.
+void stagingFailureCopiesDeepSmallFile(const Fixture& fixture, Pump& pump) {
   std::error_code ec;
   const std::string uid = ".Trash-" + std::to_string(::geteuid());
   const auto deep = fs::path("/dev/shm/luciole-depth-" + std::to_string(::getpid()));
@@ -653,24 +638,68 @@ void stagingNeverDeeperThanScan(const Fixture& fixture, Pump& pump) {
   fs::remove_all(fs::path("/dev/shm") / uid, ec);
   fs::create_directories(deep / "a" / "b" / "c" / "d" / "e");
   write(deep / "a" / "b" / "c" / "d" / "e" / "f.txt", "deep body");
-  // Block the mount root and every candidate inside the scan depth; depth 4 is not a candidate.
+  // The blocked mount root aborts the staging chain; the item must not be staged at any depth.
   write(fs::path("/dev/shm") / uid, "block");
-  write(deep / uid, "block");
-  write(deep / "a" / uid, "block");
-  write(deep / "a" / "b" / uid, "block");
   luciole::TrashService service;
   TEST_CHECK(service.prepare({luciole::Location::fromPath((deep / "a" / "b" / "c" / "d" / "e" / "f.txt").native())}));
   pump.until([&] { return service.snapshot().status == luciole::TrashStatus::Ready; });
   TEST_CHECK(service.trash());
-  pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-  TEST_CHECK(service.conflict() && service.conflict()->trashStageFailure);
-  TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Skip));
   pump.until([&] { return !service.busy(); });
-  TEST_CHECK(service.snapshot().results.front().outcome == luciole::TrashOutcome::Cancelled);
-  TEST_CHECK(read(deep / "a" / "b" / "c" / "d" / "e" / "f.txt") == "deep body");
+  TEST_CHECK(service.snapshot().results.front().outcome == luciole::TrashOutcome::Trashed);
+  TEST_CHECK(!fs::exists(deep / "a" / "b" / "c" / "d" / "e" / "f.txt", ec));
+  const auto copied = fixture.archived(deep / "a" / "b" / "c" / "d" / "e" / "f.txt");
+  TEST_CHECK(copied.size() == 1 && read(copied.front()) == "deep body");
   TEST_CHECK(!fs::exists(deep / "a" / "b" / "c" / uid / "files", ec));
-  TEST_CHECK(!fs::exists(deep / "a" / "b" / "c" / "d" / uid / "files", ec));
   fs::remove_all(deep, ec);
+  fs::remove(fs::path("/dev/shm") / uid, ec);
+}
+// Over the copy threshold the storage refusal asks first: keep, copy to Trash, or delete for good.
+void stagingFailureOffersBigFileChoices(const Fixture& fixture, Pump& pump) {
+  std::error_code ec;
+  const std::string uid = ".Trash-" + std::to_string(::geteuid());
+  const auto box = fs::path("/dev/shm/luciole-big-" + std::to_string(::getpid()));
+  fs::remove_all(box, ec);
+  fs::remove_all(fs::path("/dev/shm") / uid, ec);
+  fs::create_directories(box);
+  write(fs::path("/dev/shm") / uid, "block");
+  const std::array names{"bigkeep.txt", "bigcopy.txt", "bigdelete.txt"};
+  for (const auto* name : names) {
+    const auto file = box / name;
+    std::ofstream(file) << "head";
+    fs::resize_file(file, (1ULL << 30) + 1, ec);
+    TEST_CHECK(!ec);
+  }
+  luciole::TrashService service;
+  TEST_CHECK(service.prepare({location(box / names[0]), location(box / names[1]), location(box / names[2])}));
+  pump.until([&] { return service.snapshot().status == luciole::TrashStatus::Ready; });
+  TEST_CHECK(service.trash());
+  const std::array answers{
+      luciole::TransferConflictChoice::Skip, luciole::TransferConflictChoice::KeepBoth,
+      luciole::TransferConflictChoice::Replace
+  };
+  std::uint64_t lastOffer = 0;
+  for (std::size_t answered = 0; answered < 3; ++answered) {
+    pump.until([&] {
+      const auto pending = service.conflict();
+      return (pending && pending->id != lastOffer) || !service.busy();
+    });
+    const auto offer = service.conflict();
+    if (!offer || offer->id == lastOffer) {
+      break;
+    }
+    lastOffer = offer->id;
+    TEST_CHECK(offer->trashStageFailure && offer->canCopyToTrash && offer->sourceSize);
+    TEST_CHECK(*offer->sourceSize >= (1ULL << 30) + 1);
+    TEST_CHECK(service.resolve(offer->id, answers[answered]));
+  }
+  pump.until([&] { return !service.busy(); });
+  const auto& results = service.snapshot().results;
+  TEST_CHECK(results[0].outcome == luciole::TrashOutcome::Cancelled && fs::exists(box / names[0]));
+  TEST_CHECK(results[1].outcome == luciole::TrashOutcome::Trashed && !fs::exists(box / names[1], ec));
+  const auto copied = fixture.archived(box / names[1]);
+  TEST_CHECK(copied.size() == 1);
+  TEST_CHECK(results[2].outcome == luciole::TrashOutcome::Deleted && !fs::exists(box / names[2], ec));
+  fs::remove_all(box, ec);
   fs::remove(fs::path("/dev/shm") / uid, ec);
 }
 // A payload left in files/ without its info file must never be replaced by a fresh trash move.
@@ -706,7 +735,8 @@ int main() {
     remoteStagingKeepsTrashInfo();
     orphanPayloadNeverClobbered(fixture, pump);
     remoteFallbackChainStagesAtTopmostBoundary();
-    stagingNeverDeeperThanScan(fixture, pump);
+    stagingFailureCopiesDeepSmallFile(fixture, pump);
+    stagingFailureOffersBigFileChoices(fixture, pump);
     preservesRecoverableContent(fixture, pump);
     multipleParents(fixture, pump);
     recursiveSearchSelection(fixture, pump);

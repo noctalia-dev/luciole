@@ -1,13 +1,15 @@
 #include "fs/trash_info.h"
 
+#include "fs/atomic_file.h"
 #include "fs/cancel_token.h"
 #include "fs/filename.h"
 #include "fs/gio_interop.h"
-#include "fs/system_mounts.h"
+#include "fs/xdg_dirs.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <expected>
 #include <memory>
 #include <set>
 #include <string>
@@ -162,114 +164,139 @@ luciole::readPhysicalTrashInfo(const PhysicalTrashFolders& folders, const std::s
   return result;
 }
 
+// Luciole remembers where it staged a .Trash-<uid>; the Trash view and Empty Trash read this
+// registry instead of scanning mounts, so a staged folder is listed exactly where it was written.
 namespace {
-  // Filesystems that hold no user files; their trash is nobody's to list.
-  bool scannableFilesystem(const std::string& type) {
-    static const std::set<std::string> kSkip{
-        "autofs",     "binfmt_misc", "bpf",       "cgroup",   "cgroup2", "configfs", "debugfs", "devpts", "devtmpfs",
-        "efivarfs",   "fusectl",     "hugetlbfs", "mqueue",   "nsfs",    "overlay",  "proc",    "pstore", "ramfs",
-        "rpc_pipefs", "securityfs",  "selinuxfs", "squashfs", "sysfs",   "tmpfs",    "tracefs",
-    };
-    return !kSkip.contains(type);
-  }
-  // Hidden folders and symlinks are never entered, huge trees like /home will be limited.
-  void walkTrashDirs(
-      const std::filesystem::path& dir, std::size_t depth, std::size_t maxDepth, std::size_t& budget,
-      std::vector<std::filesystem::path>& found, const luciole::CancelToken* token
-  ) {
-    std::error_code ec;
-    for (std::filesystem::directory_iterator it(dir, std::filesystem::directory_options::skip_permission_denied, ec);
-         !ec && it != std::filesystem::directory_iterator{}; it.increment(ec)) {
-      if (budget == 0 || (token != nullptr && token->cancelled())) {
-        return;
-      }
-      const std::filesystem::path name = it->path().filename();
-      if (it->is_symlink(ec) || ec || !it->is_directory(ec) || ec) {
-        continue;
-      }
-      // The scan feeds Trash and Empty Trash, so it must only ever discover the current
-      // user's folders; uid-mapped shares can carry another user's .Trash-<uid>.
-      if (scanAcceptsTrashName(name.native())) {
-        std::error_code filesEc;
-        if (std::filesystem::is_directory(it->path() / "files", filesEc) && !filesEc) {
-          found.push_back(it->path());
-        }
-        continue;
-      }
-      if (!name.native().starts_with('.') && depth < maxDepth) {
-        --budget;
-        walkTrashDirs(it->path(), depth + 1, maxDepth, budget, found, token);
-      }
+  std::filesystem::path trashRegistryPath() { return luciole::stateHome() / "luciole" / "trash_roots"; }
+
+  std::optional<luciole::Location> parseTrashRootLine(std::string_view line) {
+    if (line.empty()) {
+      return std::nullopt;
     }
+    if (line.contains("://")) {
+      return luciole::Location::fromUri(std::string(line));
+    }
+    return luciole::Location::fromPath(std::string(line));
+  }
+
+  std::string trashRootLeaf(const luciole::Location& location) {
+    if (const auto path = location.nativePath()) {
+      const auto slash = path->find_last_of('/');
+      return slash == std::string::npos ? *path : path->substr(slash + 1);
+    }
+    const auto path = uriPath(location);
+    if (!path) {
+      return {};
+    }
+    return std::string(uriLeaf(*path));
+  }
+
+  std::vector<std::string> splitLines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start < text.size()) {
+      const auto end = text.find('\n', start);
+      lines.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
+      if (end == std::string::npos) {
+        break;
+      }
+      start = end + 1;
+    }
+    return lines;
   }
 } // namespace
 
-std::vector<luciole::Location>
-luciole::boundaryTrashFoldersUnder(const std::filesystem::path& root, std::size_t maxDepth) {
-  std::size_t budget = 20000;
-  std::vector<std::filesystem::path> dirs;
-  walkTrashDirs(root, 0, maxDepth, budget, dirs, nullptr);
-  std::vector<Location> found;
-  found.reserve(dirs.size());
-  for (const auto& dir : dirs) {
-    found.push_back(Location::fromPath(dir.native()));
+void luciole::registerTrashRoot(const std::string& pathOrUri) {
+  if (pathOrUri.empty()) {
+    return;
   }
-  return found;
+  std::error_code ec;
+  std::filesystem::create_directories(trashRegistryPath().parent_path(), ec);
+  (void)updateTextFileAtomic(
+      trashRegistryPath(),
+      [&pathOrUri](const std::optional<std::string>& existing)
+          -> std::expected<std::optional<std::string>, std::string> {
+        const std::string text = existing.value_or(std::string{});
+        for (const auto& line : splitLines(text)) {
+          if (line == pathOrUri) {
+            return std::optional<std::string>{};
+          }
+        }
+        std::string updated = text;
+        if (!updated.empty() && !updated.ends_with('\n')) {
+          updated += '\n';
+        }
+        updated += pathOrUri;
+        updated += '\n';
+        return updated;
+      }
+  );
 }
-std::vector<luciole::Location> luciole::boundaryTrashFolders(const CancelToken& token, std::size_t maxDepth) {
-  // LUCIOLE_TRASH_BOUNDARY: "off" disables the scan
-  // "roots:a:b" scans exactly those fixture roots instead of mountinfo.
+
+std::vector<luciole::Location> luciole::registeredTrashFolders(const CancelToken& token) {
+  // LUCIOLE_TRASH_BOUNDARY: "off" disables the registry; "roots:a:b" lists exactly those fixture
+  // folders (paths or URIs) instead of reading the registry file.
   const char* setting = std::getenv("LUCIOLE_TRASH_BOUNDARY");
   const std::string_view value = setting != nullptr ? std::string_view(setting) : std::string_view();
   if (value == "off") {
     return {};
   }
-  std::vector<Location> found;
+  std::vector<std::string> lines;
   if (value.starts_with("roots:")) {
     std::string_view roots = value.substr(std::strlen("roots:"));
     while (!roots.empty()) {
       const auto sep = roots.find(':');
       const auto part = roots.substr(0, sep);
       if (!part.empty()) {
-        for (const auto& dir : boundaryTrashFoldersUnder(std::filesystem::path(part), maxDepth)) {
-          found.push_back(dir);
-        }
+        lines.emplace_back(part);
       }
       if (sep == std::string_view::npos) {
         break;
       }
       roots.remove_prefix(sep + 1);
     }
-    return found;
+  } else if (const auto contents = readPrivateTextFile(trashRegistryPath()); contents && contents->has_value()) {
+    lines = splitLines(contents->value());
   }
-  std::set<std::string> visited;
+  std::vector<Location> found;
+  std::vector<std::string> survivors;
   std::set<std::pair<std::uint64_t, std::uint64_t>> seenFolders;
-  for (const auto& mount : readMountedFilesystems()) {
+  std::set<std::string> seenUris;
+  for (const auto& line : lines) {
     if (token.cancelled()) {
       break;
     }
-    // "/" and /run hold no boundary trash worth walking; the hidden-folder rule keeps GVfs's home trash out.
-    if (!scannableFilesystem(mount.type)
-        || mount.path == "/"
-        || mount.path.starts_with("/run")
-        || mount.path.starts_with("/snap")
-        || !visited.insert(mount.path).second) {
+    const auto location = parseTrashRootLine(line);
+    if (!location || !scanAcceptsTrashName(trashRootLeaf(*location))) {
       continue;
     }
-    std::size_t budget = 20000;
-    std::vector<std::filesystem::path> dirs;
-    walkTrashDirs(mount.path, 0, maxDepth, budget, dirs, &token);
-    for (const auto& dir : dirs) {
-      // One subvolume mounted at several paths is one trash folder; dedupe by identity, not path.
+    if (const auto path = location->nativePath(); path) {
+      // Vanished or planted entries are pruned; an offline network share stays registered.
       struct stat st{};
-      if (::stat(dir.c_str(), &st) == 0
-          && S_ISDIR(st.st_mode)
-          && !seenFolders.emplace(static_cast<std::uint64_t>(st.st_dev), static_cast<std::uint64_t>(st.st_ino))
-                  .second) {
+      if (::stat(path->c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != ::geteuid()) {
         continue;
       }
-      found.push_back(Location::fromPath(dir.native()));
+      if (!seenFolders.emplace(static_cast<std::uint64_t>(st.st_dev), static_cast<std::uint64_t>(st.st_ino)).second) {
+        continue;
+      }
+    } else if (!seenUris.insert(location->uri()).second) {
+      continue;
     }
+    survivors.push_back(line);
+    found.push_back(*location);
+  }
+  if (!value.starts_with("roots:") && survivors.size() != lines.size()) {
+    (void)updateTextFileAtomic(
+        trashRegistryPath(),
+        [&survivors](const std::optional<std::string>&) -> std::expected<std::optional<std::string>, std::string> {
+          std::string text;
+          for (const auto& line : survivors) {
+            text += line;
+            text += '\n';
+          }
+          return text;
+        }
+    );
   }
   return found;
 }
