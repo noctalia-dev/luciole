@@ -140,7 +140,7 @@ restore_provider_exe = executable('restore-service-provider-test',
   override_options: ['b_ndebug=false'],
 )
 test('restore-service-provider', restore_provider_exe,
-  args: ['--provider'], timeout: 120, env: trash_off)
+  args: ['--provider'], timeout: 120, env: trash_off, is_parallel: false)
 
 test('headless-cli', python,
   args: [files('cli_test.py'), app, meson.project_version()],

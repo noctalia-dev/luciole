@@ -195,16 +195,17 @@ namespace {
   }
   void removesInfoUnderRawNames() {
     std::error_code ec;
+    const std::string own = ".Trash-" + std::to_string(::geteuid());
     const fs::path root = "/dev/shm/luciole-browse-" + std::to_string(::getpid());
     fs::remove_all(root, ec);
-    fs::create_directories(root / ".Trash-1000" / "files", ec);
-    fs::create_directories(root / ".Trash-1000" / "info", ec);
+    fs::create_directories(root / own / "files", ec);
+    fs::create_directories(root / own / "info", ec);
     const std::string leaf = "my note ä.txt";
-    std::ofstream(root / ".Trash-1000" / "files" / leaf) << "body";
-    std::ofstream((root / ".Trash-1000" / "info" / leaf).native() + ".trashinfo") << "[Trash Info]\n";
-    luciole::removePhysicalTrashInfo(luciole::Location::fromPath((root / ".Trash-1000" / "files" / leaf).native()));
-    TEST_CHECK(!fs::exists(root / ".Trash-1000" / "info" / (leaf + ".trashinfo"), ec));
-    TEST_CHECK(fs::exists(root / ".Trash-1000" / "files" / leaf, ec));
+    std::ofstream(root / own / "files" / leaf) << "body";
+    std::ofstream((root / own / "info" / leaf).native() + ".trashinfo") << "[Trash Info]\n";
+    luciole::removePhysicalTrashInfo(luciole::Location::fromPath((root / own / "files" / leaf).native()));
+    TEST_CHECK(!fs::exists(root / own / "info" / (leaf + ".trashinfo"), ec));
+    TEST_CHECK(fs::exists(root / own / "files" / leaf, ec));
     fs::remove_all(root, ec);
   }
 } // namespace

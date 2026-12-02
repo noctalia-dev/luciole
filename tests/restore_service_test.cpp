@@ -426,7 +426,7 @@ namespace {
   }
   void physicalTrashRestore(Pump& pump) {
     Fixture fixture;
-    const auto trashRoot = fixture.root / ".Trash-1000";
+    const auto trashRoot = fixture.root / (".Trash-" + std::to_string(::geteuid()));
     fs::create_directories(trashRoot / "files");
     fs::create_directories(trashRoot / "info");
     fs::create_directory(fixture.root / "sub");

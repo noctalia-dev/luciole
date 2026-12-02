@@ -612,7 +612,7 @@ void remoteStagingKeepsTrashInfo() {
       luciole::Location::fromPath((staging / "sub" / "pay load.txt").native()), "pay load.txt",
       luciole::Location::fromPath(staging.native()), "sub/pay load.txt", token
   );
-  const auto trash = staging / ".Trash-1000";
+  const auto trash = staging / (".Trash-" + std::to_string(::geteuid()));
   TEST_CHECK(read(trash / "files" / "pay load.txt") == "stage body");
   const auto info = read(trash / "info" / "pay load.txt.trashinfo");
   TEST_CHECK(info.find("[Trash Info]") != std::string::npos);

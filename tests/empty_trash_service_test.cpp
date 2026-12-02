@@ -588,12 +588,14 @@ namespace {
   void boundaryScanLimits() {
     Fixture fixture;
     const auto& root = fixture.root;
-    fs::create_directories(root / "vol/.Trash-1000/files");
-    fs::create_directories(root / "alpha/beta/.Trash-1000/files");
-    fs::create_directories(root / "deep/beyond/limit/.Trash-1000/files");
-    fs::create_directories(root / "deep/beyond/limit/far/.Trash-1000/files");
-    fs::create_directories(root / ".hidden/.Trash-1000/files");
-    fs::create_directories(root / "no-files/.Trash-1000");
+    // Fixture folders must use the real uid: the scan only ever accepts .Trash-<geteuid()>.
+    const std::string own = ".Trash-" + std::to_string(::geteuid());
+    fs::create_directories(root / "vol" / own / "files");
+    fs::create_directories(root / "alpha" / "beta" / own / "files");
+    fs::create_directories(root / "deep" / "beyond" / "limit" / own / "files");
+    fs::create_directories(root / "deep" / "beyond" / "limit" / "far" / own / "files");
+    fs::create_directories(root / ".hidden" / own / "files");
+    fs::create_directories(root / "no-files" / own);
     fs::create_directories(root / ("foreign/.Trash-" + std::to_string(::geteuid() + 1) + "/files"));
     const auto found = luciole::boundaryTrashFoldersUnder(root, 3);
     std::set<std::string> paths;
@@ -601,16 +603,16 @@ namespace {
       paths.insert(*location.nativePath());
     }
     const std::set<std::string> expected{
-        (root / "vol/.Trash-1000").native(),
-        (root / "alpha/beta/.Trash-1000").native(),
-        (root / "deep/beyond/limit/.Trash-1000").native(),
+        (root / "vol" / own).native(),
+        (root / "alpha" / "beta" / own).native(),
+        (root / "deep" / "beyond" / "limit" / own).native(),
     };
     TEST_CHECK(paths == expected);
   }
   void boundaryTrashMerge(Pump& pump) {
     Fixture fixture;
     const auto share = fixture.root / "share";
-    const auto trash = share / ".Trash-1000";
+    const auto trash = share / (".Trash-" + std::to_string(::geteuid()));
     fs::create_directories(trash / "files/sub");
     fs::create_directories(trash / "info");
     write(trash / "files/one.txt", "one");
