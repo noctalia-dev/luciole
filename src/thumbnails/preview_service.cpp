@@ -42,7 +42,7 @@ namespace {
     bool shown = false;
     std::shared_ptr<const std::vector<luciole::PreviewHighlightSpan>> highlights = nullptr;
   };
-  TextResult readText(const luciole::DirectoryEntry& entry, std::string_view scheme, GCancellable* cancel) {
+  TextResult readText(const luciole::DirectoryEntry& entry, GCancellable* cancel) {
     using namespace luciole;
     const auto location = entry.location();
     const auto path = location.nativePath();
@@ -158,7 +158,7 @@ namespace {
     // Preview status labels are short: the view shows them as a badge on the Details card. A file that changed
     // under the listing is a passing state the watcher resolves, not an error.
     const bool shown = !text.empty() || bytes.empty();
-    auto spans = highlightPreview(text, entry.name, scheme, cancel);
+    auto spans = highlightPreview(text, entry.name, cancel);
     return {
         std::move(text),
         truncated           ? i18n::tr("thumbnails.preview-service.truncated")
@@ -187,7 +187,6 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
   std::function<void()> changed;
   std::uint64_t serial = 0;
   int pixels = 0;
-  std::string highlightScheme;
   ThumbnailOptions options;
   std::size_t folderSizeLimit = std::numeric_limits<std::size_t>::max();
   bool running = false, pending = false, alive = true, folderTotals = true;
@@ -231,9 +230,8 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
       std::shared_ptr<State> owner;
       DirectoryEntry entry;
       std::uint64_t serial;
-      std::string highlightScheme;
     };
-    auto* work = new Work{shared_from_this(), *view.entry, serial, highlightScheme};
+    auto* work = new Work{shared_from_this(), *view.entry, serial};
     const GioPtr<GTask> task(g_task_new(
         nullptr, cancel.get(),
         [](GObject*, GAsyncResult* result, gpointer) {
@@ -257,8 +255,7 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
     ));
     g_task_set_task_data(task.get(), work, [](gpointer p) { delete static_cast<Work*>(p); });
     g_task_run_in_thread(task.get(), [](GTask* task, gpointer, gpointer data, GCancellable* cancel) {
-      const auto& work = *static_cast<Work*>(data);
-      auto result = std::make_unique<TextResult>(readText(work.entry, work.highlightScheme, cancel));
+      auto result = std::make_unique<TextResult>(readText(static_cast<Work*>(data)->entry, cancel));
       g_task_return_pointer(task, result.release(), [](gpointer p) { delete static_cast<TextResult*>(p); });
     });
   }
@@ -323,8 +320,7 @@ void luciole::PreviewService::clear() {
   m_state->resetSelection();
 }
 void luciole::PreviewService::show(
-    std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared,
-    std::string_view highlightScheme
+    std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared
 ) {
   pixels = ThumbnailService::pixelSizeClass(
       pixels,
@@ -339,14 +335,11 @@ void luciole::PreviewService::show(
     return;
   }
   const auto& options = m_state->thumbnails.options();
-  const bool text = entry->contentType && luciole::contentTypeIsText(*entry->contentType);
-  if (usesAppPreviewPalette(highlightScheme)) {
-    highlightScheme = "auto";
-  }
   const bool unchanged = m_state->view.entry && sameSource(*entry, *m_state->view.entry) && options == m_state->options;
   if (unchanged
-      && (!text || m_state->highlightScheme == highlightScheme)
-      && (pixels == m_state->pixels || (pixels < m_state->pixels && !m_state->view.imageUpgradeFailed) || text)) {
+      && (pixels == m_state->pixels
+          || (pixels < m_state->pixels && !m_state->view.imageUpgradeFailed)
+          || (entry->contentType && luciole::contentTypeIsText(*entry->contentType)))) {
     if (prepared && prepared->pixels && (!m_state->view.image || !m_state->view.image->pixels)) {
       m_state->view.image = std::move(prepared);
       m_state->view.status = PreviewStatus::Ready;
@@ -362,7 +355,6 @@ void luciole::PreviewService::show(
   m_state->resetSelection();
   auto& state = *m_state;
   state.pixels = pixels;
-  state.highlightScheme = highlightScheme;
   state.options = options;
   state.view.entry = *entry;
   state.metadata.show(*entry, options);
@@ -384,7 +376,7 @@ void luciole::PreviewService::show(
   state.view.message.clear();
   if (entry->type == luciole::FileType::Regular && !entry->symlink && luciole::entryAccess(*entry).read != false) {
     state.view.status = PreviewStatus::Loading;
-    if (text) {
+    if (entry->contentType && luciole::contentTypeIsText(*entry->contentType)) {
       state.pending = true;
       state.start();
     } else {

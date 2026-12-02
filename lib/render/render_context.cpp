@@ -274,12 +274,6 @@ void RenderContext::measureTextCharSpansScaled(
   m_textRenderer.measureCharSpans(scale, text, fontSize, byteOffsets, outSpans, font);
 }
 
-std::size_t RenderContext::textIndexAtPointScaled(
-    float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, Vec2 point
-) {
-  return m_textRenderer.indexAtPoint(scale, text, fontSize, font, maxWidth, point);
-}
-
 TextMetrics RenderContext::measureGlyphScaled(float scale, char32_t codepoint, float fontSize) {
   auto m = m_glyphRenderer.measureGlyph(scale, codepoint, fontSize);
   return TextMetrics{

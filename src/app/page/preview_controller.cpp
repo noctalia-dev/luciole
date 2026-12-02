@@ -6,7 +6,6 @@
 #include "browser/browser_controller.h"
 #include "config/settings.h"
 #include "core/deferred_call.h"
-#include "fs/file_metadata.h"
 #include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/render_context.h"
@@ -64,9 +63,7 @@ void PreviewController::sync() {
   const int pixelSide = luciole::previewImagePixels(
       pixels ? pixels->width : 0, pixels ? pixels->height : 0, size.first, size.second, renderer.renderScale(), quick
   );
-  m_preview.show(
-      entry ? std::optional(*entry) : std::nullopt, pixelSide, prepared, m_page.settings().previewColorScheme
-  );
+  m_preview.show(entry ? std::optional(*entry) : std::nullopt, pixelSide, prepared);
 }
 
 void PreviewController::openPreviewed(bool with) {
@@ -103,43 +100,18 @@ std::unique_ptr<FilePreviewView> PreviewController::makeView(bool quick) {
           m_page.dispatchAction(Action::ShowPreview);
         }
       },
-      [this] { openPreviewed(false); }, [this] { openPreviewed(true); }, [this] { toggleQuickPreviewExpanded(); }
+      [this] { openPreviewed(false); }, [this] { openPreviewed(true); }
   );
 }
 
-bool PreviewController::quickPreviewExpanded() const {
-  const auto& view = m_preview.snapshot();
-  return m_quickPreview
-      && m_expandQuickPreview
-      && view.entry
-      && (!view.text.empty()
-          || (view.status == luciole::PreviewStatus::Loading
-              && view.entry->contentType
-              && luciole::contentTypeIsText(*view.entry->contentType)));
-}
-
-void PreviewController::toggleQuickPreviewExpanded() {
-  if (m_quickPreview && m_page.popupSurface() && !m_preview.snapshot().text.empty()) {
-    m_expandQuickPreview = !m_expandQuickPreview;
-    m_page.popupSurface()->requestLayout();
-  }
-}
-
-bool PreviewController::selectionKey(const KeyboardEvent& event) {
-  auto* view = m_page.popupSurface() ? m_quickPreview : m_view;
-  return view && event.pressed && !event.preedit && view->selectionKey(event.sym, event.modifiers);
-}
-
 std::pair<float, float> PreviewController::quickPreviewSize() const {
-  const auto windowHeight = static_cast<float>(m_page.surface().height());
-  if (quickPreviewExpanded()) {
-    return {m_page.dialogWidth(DialogWidth::Large), std::max(1.0F, windowHeight - 64.0F)};
-  }
-  return {m_page.dialogWidth(DialogWidth::Medium), std::max(1.0F, std::min(620.0F, windowHeight - 48.0F))};
+  return {
+      m_page.dialogWidth(DialogWidth::Medium),
+      std::max(1.0F, std::min(620.0F, static_cast<float>(m_page.surface().height()) - 48))
+  };
 }
 
 void PreviewController::showQuickPreview() {
-  m_expandQuickPreview = false;
   const auto height = quickPreviewSize().second;
   auto view = makeView(true);
   auto* control = view.get();
@@ -217,8 +189,7 @@ void PreviewController::layoutPane(bool show) {
     m_view->setFill(colorSpecFromRole(ColorRole::Surface, static_cast<float>(m_page.settings().backgroundOpacity)));
     m_view->sync(
         snapshot, m_bounds->width, m_bounds->height,
-        snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : "",
-        m_page.settings().previewColorScheme
+        snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : ""
     );
     // Releasing a shown fallback icon every layout would drop its texture before the async upload lands.
     if (!m_view->showsImage()) {
@@ -252,8 +223,7 @@ void PreviewController::layoutQuickPreview() {
   root->setMaxHeight(height);
   const auto& snapshot = m_preview.snapshot();
   m_quickPreview->sync(
-      snapshot, width, height, snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : "",
-      m_page.settings().previewColorScheme, quickPreviewExpanded()
+      snapshot, width, height, snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : ""
   );
   if (!m_quickPreview->showsImage()) {
     m_quickPreview->clear(m_page.popupSurface()->renderTarget().renderer());

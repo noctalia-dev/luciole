@@ -24,10 +24,7 @@ namespace luciole {
   public:
     explicit PreviewService(ThumbnailService& thumbnails);
     ~PreviewService();
-    void show(
-        std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared = {},
-        std::string_view highlightScheme = "auto"
-    );
+    void show(std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared = {});
     void clear();
     void thumbnailsChanged();
     void setFolderTotals(bool enabled);

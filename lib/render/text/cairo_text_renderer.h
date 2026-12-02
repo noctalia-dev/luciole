@@ -83,9 +83,6 @@ public:
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       float maxWidth, std::vector<TextCursorStop>& outStops, const TextFont& font = {}
   );
-  std::size_t indexAtPoint(
-      float contentScale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, Vec2 point
-  );
   void measureCharSpans(
       float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       std::vector<TextCharSpan>& outSpans, const TextFont& font = {}
@@ -198,8 +195,8 @@ private:
   // Render a layout into a new GL texture; fills out fields of `entry`.
   // When `tinted` is true, rasterizes as CAIRO_FORMAT_A8 and uploads alpha
   // coverage so the color is applied via u_tint at draw time. When false,
-  // rasterizes as CAIRO_FORMAT_ARGB32 with `color` as the default ink for
-  // color markup and COLR emoji content.
+  // rasterizes as CAIRO_FORMAT_ARGB32 with `color` baked in (for COLR emoji
+  // content).
   void rasterizeLayout(float contentScale, PangoLayout* layout, const Color& color, bool tinted, CacheEntry& entry);
   // Extract logical metrics from a laid-out PangoLayout, dividing by PANGO_SCALE and by scale.
   TextMetrics metricsFromLayout(float contentScale, PangoLayout* layout) const;

@@ -10,10 +10,8 @@
 #include "ui/controls/file_metadata_view.h"
 #include "ui/controls/folder_totals_view.h"
 #include "ui/controls/label.h"
-#include "ui/controls/preview_text.h"
 #include "ui/dialogs/dialog_chrome.h"
 #include "ui/palette.h"
-#include "ui/palette_file.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -37,7 +35,7 @@ namespace {
 
 FilePreviewView::FilePreviewView(
     luciole::FileIconCache& icons, bool quick, std::function<void()> close, std::function<void()> open,
-    std::function<void()> openWith, std::function<void()> toggleExpanded
+    std::function<void()> openWith
 )
     : m_quick(quick) {
   setDirection(FlexDirection::Vertical);
@@ -45,20 +43,7 @@ FilePreviewView::FilePreviewView(
   if (quick) {
     // The quick preview is a dialog: same chrome, header, and footer as the others.
     luciole::applyDialogStyle(*this);
-    auto expand = ui::button(
-        {.out = &m_expandPreview,
-         .glyph = "arrows-maximize",
-         .variant = ButtonVariant::Ghost,
-         .tooltip = i18n::tr("ui.file-preview-view.expand-text-preview"),
-         .visible = false,
-         .participatesInLayout = false,
-         .onClick = std::move(toggleExpanded)}
-    );
-    addChild(
-        luciole::dialogHeader(
-            i18n::tr("ui.file-preview-view.preview"), "eye", std::move(close), &m_heading, std::move(expand)
-        )
-    );
+    addChild(luciole::dialogHeader(i18n::tr("ui.file-preview-view.preview"), "eye", std::move(close), &m_heading));
   } else {
     // Docked, the preview is part of the flush content plane.
     setPadding(Style::spaceMd);
@@ -104,16 +89,17 @@ FilePreviewView::FilePreviewView(
        .fillWidth = true,
        .flexGrow = 1}
   );
-  auto selectableText = std::make_unique<PreviewText>([this] { updateTextMarkup(); });
-  m_selectableText = selectableText.get();
-  m_text = &m_selectableText->label();
-  text->content()->addChild(std::move(selectableText));
-  text->content()->setAlign(FlexAlign::Stretch);
+  // Caption size, like the Details values: more lines fit on the page.
+  text->content()->addChild(
+      ui::label({.out = &m_text, .fontSize = Style::fontSizeCaption, .configure = [](Label& label) {
+                   label.setUseMarkup(false);
+                   label.setFontFamily("monospace");
+                   label.setMaxLines(400);
+                 }})
+  );
   m_paletteConn = paletteChanged().connect([this] {
-    if (m_highlights && m_syntaxScheme != "dark" && m_syntaxScheme != "light") {
-      applyTextHighlights();
-    } else if (const auto [start, end] = m_selectableText->selection(); start != end) {
-      updateTextMarkup();
+    if (m_highlights) {
+      updateTextHighlights();
     }
   });
   // Full content width, styled like the Details card below so their edges line up.
@@ -210,8 +196,7 @@ FilePreviewView::FilePreviewView(
   );
 }
 void FilePreviewView::sync(
-    const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel,
-    std::string_view syntaxScheme, bool expanded
+    const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel
 ) {
   const float budget = std::max(40.0F, width - Style::spaceMd * 2 - Style::scrollbarWidth - Style::scrollbarGap);
   // Both headers hold a glyph ahead of the title.
@@ -224,7 +209,7 @@ void FilePreviewView::sync(
   m_name->setMaxWidth(budget);
   // Half the card: the "Details" heading keeps its room beside the badge.
   m_status->setMaxWidth(std::max(40.0F, budget / 2.0F - Style::spaceSm * 2));
-  const auto stage = luciole::previewStage(width, height, m_quick, expanded);
+  const auto stage = luciole::previewStage(width, height, m_quick);
   // The stage holds the image box plus room for its shadow; the text page fills all of it.
   const float stageHeight = stage.height + luciole::kPreviewImageInset * 2;
   m_stage->setMinHeight(stageHeight);
@@ -234,8 +219,7 @@ void FilePreviewView::sync(
   m_text->setMaxWidth(std::max(40.0F, budget - Style::spaceSm * 2 - Style::scrollbarWidth - Style::scrollbarGap));
   const auto& entry = snapshot.entry;
   const std::string location = entry ? entry->location().uri() : "";
-  const bool newFile = location != m_location;
-  if (newFile) {
+  if (location != m_location) {
     m_location = location;
     m_scroll->requestScrollToOffset(0);
     m_textScroll->requestScrollToOffset(0);
@@ -294,18 +278,6 @@ void FilePreviewView::sync(
     m_image->setPreparedImage(nullptr);
   }
   const bool page = !pixels && !snapshot.text.empty();
-  if (m_expandPreview) {
-    m_expandPreview->setVisible(page);
-    m_expandPreview->setParticipatesInLayout(page);
-    if (m_expanded != expanded) {
-      m_expanded = expanded;
-      m_expandPreview->setGlyph(expanded ? "arrows-minimize" : "arrows-maximize");
-      m_expandPreview->setTooltip(
-          expanded ? i18n::tr("ui.file-preview-view.collapse-text-preview")
-                   : i18n::tr("ui.file-preview-view.expand-text-preview")
-      );
-    }
-  }
   m_stage->setVisible(entry.has_value());
   m_stage->setParticipatesInLayout(entry.has_value());
   m_image->setVisible(!page);
@@ -325,12 +297,10 @@ void FilePreviewView::sync(
   const bool status = entry.has_value() && !snapshot.message.empty();
   m_statusPill->setVisible(status);
   m_statusPill->setParticipatesInLayout(status);
-  const bool textChanged = m_selectableText->source() != snapshot.text;
-  m_selectableText->setSource(snapshot.text, newFile);
-  if (newFile || textChanged || m_highlights != snapshot.highlights || m_syntaxScheme != syntaxScheme) {
+  if (m_sourceText != snapshot.text || m_highlights != snapshot.highlights) {
+    m_sourceText = snapshot.text;
     m_highlights = snapshot.highlights;
-    m_syntaxScheme = syntaxScheme;
-    applyTextHighlights();
+    updateTextHighlights();
   }
   m_open->setEnabled(entry.has_value());
   m_openWith->setEnabled(
@@ -339,111 +309,37 @@ void FilePreviewView::sync(
       && !entry->symlink
   );
 }
-
-bool FilePreviewView::selectionKey(std::uint32_t sym, std::uint32_t modifiers) {
-  return visible() && m_page->visible() && m_selectableText->selectionKey(sym, modifiers);
-}
-
-void FilePreviewView::applyTextHighlights() {
-  using luciole::ColorScheme;
-  static const auto dark = luciole::defaultPalette(ColorScheme::Dark);
-  static const auto light = luciole::defaultPalette(ColorScheme::Light);
-  const Palette* preset = nullptr;
-  std::optional<Color> background;
-  if (m_highlights && m_syntaxScheme == "dark") {
-    preset = &dark;
-  } else if (m_highlights && m_syntaxScheme == "light") {
-    preset = &light;
-  } else if (m_highlights && !luciole::usesAppPreviewPalette(m_syntaxScheme)) {
-    // Bat supplies foregrounds only. Use the higher-contrast black or white backdrop for the excerpt's ink.
-    float contrast = 0.0F;
-    bool trueColor = true;
-    for (const auto& span : *m_highlights) {
-      if (span.color < 8) {
-        trueColor = false;
-        break;
-      }
-      const float luminance = relativeLuminance(rgbaHex(span.color));
-      const float vsBlack = (luminance + 0.05F) / 0.05F;
-      const float vsWhite = 1.05F / (luminance + 0.05F);
-      contrast += (vsBlack - vsWhite) * static_cast<float>(span.end - span.begin);
-    }
-    if (trueColor) {
-      preset = contrast >= 0.0F ? &dark : &light;
-      background = contrast >= 0.0F ? rgbHex(0x000000U) : rgbHex(0xFFFFFFU);
-    }
-  }
-  m_page->setFill(
-      preset ? fixedColorSpec(background.value_or(preset->surfaceContainerLow))
-             : colorSpecFromRole(ColorRole::SurfaceContainerLow)
-  );
-  m_text->setColor(preset ? fixedColorSpec(preset->onSurface) : colorSpecFromRole(ColorRole::OnSurface));
+void FilePreviewView::updateTextHighlights() {
+  m_text->setUseMarkup(m_highlights != nullptr);
   if (!m_highlights) {
-    updateTextMarkup();
+    m_text->setText(m_sourceText);
     return;
   }
-  // Map the helper's ANSI indices to the selected palette's foregrounds.
-  const auto& colorsForScheme = preset ? *preset : palette;
-  m_syntaxColors = {
-      formatRgbHex(colorsForScheme.onSurfaceVariant),
-      formatRgbHex(colorsForScheme.error),
-      formatRgbHex(colorsForScheme.tertiary),
-      formatRgbHex(colorsForScheme.secondary),
-      formatRgbHex(colorsForScheme.primary),
-      formatRgbHex(lerpColor(colorsForScheme.error, colorsForScheme.primary, 0.5F)),
-      formatRgbHex(lerpColor(colorsForScheme.tertiary, colorsForScheme.primary, 0.5F)),
-      formatRgbHex(colorsForScheme.onSurface),
+
+  constexpr std::array roles{
+      ColorRole::OnSurfaceVariant, ColorRole::Error,   ColorRole::Tertiary, ColorRole::Secondary,
+      ColorRole::Primary,          ColorRole::Primary, ColorRole::Tertiary, ColorRole::OnSurface,
   };
-  updateTextMarkup();
-}
+  std::array<std::string, roles.size()> colors;
+  std::ranges::transform(roles, colors.begin(), [](ColorRole role) { return formatRgbHex(colorForRole(role)); });
 
-void FilePreviewView::updateTextMarkup() {
-  const std::string_view text = m_selectableText->source();
-  const auto [begin, end] = m_selectableText->selection();
-  const bool selected = begin != end;
-  m_text->setUseMarkup(m_highlights != nullptr || selected);
-  if (!m_highlights && !selected) {
-    m_text->setText(text);
-    return;
-  }
-
+  const std::string_view text = m_sourceText;
   std::string markup;
   const auto appendEscaped = [&markup](std::string_view part) {
     const luciole::GString escaped(g_markup_escape_text(part.data(), static_cast<gssize>(part.size())));
     markup += escaped.get();
   };
-  const auto appendRange = [&](std::size_t start, std::size_t stop) {
-    std::size_t offset = start;
-    if (m_highlights) {
-      for (const auto& span : *m_highlights) {
-        const auto first = std::max(start, span.begin);
-        const auto last = std::min(stop, span.end);
-        if (first >= last) {
-          continue;
-        }
-        appendEscaped(text.substr(offset, first - offset));
-        markup += "<span foreground=\"";
-        markup += span.color < m_syntaxColors.size() ? m_syntaxColors[span.color] : formatRgbHex(rgbaHex(span.color));
-        markup += "\">";
-        appendEscaped(text.substr(first, last - first));
-        markup += "</span>";
-        offset = last;
-      }
-    }
-    appendEscaped(text.substr(offset, stop - offset));
-  };
-  if (selected) {
-    appendRange(0, begin);
-    markup += std::format(
-        R"(<span background="{}" foreground="{}">)", formatRgbHex(colorForRole(ColorRole::Primary)),
-        formatRgbHex(colorForRole(ColorRole::OnPrimary))
-    );
-    appendEscaped(text.substr(begin, end - begin));
+  std::size_t offset = 0;
+  for (const auto& span : *m_highlights) {
+    appendEscaped(text.substr(offset, span.begin - offset));
+    markup += "<span foreground=\"";
+    markup += colors[span.color];
+    markup += "\">";
+    appendEscaped(text.substr(span.begin, span.end - span.begin));
     markup += "</span>";
-    appendRange(end, text.size());
-  } else {
-    appendRange(0, text.size());
+    offset = span.end;
   }
+  appendEscaped(text.substr(offset));
   m_text->setText(markup);
 }
 

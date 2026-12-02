@@ -16,7 +16,6 @@
 #include <functional>
 #include <hb-ot.h>
 #include <limits>
-#include <memory>
 #include <pango/pango-attributes.h>
 #include <pango/pangocairo.h>
 #include <pango/pangofc-fontmap.h>
@@ -109,26 +108,6 @@ namespace {
         }
       }
     }
-    return false;
-  }
-
-  bool containsColorAttributes(PangoLayout* layout) {
-    auto* attrs = pango_layout_get_attributes(layout);
-    if (attrs == nullptr) {
-      return false;
-    }
-    const std::unique_ptr<PangoAttrIterator, decltype(&pango_attr_iterator_destroy)> iterator(
-        pango_attr_list_get_iterator(attrs), &pango_attr_iterator_destroy
-    );
-    do {
-      for (const auto type :
-           {PANGO_ATTR_FOREGROUND, PANGO_ATTR_BACKGROUND, PANGO_ATTR_UNDERLINE_COLOR, PANGO_ATTR_STRIKETHROUGH_COLOR,
-            PANGO_ATTR_OVERLINE_COLOR}) {
-        if (pango_attr_iterator_get(iterator.get(), type) != nullptr) {
-          return true;
-        }
-      }
-    } while (pango_attr_iterator_next(iterator.get()));
     return false;
   }
 
@@ -704,31 +683,6 @@ void CairoTextRenderer::measureCursorStopsWrapped(
   g_object_unref(layout);
 }
 
-std::size_t CairoTextRenderer::indexAtPoint(
-    float contentScale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, Vec2 point
-) {
-  maybeSyncFontConfig();
-  if (m_pangoContext == nullptr || text.empty()) {
-    return 0;
-  }
-  auto* layout = buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, 0, TextAlign::Start);
-  PangoRectangle logical{};
-  pango_layout_get_extents(layout, nullptr, &logical);
-  // Draw crops the horizontal layout origin to a whole raster pixel and positions it by the first baseline.
-  const int left = logical.x / PANGO_SCALE * PANGO_SCALE;
-  const int baseline = pango_layout_get_baseline(layout);
-  int index = 0, trailing = 0;
-  pango_layout_xy_to_index(
-      layout, left + static_cast<int>(point.x * contentScale * PANGO_SCALE),
-      baseline + static_cast<int>(point.y * contentScale * PANGO_SCALE), &index, &trailing
-  );
-  // Pango's trailing edge counts code points within the grapheme, whereas index is a byte offset.
-  const char* start = pango_layout_get_text(layout);
-  const auto byte = static_cast<std::size_t>(g_utf8_offset_to_pointer(start + index, trailing) - start);
-  g_object_unref(layout);
-  return byte;
-}
-
 void CairoTextRenderer::measureCharSpans(
     float contentScale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
     std::vector<TextCharSpan>& outSpans, const TextFont& font
@@ -899,7 +853,7 @@ void CairoTextRenderer::rasterizeLayout(
   // color applied in shader (u_tint). Color-independent → one cache entry per
   // string serves every color animation state.
   // Untinted path: CAIRO_FORMAT_ARGB32 with `color` baked in, BGRA->RGBA
-  // swizzle, RGBA upload. Used for color markup and COLR color emoji.
+  // swizzle, RGBA upload. Used for COLR color emoji.
   const int bytesPerPixel = tinted ? 1 : 4;
   const int tightRowBytes = pxWidth * bytesPerPixel;
   std::vector<unsigned char> tight;
@@ -1019,7 +973,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 ) {
   // Tinted (A8 coverage) entries are color-independent — the shader applies
   // u_tint at draw time, so one cache entry serves every color. RGBA entries
-  // (color markup or COLR emoji) bake default ink color into the Cairo
+  // (mixed content with COLR emoji) bake non-emoji ink color into the Cairo
   // surface, so rgb must be part of the key. Alpha is normalized to 1.0 in
   // the key AND in the rasterized source so opacity animations on mixed
   // strings still reuse one entry.
@@ -1048,7 +1002,7 @@ CairoTextRenderer::CacheEntry* CairoTextRenderer::lookupOrRasterize(
 
   PangoLayout* layout =
       buildLayout(contentScale, text, fontSize, font, maxWidth * contentScale, maxLines, align, ellipsize, useMarkup);
-  const bool tinted = !(useMarkup && containsColorAttributes(layout)) && !containsColorGlyph(layout);
+  const bool tinted = !containsColorGlyph(layout);
   if (tinted) {
     key.colorRgba = 0U;
   }

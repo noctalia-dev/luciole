@@ -835,27 +835,6 @@ namespace {
     TEST_CHECK(read(fixture.paths().base) == "[browser]\nsidebar_width = 280\nshow_hidden = true\n");
   }
 
-  void testPreviewColorScheme() {
-    using P = luciole::BrowserPreference;
-    Fixture fixture;
-    luciole::ConfigService config(fixture.paths());
-    TEST_CHECK(config.reload() && config.settings().browser.previewColorScheme == "auto");
-    fixture.write("config.toml", "[browser]\npreview_color_scheme = 'Solarized (light)'\n");
-    TEST_CHECK(config.reload() && config.settings().browser.previewColorScheme == "Solarized (light)");
-    TEST_CHECK(
-        config.saveOverrides(std::array{luciole::OverrideEdit{P::PreviewColorScheme, std::string("Dracula")}})
-        == luciole::AtomicWriteState::Durable
-    );
-    TEST_CHECK(config.reload() && config.settings().browser.previewColorScheme == "Dracula");
-    TEST_CHECK(
-        config.saveOverrides(std::array{luciole::OverrideEdit{P::PreviewColorScheme, std::nullopt}})
-        == luciole::AtomicWriteState::Durable
-    );
-    TEST_CHECK(config.reload() && config.settings().browser.previewColorScheme == "Solarized (light)");
-    fixture.write("config.toml", "[browser]\npreview_color_scheme = ''\n");
-    TEST_CHECK(!luciole::validateConfigFile(fixture.paths().base).empty());
-  }
-
   void testPreviewVisibility() {
     using P = luciole::BrowserPreference;
     Fixture fixture;
@@ -2025,7 +2004,6 @@ int main() {
     testContextMenuIcons();
     testShowFolderInTitle();
     testAlwaysShowStatusBar();
-    testPreviewColorScheme();
     testPreviewVisibility();
     testDetailsColumnVisibility();
     testExtendedColumns();

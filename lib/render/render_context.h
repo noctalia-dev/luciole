@@ -80,9 +80,6 @@ private:
       float scale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets, float maxWidth,
       std::vector<TextCursorStop>& outStops, const TextFont& font
   );
-  std::size_t textIndexAtPointScaled(
-      float scale, std::string_view text, float fontSize, const TextFont& font, float maxWidth, Vec2 point
-  );
   void measureTextCharSpansScaled(
       float scale, std::string_view text, float fontSize, const std::vector<std::size_t>& byteOffsets,
       std::vector<TextCharSpan>& outSpans, const TextFont& font
