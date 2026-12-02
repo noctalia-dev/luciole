@@ -435,7 +435,7 @@ void FilePreviewView::updateTextMarkup() {
   if (selected) {
     appendRange(0, begin);
     markup += std::format(
-        "<span background=\"{}\" foreground=\"{}\">", formatRgbHex(colorForRole(ColorRole::Primary)),
+        R"(<span background="{}" foreground="{}">)", formatRgbHex(colorForRole(ColorRole::Primary)),
         formatRgbHex(colorForRole(ColorRole::OnPrimary))
     );
     appendEscaped(text.substr(begin, end - begin));

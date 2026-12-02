@@ -131,7 +131,7 @@ bool PreviewController::selectionKey(const KeyboardEvent& event) {
 }
 
 std::pair<float, float> PreviewController::quickPreviewSize() const {
-  const float windowHeight = static_cast<float>(m_page.surface().height());
+  const auto windowHeight = static_cast<float>(m_page.surface().height());
   if (quickPreviewExpanded()) {
     return {m_page.dialogWidth(DialogWidth::Large), std::max(1.0F, windowHeight - 64.0F)};
   }
