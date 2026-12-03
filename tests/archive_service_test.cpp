@@ -692,6 +692,28 @@ namespace {
     TEST_CHECK(!service.error() && service.results().size() == 2);
     TEST_CHECK(read(batch / "disk/a.txt") == "batch image bytes");
     TEST_CHECK(read(batch / "disk (1)/b.txt") == "batch plain bytes");
+    // A name one selected archive already holds is not renumbered for another task, so the batch guard reports it.
+    const auto guarded = fixture.root / "selfnamed-guard";
+    fs::create_directory(guarded);
+    const auto holder = guarded / "disk.image", source = guarded / "disk";
+    tar(holder, {{"a.txt", "guard image bytes", ""}});
+    tar(source, {{"b.txt", "guard source bytes", ""}});
+    const auto sourceBytes = read(source);
+    TEST_CHECK(service.extractMany({location(holder), location(source)}, location(guarded)));
+    wait(service, pump);
+    TEST_CHECK(service.error() && service.error()->kind == luciole::FileErrorKind::InvalidArgument);
+    TEST_CHECK(
+        service.results().size() == 2
+        && service.results()[0].outcome == luciole::TransferOutcome::Failed
+        && service.results()[0].error
+        && service.results()[0].error->kind == luciole::FileErrorKind::InvalidArgument
+        && service.results()[1].outcome == luciole::TransferOutcome::Moved
+    );
+    TEST_CHECK(
+        read(guarded / "disk") == sourceBytes
+        && read(guarded / "disk (1)/b.txt") == "guard source bytes"
+        && !fs::exists(guarded / "disk (1) (1)")
+    );
   }
   void testFileHeldOutput(const Fixture& fixture, Pump& pump) {
     // A file holding the output folder's name can never take the extracted folder, so the folder steps past every

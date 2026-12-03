@@ -172,7 +172,7 @@ void luciole::ArchiveBatch::advance() {
     return;
   }
   m_active = true;
-  if (!worker->extract(task.source, task.destination, {}, nullptr, task.stamp)) {
+  if (!worker->extract(task.source, task.destination, {}, nullptr, task.stamp, DestinationNaming::AsPlanned)) {
     m_active = false;
     record(
         outcome(task, TransferOutcome::Failed, FileError{FileErrorKind::Other, i18n::tr("archive.batch.start-failed")})

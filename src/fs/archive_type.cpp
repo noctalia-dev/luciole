@@ -188,8 +188,11 @@ std::string luciole::uniqueOutputName(
     struct stat taken{};
     const auto path = parent / candidate;
     const bool heldByFile = ::lstat(path.c_str(), &taken) == 0 && !S_ISDIR(taken.st_mode);
-    const bool alreadyClaimed = reserved && !reserved->insert(path).second;
+    const bool alreadyClaimed = reserved && reserved->contains(path);
     if (!heldByFile && !alreadyClaimed) {
+      if (reserved) {
+        reserved->insert(path);
+      }
       return candidate;
     }
     candidate = std::format("{} ({})", name, number);
