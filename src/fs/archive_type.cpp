@@ -6,7 +6,11 @@
 
 #include <algorithm>
 #include <archive.h>
+#include <filesystem>
+#include <format>
 #include <lzma.h>
+#include <set>
+#include <sys/stat.h>
 
 namespace {
   bool digits(std::string_view text) {
@@ -175,4 +179,19 @@ std::string luciole::archiveFolderName(const Location& location) {
     }
   }
   return name.empty() || filenameProblem(name) ? i18n::tr("archive.type.label") : name;
+}
+std::string luciole::uniqueOutputName(
+    const std::filesystem::path& parent, const std::string& name, std::set<std::filesystem::path>* reserved
+) {
+  std::string candidate = name;
+  for (std::size_t number = 1;; ++number) {
+    struct stat taken{};
+    const auto path = parent / candidate;
+    const bool heldByFile = ::lstat(path.c_str(), &taken) == 0 && !S_ISDIR(taken.st_mode);
+    const bool alreadyClaimed = reserved && !reserved->insert(path).second;
+    if (!heldByFile && !alreadyClaimed) {
+      return candidate;
+    }
+    candidate = std::format("{} ({})", name, number);
+  }
 }

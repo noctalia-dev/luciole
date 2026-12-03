@@ -412,6 +412,11 @@ bool luciole::ArchiveService::extract(
     return false;
   }
   m_batch.reset();
+  const auto parent = destination.parent();
+  const auto name = destination.basename();
+  if (parent && name && parent->nativePath()) {
+    destination = parent->child(uniqueOutputName(*parent->nativePath(), *name));
+  }
   return m_state->start(
       State::Operation::Extract, {std::move(source)}, std::move(destination), ArchiveFormat::Zip,
       ArchiveCompressionLevel::Balanced, std::move(selected), std::move(expected), nullptr, {}, std::move(expectedStamp)

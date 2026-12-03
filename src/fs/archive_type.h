@@ -3,6 +3,8 @@
 #include "fs/location.h"
 
 #include <cstdint>
+#include <filesystem>
+#include <set>
 #include <string_view>
 
 namespace luciole {
@@ -17,4 +19,9 @@ namespace luciole {
   // The decompressed name of a single compressed file such as dump.sql.gz; never a compressed TAR.
   std::optional<std::string> compressedFileName(const Location& location);
   std::string archiveFolderName(const Location& location);
+  // A folder being created in `parent` cannot take a name that a file already holds, so the name steps past such
+  // files. `reserved`, when set, additionally names outputs already claimed by the same operation.
+  std::string uniqueOutputName(
+      const std::filesystem::path& parent, const std::string& name, std::set<std::filesystem::path>* reserved = nullptr
+  );
 } // namespace luciole
