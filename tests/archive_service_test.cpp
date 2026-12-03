@@ -660,6 +660,37 @@ namespace {
       TEST_CHECK(maxSize <= fastSize);
     }
   }
+  void testSelfNamedOutput(const Fixture& fixture, Pump& pump) {
+    // Extraction places its folder beside the archive, so an archive whose suffix Luciole does not recognise must
+    // never give that folder the archive's own name.
+    for (const auto& [name, folder] :
+         {std::pair{"selfnamed.image", "selfnamed"}, std::pair{"selfnamed", "selfnamed (1)"}}) {
+      const auto archive = fixture.root / name;
+      tar(archive, {{"inner.txt", "self payload", ""}});
+      TEST_CHECK(luciole::archiveFolderName(location(archive)) == folder);
+      luciole::ArchiveService service;
+      TEST_CHECK(service.extract(location(archive), location(fixture.root / folder)));
+      pump.until([&] { return !service.busy() || service.conflict().has_value(); });
+      TEST_CHECK(!service.conflict());
+      wait(service, pump);
+      TEST_CHECK(
+          !service.error()
+          && fs::is_regular_file(archive)
+          && read(fixture.root / folder / "inner.txt") == "self payload"
+      );
+    }
+    const auto batch = fixture.root / "selfnamed-batch";
+    fs::create_directory(batch);
+    const auto image = batch / "disk.image", plain = batch / "disk";
+    tar(image, {{"a.txt", "batch image bytes", ""}});
+    tar(plain, {{"b.txt", "batch plain bytes", ""}});
+    luciole::ArchiveService service;
+    TEST_CHECK(service.extractMany({location(image), location(plain)}));
+    wait(service, pump);
+    TEST_CHECK(!service.error() && service.results().size() == 2);
+    TEST_CHECK(read(batch / "disk/a.txt") == "batch image bytes");
+    TEST_CHECK(read(batch / "disk (1)/b.txt") == "batch plain bytes");
+  }
   void testConflicts(const Fixture& fixture, Pump& pump) {
     const auto source = fixture.root / "conflict.txt", archive = fixture.root / "conflict.zip";
     write(source, "first");
@@ -3061,6 +3092,7 @@ int main(int argc, char** argv) {
     testLargeCatalogue(fixture);
     testCompressionPresets(fixture, pump);
     testConflicts(fixture, pump);
+    testSelfNamedOutput(fixture, pump);
     testHostile(fixture, pump);
     testLimitsAndTruncation(fixture, pump);
     testLinksAndSelection(fixture, pump);
