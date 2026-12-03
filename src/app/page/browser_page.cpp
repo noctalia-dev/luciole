@@ -721,6 +721,7 @@ void BrowserPage::prepare(LayoutRect bounds, bool active, bool roundCorner) {
   m_pageBounds = bounds;
   if (!m_visible) {
     m_visible = true;
+    syncClockRefresh();
     m_appliedViewMode.reset();
     m_pendingHistoryViewport = m_inactiveViewport;
     if (std::exchange(m_pendingProviderRefresh, false)) {
@@ -808,6 +809,7 @@ void BrowserPage::hide() {
     m_thumbnailRevision = 0;
   }
   m_visible = false;
+  syncClockRefresh();
 }
 
 void BrowserPage::mount(Node& host) {
@@ -1093,6 +1095,7 @@ std::optional<luciole::FileTooltipTarget> BrowserPage::fileTooltipAt(float x, fl
       .context = std::format("{}:{}:{}", m_workspaceId, columnId, controller->contextSerial()),
       .entry = *entry,
       .typeLabel = std::string(controller->model().typeLabel(entry->id)),
+      .timeFormat = m_savedSettings.presentation.timeFormat,
   };
 }
 
@@ -2369,6 +2372,12 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     m_restartMiller = true;
   }
   m_savedSettings = settings;
+  syncClockRefresh();
+  if (force
+      || before.presentation.dateFormat != settings.presentation.dateFormat
+      || before.presentation.timeFormat != settings.presentation.timeFormat) {
+    m_archiveController.refreshFormatting();
+  }
   if (m_toolbar) {
     if (before.toolbarOrder != settings.toolbarOrder) {
       arrangeToolbar();
@@ -2388,6 +2397,26 @@ void BrowserPage::showToolbarButtons() {
        }) {
     node->setVisible(show);
     node->setParticipatesInLayout(show);
+  }
+}
+
+void BrowserPage::syncClockRefresh() {
+  const bool live = m_visible && m_savedSettings.presentation.dateFormat != luciole::DateFormat::Iso;
+  if (!live) {
+    m_clockRefresh.stop();
+    return;
+  }
+  if (!m_clockRefresh.active()) {
+    m_clockRefresh.startRepeating(std::chrono::seconds(60), [this] {
+      if (!m_visible) {
+        return;
+      }
+      m_browserDirty = true;
+      m_archiveController.refreshFormatting();
+      if (m_surface != nullptr) {
+        m_surface->requestLayout();
+      }
+    });
   }
 }
 
