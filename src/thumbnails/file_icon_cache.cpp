@@ -57,7 +57,11 @@ namespace {
   }
 
   luciole::FileIconImage load(const luciole::FileIconSource& source, int size, const IconColorScheme* scheme) {
-    IconResolver resolver(true);
+    // One resolver per worker thread. A fresh resolver per icon repeats the full theme
+    // directory walk (a stat per candidate directory) for every icon in the folder, which
+    // is what keeps the first screen of a slow machine showing empty icon slots. The plan
+    // is shared process-wide, and resolve() rebuilds when the theme generation changes.
+    static thread_local IconResolver resolver(true);
     std::vector<std::string> candidates;
     if (const auto icon = desktopIcon(source.desktopFile); !icon.empty()) {
       candidates.push_back(icon);
