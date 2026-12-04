@@ -26,8 +26,7 @@ public:
   void sync(
       std::shared_ptr<const luciole::ArchiveCatalog> catalog, luciole::ArchivePhase phase, std::size_t items,
       std::uint64_t bytes, const std::optional<luciole::FileError>& error, const std::vector<std::string>& archives,
-      luciole::DateFormat dateFormat = luciole::DateFormat::Iso,
-      luciole::TimeFormat timeFormat = luciole::TimeFormat::Hour24
+      luciole::DateFormat dateFormat, luciole::TimeFormat timeFormat
   );
   void refreshFormatting(luciole::DateFormat dateFormat, luciole::TimeFormat timeFormat);
   enum class SortColumn : std::uint8_t { Name, Type, Size, Modified };

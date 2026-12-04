@@ -7,10 +7,6 @@
 
 #include <format>
 
-std::string luciole::metadataTime(std::optional<std::uint64_t> seconds, DateFormat dateFormat, TimeFormat timeFormat) {
-  return formatFileTimestamp(seconds, dateFormat, timeFormat);
-}
-
 std::uint8_t luciole::entryColumnDetails(DetailsColumn column) {
   switch (column) {
   case DetailsColumn::Accessed:
@@ -49,11 +45,11 @@ std::string luciole::entryColumnText(
     return size ? size.get() : i18n::tr("common.unknown");
   }
   case DetailsColumn::Modified:
-    return metadataTime(entry.modifiedSeconds, dateFormat, timeFormat);
+    return formatFileTimestamp(entry.modifiedSeconds, dateFormat, timeFormat);
   case DetailsColumn::Accessed:
-    return metadataTime(entry.details.accessedSeconds, dateFormat, timeFormat);
+    return formatFileTimestamp(entry.details.accessedSeconds, dateFormat, timeFormat);
   case DetailsColumn::Created:
-    return metadataTime(entry.details.createdSeconds, dateFormat, timeFormat);
+    return formatFileTimestamp(entry.details.createdSeconds, dateFormat, timeFormat);
   case DetailsColumn::Owner:
     return std::string(entry.details.owner.value_or(i18n::tr("common.unknown")));
   case DetailsColumn::Group:

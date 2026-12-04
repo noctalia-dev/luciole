@@ -17,9 +17,5 @@ namespace luciole {
   std::string entryFolderSizeText(const FolderTotalsSnapshot& totals);
   // Items cell text for a folder row; ≥ marks a count taken while the folder changed
   std::string entryFolderItemsText(const FolderItemCount& count);
-  std::string metadataTime(
-      std::optional<std::uint64_t> seconds, DateFormat dateFormat = DateFormat::Iso,
-      TimeFormat timeFormat = TimeFormat::Hour24
-  );
   std::optional<std::uint64_t> entrySortNumber(const DirectoryEntry& entry, SortField field);
 } // namespace luciole

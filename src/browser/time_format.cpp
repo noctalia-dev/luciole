@@ -92,9 +92,6 @@ namespace {
     const int month = g_date_time_get_month(date);
     const int day = g_date_time_get_day_of_month(date);
     const int year = g_date_time_get_year(date);
-    if (month < 1 || month > 12) {
-      return includeTime ? formatIsoDateTime(date, timeFormat, false) : formatIsoDate(date);
-    }
     const auto monthLabel = i18n::tr(kMonthLabelKeys[static_cast<std::size_t>(month - 1)]);
     if (year == g_date_time_get_year(nowDate)) {
       if (includeTime) {
@@ -145,6 +142,30 @@ namespace {
     }
     return i18n::trp("view.time.years-ago", diff / kYear);
   }
+
+  std::string formatDate(
+      std::optional<std::uint64_t> seconds, luciole::DateFormat dateFormat, luciole::TimeFormat timeFormat,
+      bool includeTime, std::optional<std::int64_t> now
+  ) {
+    if (!seconds) {
+      return i18n::tr("common.unknown");
+    }
+    const auto date = localDateTime(*seconds);
+    if (!date) {
+      return i18n::tr("common.unknown");
+    }
+    if (dateFormat != luciole::DateFormat::Iso) {
+      const std::int64_t nowSeconds = now.value_or(g_get_real_time() / G_USEC_PER_SEC);
+      const DateTime nowDate(g_date_time_new_from_unix_local(nowSeconds), &g_date_time_unref);
+      if (nowDate) {
+        const auto bounds = localDayBounds(nowDate.get());
+        return dateFormat == luciole::DateFormat::Friendly
+            ? formatFriendly(date.get(), nowDate.get(), bounds, timeFormat, includeTime)
+            : formatRelative(date.get(), nowDate.get(), nowSeconds, bounds, timeFormat, includeTime);
+      }
+    }
+    return includeTime ? formatIsoDateTime(date.get(), timeFormat, false) : formatIsoDate(date.get());
+  }
 } // namespace
 
 std::string
@@ -162,49 +183,11 @@ luciole::formatExactTimestamp(std::optional<std::uint64_t> seconds, TimeFormat t
 std::string luciole::formatFileTimestamp(
     std::optional<std::uint64_t> seconds, DateFormat dateFormat, TimeFormat timeFormat, std::optional<std::int64_t> now
 ) {
-  if (!seconds) {
-    return i18n::tr("common.unknown");
-  }
-  const auto date = localDateTime(*seconds);
-  if (!date) {
-    return i18n::tr("common.unknown");
-  }
-  if (dateFormat == DateFormat::Iso) {
-    return formatIsoDateTime(date.get(), timeFormat, false);
-  }
-  const std::int64_t nowSeconds = now.value_or(g_get_real_time() / G_USEC_PER_SEC);
-  const DateTime nowDate(g_date_time_new_from_unix_local(nowSeconds), &g_date_time_unref);
-  if (!nowDate) {
-    return formatIsoDateTime(date.get(), timeFormat, false);
-  }
-  const auto bounds = localDayBounds(nowDate.get());
-  if (dateFormat == DateFormat::Friendly) {
-    return formatFriendly(date.get(), nowDate.get(), bounds, timeFormat, true);
-  }
-  return formatRelative(date.get(), nowDate.get(), nowSeconds, bounds, timeFormat, true);
+  return formatDate(seconds, dateFormat, timeFormat, true, now);
 }
 
 std::string luciole::formatCompactDate(
     std::optional<std::uint64_t> seconds, DateFormat dateFormat, std::optional<std::int64_t> now
 ) {
-  if (!seconds) {
-    return i18n::tr("common.unknown");
-  }
-  const auto date = localDateTime(*seconds);
-  if (!date) {
-    return i18n::tr("common.unknown");
-  }
-  if (dateFormat == DateFormat::Iso) {
-    return formatIsoDate(date.get());
-  }
-  const std::int64_t nowSeconds = now.value_or(g_get_real_time() / G_USEC_PER_SEC);
-  const DateTime nowDate(g_date_time_new_from_unix_local(nowSeconds), &g_date_time_unref);
-  if (!nowDate) {
-    return formatIsoDate(date.get());
-  }
-  const auto bounds = localDayBounds(nowDate.get());
-  if (dateFormat == DateFormat::Friendly) {
-    return formatFriendly(date.get(), nowDate.get(), bounds, TimeFormat::Hour24, false);
-  }
-  return formatRelative(date.get(), nowDate.get(), nowSeconds, bounds, TimeFormat::Hour24, false);
+  return formatDate(seconds, dateFormat, TimeFormat::Hour24, false, now);
 }
