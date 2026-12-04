@@ -30,9 +30,7 @@ namespace luciole::transfer {
   struct WritebackOps;
   struct TransferCancelled : FileErrorException {
     TransferCancelled()
-        : FileErrorException(
-              {.kind = FileErrorKind::Cancelled, .message = i18n::tr("operations.transfer-copy.transfer-cancelled")}
-          ) {}
+        : FileErrorException({.kind = FileErrorKind::Cancelled, .message = i18n::tr("transfer.copy.cancelled")}) {}
   };
 
   // Throws errno as "<translated operationKey>: <strerror>".
@@ -40,6 +38,7 @@ namespace luciole::transfer {
   Fd opened(int fd);
   // lstat of name inside parent.
   struct stat info(int parent, const std::string& name);
+  // Directory index size is not a content revision; recursive callers also verify exact child sets.
   bool unchanged(const struct stat& a, const struct stat& b);
   bool sameContent(const struct stat& a, const struct stat& b);
   void requireUnchanged(const struct stat& expected, const struct stat& actual);

@@ -145,7 +145,7 @@ struct luciole::ViewPreferenceWriter::State : std::enable_shared_from_this<State
           if (!edits.empty()) {
             const auto result = service.saveOverrides(edits);
             if (result == AtomicWriteState::NotCommitted || !service.issues().empty()) {
-              outcome.error = service.issues().empty() ? i18n::tr("config.view-preference-writer.cannot-save-settings")
+              outcome.error = service.issues().empty() ? i18n::tr("settings.error.save-failed")
                                                        : issueMessage(service.issues().front());
             }
           }
@@ -256,7 +256,8 @@ void luciole::ViewPreferenceWriter::saveColumnWidths(DetailsColumnWidths widths)
        {BrowserPreference::OwnerColumnWidth, widths[6]},
        {BrowserPreference::GroupColumnWidth, widths[7]},
        {BrowserPreference::PermissionsColumnWidth, widths[8]},
-       {BrowserPreference::LocationColumnWidth, widths[9]}}
+       {BrowserPreference::LocationColumnWidth, widths[9]},
+       {BrowserPreference::ItemsColumnWidth, widths[10]}}
   );
 }
 void luciole::ViewPreferenceWriter::saveDetailsColumns(DetailsColumnVisibility visibility) {
@@ -270,6 +271,7 @@ void luciole::ViewPreferenceWriter::saveDetailsColumns(DetailsColumnVisibility v
       {BrowserPreference::ShowGroupColumn, visibility.group},
       {BrowserPreference::ShowPermissionsColumn, visibility.permissions},
       {BrowserPreference::ShowLocationColumn, visibility.location},
+      {BrowserPreference::ShowItemsColumn, visibility.items},
 
   });
 }

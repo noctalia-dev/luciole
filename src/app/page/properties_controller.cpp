@@ -5,6 +5,7 @@
 #include "app/page/page_context.h"
 #include "browser/browser_controller.h"
 #include "browser/location_presentation.h"
+#include "browser/time_format.h"
 #include "clipboard/text_clipboard.h"
 #include "config/settings.h"
 #include "core/ui_phase.h"
@@ -98,13 +99,9 @@ namespace {
           {.names = {files == 0 ? "folder" : "text-x-generic"}, .filePath = {}, .desktopFile = {}},
           colorSpecFromRole(ColorRole::OnSurface)
       );
-      title = i18n::trp("app.properties-controller.items-count", static_cast<long>(targets.size()));
-      const auto fileCount = [&] {
-        return i18n::trp("app.properties-controller.files-count", static_cast<long>(files));
-      };
-      const auto folderCount = [&] {
-        return i18n::trp("app.properties-controller.folders-count", static_cast<long>(folders));
-      };
+      title = i18n::trp("properties.summary.items", static_cast<long>(targets.size()));
+      const auto fileCount = [&] { return i18n::trp("properties.summary.files", static_cast<long>(files)); };
+      const auto folderCount = [&] { return i18n::trp("properties.summary.folders", static_cast<long>(folders)); };
       caption = folders == 0 ? fileCount() : files == 0 ? folderCount() : fileCount() + ", " + folderCount();
     }
     return ui::row(
@@ -129,7 +126,7 @@ namespace {
              .visible = onChangeIcon != nullptr,
              .participatesInLayout = onChangeIcon != nullptr},
             ui::button({
-                .text = i18n::tr("app.properties-controller.change-icon"),
+                .text = i18n::tr("properties.dialog.change-icon"),
                 .variant = ButtonVariant::Default,
                 .onClick = [onChangeIcon] {
                   if (onChangeIcon) {
@@ -152,9 +149,7 @@ void PropertiesController::showDetails(bool shown) {
   m_permissionResults->setParticipatesInLayout(shown);
   m_permissionScroll->setVisible(!shown);
   m_permissionScroll->setParticipatesInLayout(!shown);
-  m_permissionDetails->setText(
-      shown ? i18n::tr("common.back") : i18n::tr("app.properties-controller.details-ellipsis")
-  );
+  m_permissionDetails->setText(shown ? i18n::tr("common.back") : i18n::tr("properties.dialog.details"));
   m_permissionDetails->setGlyph(shown ? "chevron-left" : "");
   m_permissionReport->setVisible(shown);
   m_permissionReport->setParticipatesInLayout(shown);
@@ -231,10 +226,9 @@ void PropertiesController::syncMetadata() {
       };
       if (!snapshot.multiple || !m_selectionMetadata.busy()) {
         const auto withUnknown = [&](const std::string& value) {
-          return snapshot.unknownItems ? i18n::tr("app.properties-controller.value-some-unknown", "value", value)
-                                       : value;
+          return snapshot.unknownItems ? i18n::tr("properties.value.some-unknown", "value", value) : value;
         };
-        const auto mixed = [] { return i18n::tr("app.properties-controller.mixed"); };
+        const auto mixed = [] { return i18n::tr("properties.value.mixed"); };
         replace(
             luciole::MetadataRole::Owner, i18n::tr("common.owner"),
             withUnknown(
@@ -337,34 +331,28 @@ void PropertiesController::sync() {
     }
     m_permissionSave->setEnabled(canApply() && !m_page.operationsBusy());
     const bool saving = snapshot.phase == luciole::PermissionPhase::Saving;
-    m_permissionSave->setText(saving ? i18n::tr("common.saving") : i18n::tr("app.properties-controller.apply"));
+    m_permissionSave->setText(saving ? i18n::tr("common.saving") : i18n::tr("properties.dialog.apply"));
     if (m_permissionResults) {
       m_permissionResults->sync(snapshot.results);
       if (!permissions.busy()) {
         m_permissionStatus->setText(permissionStatusText(snapshot));
       } else if (snapshot.cancelRequested) {
-        m_permissionStatus->setText(i18n::tr("app.properties-controller.cancelling"));
+        m_permissionStatus->setText(i18n::tr("properties.progress.cancelling"));
       } else {
-        const std::string phase = permissions.collecting()
-            ? i18n::tr("app.properties-controller.collecting-targets-total-unknown")
-            : saving ? i18n::tr("app.properties-controller.applying-changes")
-                     : i18n::tr("app.properties-controller.reading-selection");
+        const std::string phase = permissions.collecting() ? i18n::tr("properties.progress.collecting")
+            : saving                                       ? i18n::tr("properties.progress.applying")
+                                                           : i18n::tr("properties.progress.reading-selection");
         m_permissionStatus->setText(
-            phase
-            + " · "
-            + i18n::trp("app.properties-controller.items-completed", static_cast<long>(permissions.completed()))
+            phase + " · " + i18n::trp("properties.progress.items-done", static_cast<long>(permissions.completed()))
         );
       }
       if (permissions.collecting() && !snapshot.cancelRequested) {
-        m_permissionStatus->setText(
-            i18n::tr("app.properties-controller.collecting-targets-found-total", "count", permissions.completed())
-        );
+        m_permissionStatus->setText(i18n::tr("properties.progress.collecting-count", "count", permissions.completed()));
       }
       if (snapshot.recursive && permissions.busy() && !permissions.collecting() && !snapshot.cancelRequested) {
         m_permissionStatus->setText(
             i18n::tr(
-                "app.properties-controller.applying-changes-of-collected-items", "count", permissions.completed(),
-                "total", permissions.total()
+                "properties.progress.applying-count", "count", permissions.completed(), "total", permissions.total()
             )
         );
       }
@@ -445,10 +433,10 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
     if (location.isTrash()) {
       const auto& trash = entry.trashInfo();
       field(
-          i18n::tr("app.properties-controller.original"),
+          i18n::tr("properties.status.original"),
           trash.original ? luciole::locationEditText(*trash.original) : i18n::tr("common.unknown")
       );
-      field(i18n::tr("app.properties-controller.deleted"), trash.deletionDate.value_or(i18n::tr("common.unknown")));
+      field(i18n::tr("properties.status.deleted"), trash.deletionDate.value_or(i18n::tr("common.unknown")));
     }
     if (entry.type != luciole::FileType::Directory) {
       const luciole::GString size(entry.size ? g_format_size_full(*entry.size, G_FORMAT_SIZE_IEC_UNITS) : nullptr);
@@ -459,16 +447,13 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
       field(i18n::tr("common.file-system"), filesystem.empty() ? i18n::tr("common.unknown") : filesystem);
     }
     if (entry.modifiedSeconds && *entry.modifiedSeconds <= static_cast<std::uint64_t>(G_MAXINT64)) {
-      const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-          g_date_time_new_from_unix_local(static_cast<gint64>(*entry.modifiedSeconds)), &g_date_time_unref
+      field(
+          i18n::tr("common.modified"),
+          luciole::formatExactTimestamp(entry.modifiedSeconds, m_page.settings().presentation.timeFormat, true)
       );
-      if (date) {
-        const luciole::GString text(g_date_time_format(date.get(), "%Y-%m-%d %H:%M:%S"));
-        field(i18n::tr("common.modified"), text.get());
-      }
     }
   } else if (!editable) {
-    field(i18n::tr("common.permissions"), i18n::tr("app.properties-controller.select-at-most-4096-items"));
+    field(i18n::tr("common.permissions"), i18n::tr("properties.error.too-many-items"));
   }
   Flex* details = nullptr;
   general->addChild(luciole::card(i18n::tr("common.details"), &details));
@@ -495,7 +480,7 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
             ui::row(
                 {.align = FlexAlign::Center, .justify = FlexJustify::Start},
                 ui::button(
-                    {.text = i18n::tr("browser.action-registry.disk-usage"),
+                    {.text = i18n::tr("actions.app.disk-usage"),
                      .glyph = "chart-pie",
                      .variant = ButtonVariant::Secondary,
                      .onClick = [this, location] { m_page.openDiskUsage(location); }}
@@ -550,19 +535,16 @@ PropertiesController::Body PropertiesController::buildBody(
             {.align = FlexAlign::Center, .gap = Style::spaceSm, .paddingV = 2.0F},
             ui::column(
                 {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .flexGrow = 1.0F},
+                ui::label({.text = i18n::tr("properties.tab.acl"), .fontWeight = FontWeight::SemiBold}),
                 ui::label(
-                    {.text = i18n::tr("app.properties-controller.access-control-list"),
-                     .fontWeight = FontWeight::SemiBold}
-                ),
-                ui::label(
-                    {.text = i18n::tr("app.properties-controller.grant-rights-to-more-users"),
+                    {.text = i18n::tr("properties.dialog.acl-hint"),
                      .fontSize = Style::fontSizeCaption,
                      .color = colorSpecFromRole(ColorRole::OnSurfaceVariant)}
                 )
             ),
             ui::button(
                 {.out = &advancedOpen,
-                 .text = i18n::tr("app.properties-controller.advanced-permissions"),
+                 .text = i18n::tr("properties.dialog.advanced-permissions"),
                  .controlHeight = Style::controlHeightSm,
                  .variant = ButtonVariant::Default,
                  .onClick = [this] { showAdvanced(true, true); }}
@@ -604,13 +586,13 @@ PropertiesController::Body PropertiesController::buildBody(
                  .glyph = "chevron-left",
                  .controlHeight = Style::controlHeightSm,
                  .variant = ButtonVariant::Ghost,
-                 .tooltip = i18n::tr("app.properties-controller.back-to-permissions"),
+                 .tooltip = i18n::tr("properties.dialog.back-permissions"),
                  .minWidth = Style::controlHeightSm,
                  .maxWidth = Style::controlHeightSm,
                  .onClick = [this] { showAdvanced(false, true); }}
             ),
             ui::label(
-                {.text = i18n::tr("app.properties-controller.access-control-list"),
+                {.text = i18n::tr("properties.tab.acl"),
                  .fontSize = Style::fontSizeTitle,
                  .fontWeight = FontWeight::Bold}
             )
@@ -664,7 +646,7 @@ void PropertiesController::show(
   if (m_page.jobs().newest([](const OperationJob& job) {
         return job.kind() == JobKind::Permission && job.running();
       })) {
-    m_page.actionError(i18n::tr("app.properties-controller.properties-request-still-finishing"));
+    m_page.actionError(i18n::tr("properties.error.request-busy"));
     return;
   }
   m_driveRoot.reset();
@@ -739,7 +721,7 @@ void PropertiesController::show(
               {.out = &tabs,
                .options =
                    std::vector<ui::SegmentedOption>{
-                       {.label = i18n::tr("app.properties-controller.general"), .glyph = {}, .tooltip = {}},
+                       {.label = i18n::tr("properties.tab.general"), .glyph = {}, .tooltip = {}},
                        {.label = i18n::tr("common.permissions"), .glyph = {}, .tooltip = {}}
                    },
                .equalSegmentWidths = true,
@@ -762,7 +744,7 @@ void PropertiesController::show(
             // Per-item outcomes of the last bulk or recursive job; shown only once there are some.
             ui::button(
                 {.out = &detailsButton,
-                 .text = i18n::tr("app.properties-controller.details-ellipsis"),
+                 .text = i18n::tr("properties.dialog.details"),
                  .variant = ButtonVariant::Default,
                  .visible = false,
                  .participatesInLayout = false,
@@ -781,7 +763,7 @@ void PropertiesController::show(
                          return;
                        }
                        if (!m_page.clipboard().available()) {
-                         m_page.actionError(i18n::tr("app.properties-controller.clipboard-not-available"));
+                         m_page.actionError(i18n::tr("properties.error.clipboard-unavailable"));
                          return;
                        }
                        m_page.clipboard().setClipboardText(
@@ -806,7 +788,7 @@ void PropertiesController::show(
             ui::button({.text = i18n::tr("common.close"), .variant = ButtonVariant::Default, .onClick = dismiss}),
             ui::button(
                 {.out = &save,
-                 .text = i18n::tr("app.properties-controller.apply"),
+                 .text = i18n::tr("properties.dialog.apply"),
                  .enabled = false,
                  .variant = ButtonVariant::Primary,
                  .visible = false,
@@ -863,10 +845,11 @@ void PropertiesController::show(
     m_page.popupDispatcher().setFocus(m_page.popupDispatcher().firstTabFocusUnder(tabs));
   }
   if (m_metadataView) {
+    const auto timeFormat = m_page.settings().presentation.timeFormat;
     if (multiple) {
-      m_selectionMetadata.show(targets);
+      m_selectionMetadata.show(targets, timeFormat);
     } else {
-      m_metadata.show(targets.front(), m_page.settings().thumbnails);
+      m_metadata.show(targets.front(), m_page.settings().thumbnails, timeFormat);
     }
     m_metadataDirty = true;
   }
@@ -908,7 +891,7 @@ void PropertiesController::show(
 
 std::string PropertiesController::driveFreeSpace() const {
   if (!m_driveFilesystemInfo) {
-    return i18n::tr("app.properties-controller.calculating");
+    return i18n::tr("properties.progress.calculating");
   }
   const auto size = m_driveFilesystemInfo->size;
   if (size == 0) {

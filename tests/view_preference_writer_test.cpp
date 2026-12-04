@@ -52,6 +52,8 @@ namespace {
     writer.submit(
         {{P::Density, luciole::ViewDensity::Compact},
          {P::FilenameTruncation, luciole::FilenameTruncation::Middle},
+         {P::DateFormat, luciole::DateFormat::Iso},
+         {P::TimeFormat, luciole::TimeFormat::Hour24},
          {P::ShowSizeCaption, false},
          {P::ShowEmblems, true},
          {P::ShowBackups, true},
@@ -66,6 +68,8 @@ namespace {
     writer.submit(
         {{P::Density, luciole::ViewDensity::Comfortable},
          {P::FilenameTruncation, luciole::FilenameTruncation::End},
+         {P::DateFormat, luciole::DateFormat::Relative},
+         {P::TimeFormat, luciole::TimeFormat::Hour12},
          {P::ShowSizeCaption, true},
          {P::ShowTypeCaption, true},
          {P::ShowModifiedCaption, true},
@@ -105,16 +109,17 @@ namespace {
     writer.saveColumnOrder(
         {luciole::DetailsColumn::Size, luciole::DetailsColumn::Type, luciole::DetailsColumn::Modified,
          luciole::DetailsColumn::Accessed, luciole::DetailsColumn::Created, luciole::DetailsColumn::Owner,
-         luciole::DetailsColumn::Group, luciole::DetailsColumn::Permissions, luciole::DetailsColumn::Location}
+         luciole::DetailsColumn::Group, luciole::DetailsColumn::Permissions, luciole::DetailsColumn::Location,
+         luciole::DetailsColumn::Items}
     );
     const luciole::DetailsColumnOrder finalOrder{luciole::DetailsColumn::Modified, luciole::DetailsColumn::Size,
                                                  luciole::DetailsColumn::Type,     luciole::DetailsColumn::Accessed,
                                                  luciole::DetailsColumn::Created,  luciole::DetailsColumn::Owner,
                                                  luciole::DetailsColumn::Group,    luciole::DetailsColumn::Permissions,
-                                                 luciole::DetailsColumn::Location};
+                                                 luciole::DetailsColumn::Location, luciole::DetailsColumn::Items};
     writer.saveColumnOrder(finalOrder);
-    writer.saveColumnWidths({400, 200, 100, 180, 156, 156, 128, 128, 112, 260});
-    const luciole::DetailsColumnWidths finalWidths{640, 192, 96, 224, 156, 156, 128, 128, 112, 260};
+    writer.saveColumnWidths({400, 200, 100, 180, 156, 156, 128, 128, 112, 260, 96});
+    const luciole::DetailsColumnWidths finalWidths{640, 192, 96, 224, 156, 156, 128, 128, 112, 260, 96};
     writer.saveColumnWidths(finalWidths);
     writer.saveInteraction(luciole::ActivationMode::SingleClick, luciole::TypingMode::Search);
     writer.saveInteraction(luciole::ActivationMode::DoubleClick, luciole::TypingMode::Typeahead);
@@ -147,7 +152,8 @@ namespace {
         && loaded->browser.typingMode == luciole::TypingMode::Typeahead
         && loaded->browser.presentation
             == luciole::BrowsePresentation(
-                luciole::ViewDensity::Comfortable, {true, true, true}, false, true, luciole::FilenameTruncation::End
+                luciole::ViewDensity::Comfortable, {true, true, true}, false, true, luciole::FilenameTruncation::End,
+                luciole::DateFormat::Relative, luciole::TimeFormat::Hour12
             )
     );
     std::ifstream base(paths.base);

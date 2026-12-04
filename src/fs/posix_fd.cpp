@@ -78,7 +78,7 @@ bool luciole::sameMount(int first, int second) {
     struct statx value{};
     if (::statx(fd, "", AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW, STATX_MNT_ID, &value) != 0
         || (value.stx_mask & STATX_MNT_ID) == 0) {
-      throwFileError(FileErrorKind::Unsupported, i18n::tr("fs.posix-fd.cannot-identify-filesystem-mount-boundary"));
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("permissions.fd.mount-boundary-unknown"));
     }
     return value.stx_mnt_id;
   };
@@ -91,7 +91,8 @@ bool luciole::sameIdentity(const struct stat& a, const struct stat& b) {
 
 bool luciole::sameFileRevision(const struct stat& a, const struct stat& b) {
   return sameIdentity(a, b)
-      && a.st_size == b.st_size
+      // Directory index allocation can change without a namespace edit (for example on NTFS-3G).
+      && (S_ISDIR(a.st_mode) || a.st_size == b.st_size)
       && a.st_mode == b.st_mode
       && a.st_uid == b.st_uid
       && a.st_gid == b.st_gid
@@ -107,8 +108,12 @@ struct stat luciole::statUnlinked(int parent, int pinned, const struct stat& bef
   const bool nfs = ::fstatfs(parent, &filesystem) == 0 && filesystem.f_type == NFS_SUPER_MAGIC;
   struct stat after{};
   if (::fstat(pinned, &after) != 0) {
-    // The NFS server already dropped a removed folder.
-    if (!nfs || errno != ESTALE || !S_ISDIR(before.st_mode)) {
+    // Some FUSE drivers discard an O_PATH handle with its last name; NFS drops removed folders.
+    const bool removed = (nfs && errno == ESTALE && S_ISDIR(before.st_mode))
+        || (filesystem.f_type == FUSE_SUPER_MAGIC
+            && errno == ENOENT
+            && (S_ISDIR(before.st_mode) || before.st_nlink == 1));
+    if (!removed) {
       throwErrno(errno);
     }
     after = before;

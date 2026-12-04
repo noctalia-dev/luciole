@@ -2,10 +2,10 @@
 
 #include "browser/directory_tree.h"
 #include "browser/entry_details.h"
+#include "browser/time_format.h"
 #include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "fs/entry_access.h"
-#include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "model/details_columns.h"
 #include "render/animation/animation_manager.h"
@@ -55,20 +55,6 @@ namespace {
   private:
     Label* m_label = nullptr;
   };
-
-  std::string modifiedTime(std::optional<std::uint64_t> seconds, const char* format) {
-    if (!seconds || *seconds > static_cast<std::uint64_t>(G_MAXINT64)) {
-      return i18n::tr("common.unknown");
-    }
-    const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-        g_date_time_new_from_unix_local(static_cast<gint64>(*seconds)), &g_date_time_unref
-    );
-    if (!date) {
-      return i18n::tr("common.unknown");
-    }
-    const luciole::GString text(g_date_time_format(date.get(), format));
-    return text ? text.get() : i18n::tr("common.unknown");
-  }
 
   std::string fileSize(const luciole::DirectoryEntry& entry) {
     std::string size;
@@ -137,7 +123,7 @@ namespace {
         const luciole::DirectoryEntry& entry, std::string_view typeLabel, bool selected, bool ring, bool hovered,
         luciole::DetailsColumns columns, luciole::DetailsColumnOrder order, bool cut, bool path, float iconSize,
         luciole::BrowsePresentation presentation, bool readOnly, const luciole::TreeRowInfo& tree,
-        std::string_view folderSize, bool renaming
+        std::string_view folderSize, std::string_view folderItems, bool renaming
     ) {
       m_tree = tree;
       m_treePrefix->setVisible(tree.enabled);
@@ -170,11 +156,15 @@ namespace {
       m_parent->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       for (const auto column : luciole::kDefaultDetailsColumnOrder) {
         auto* label = m_details[static_cast<std::size_t>(column)];
-        const bool folderSizeCell = directory && !entry.symlink && column == luciole::DetailsColumn::Size;
+        const bool folder = directory && !entry.symlink;
+        const bool folderSizeCell = folder && column == luciole::DetailsColumn::Size;
+        const bool folderItemsCell = folder && column == luciole::DetailsColumn::Items;
         label->setText(
-            columns.visible(column)
-                ? (folderSizeCell ? std::string(folderSize) : luciole::entryColumnText(entry, column, typeLabel))
-                : ""
+            !columns.visible(column) ? ""
+                : folderSizeCell     ? std::string(folderSize)
+                : folderItemsCell
+                ? std::string(folderItems)
+                : luciole::entryColumnText(entry, column, typeLabel, presentation.dateFormat, presentation.timeFormat)
         );
         label->setOpacity(entry.hidden && !selected ? kHiddenTextOpacity : 1.0F);
         label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
@@ -333,7 +323,8 @@ namespace {
       const std::array captionText{
           presentation.captions.size ? fileSize(entry) : std::string{},
           presentation.captions.type ? std::string(typeLabel) : std::string{},
-          presentation.captions.modified ? modifiedTime(entry.modifiedSeconds, "%Y-%m-%d") : std::string{}
+          presentation.captions.modified ? luciole::formatCompactDate(entry.modifiedSeconds, presentation.dateFormat)
+                                         : std::string{}
       };
       for (std::size_t i = 0; i < m_captions.size(); ++i) {
         auto* caption = m_captions[i];
@@ -365,7 +356,7 @@ namespace {
 
   protected:
     void doLayout(Renderer& renderer) override {
-      const auto metrics = luciole::gridMetrics(m_iconSize, m_presentation, m_parent->visible());
+      const auto metrics = luciole::gridMetrics(renderer, m_iconSize, m_presentation, m_parent->visible());
       const float labelWidth = std::max(1.0F, width() - metrics.inset * 2);
       const float inset = m_presentation.selectionGutters ? SelectionContour::kCellInset : 0.0F;
       m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
@@ -373,19 +364,19 @@ namespace {
       m_name->setMaxWidth(labelWidth);
       LayoutConstraints nameConstraints;
       nameConstraints.setExactWidth(labelWidth);
-      const float nameHeight = std::clamp(m_name->Node::measure(renderer, nameConstraints).height, 1.0F, 40.0F);
+      const float nameHeight = std::max(1.0F, m_name->Node::measure(renderer, nameConstraints).height);
       m_name->arrange(renderer, {metrics.inset, metrics.nameTop, labelWidth, nameHeight});
       float y = metrics.nameTop + nameHeight;
       for (auto* caption : m_captions) {
         if (caption->visible()) {
           caption->setMaxWidth(labelWidth);
-          caption->arrange(renderer, {metrics.inset, y, labelWidth, 18.0F});
-          y += 18.0F;
+          caption->arrange(renderer, {metrics.inset, y, labelWidth, metrics.captionHeight});
+          y += metrics.captionHeight;
         }
       }
       if (m_parent->visible()) {
         m_parent->setMaxWidth(labelWidth);
-        m_parent->arrange(renderer, {metrics.inset, y, labelWidth, 20.0F});
+        m_parent->arrange(renderer, {metrics.inset, y, labelWidth, metrics.parentHeight});
       }
     }
 
@@ -562,11 +553,18 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
       );
     } else {
       std::string folderSize;
-      const bool sizeColumnVisible = m_columns.visible(luciole::DetailsColumn::Size);
-      if (entry->type == luciole::FileType::Directory && !entry->symlink && m_folderSizes && sizeColumnVisible) {
+      std::string folderItems;
+      const bool folder = entry->type == luciole::FileType::Directory && !entry->symlink;
+      if (folder && m_folderSizes && m_columns.visible(luciole::DetailsColumn::Size)) {
         m_browser.requestFolderSize(id);
         if (const auto* totals = m_browser.folderSize(id)) {
           folderSize = entryFolderSizeText(*totals);
+        }
+      }
+      if (folder && m_columns.visible(luciole::DetailsColumn::Items)) {
+        m_browser.requestFolderItems(id);
+        if (const auto* count = m_browser.folderItems(id)) {
+          folderItems = entryFolderItemsText(*count);
         }
       }
       static_cast<FileRow&>(tile).bind(
@@ -575,7 +573,7 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
           m_mode == ViewMode::Miller ? millerRowIconSize(m_presentation, m_rowIconSize)
                                      : fileRowIconSize(m_rowIconSize),
           m_presentation, readOnly, m_mode == ViewMode::List ? m_browser.treeRow(id) : TreeRowInfo{}, folderSize,
-          renaming
+          folderItems, renaming
       );
     }
   }

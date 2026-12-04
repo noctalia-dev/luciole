@@ -54,7 +54,8 @@ namespace {
        {luciole::SortField::Owner, "owner"},
        {luciole::SortField::Group, "group"},
        {luciole::SortField::Permissions, "permissions"},
-       {luciole::SortField::Location, "location"}}
+       {luciole::SortField::Location, "location"},
+       {luciole::SortField::Items, "items"}}
   );
   constexpr auto kGroupings = std::to_array<Named<luciole::Grouping>>(
       {{luciole::Grouping::None, "none"}, {luciole::Grouping::Type, "type"}, {luciole::Grouping::Modified, "modified"}}
@@ -80,6 +81,14 @@ namespace {
   );
   constexpr auto kFilenameTruncations = std::to_array<Named<luciole::FilenameTruncation>>(
       {{luciole::FilenameTruncation::Middle, "middle"}, {luciole::FilenameTruncation::End, "end"}}
+  );
+  constexpr auto kDateFormats = std::to_array<Named<luciole::DateFormat>>(
+      {{luciole::DateFormat::Iso, "iso"},
+       {luciole::DateFormat::Friendly, "friendly"},
+       {luciole::DateFormat::Relative, "relative"}}
+  );
+  constexpr auto kTimeFormats = std::to_array<Named<luciole::TimeFormat>>(
+      {{luciole::TimeFormat::Hour24, "24h"}, {luciole::TimeFormat::Hour12, "12h"}}
   );
   constexpr auto kThumbnailPolicies = std::to_array<Named<luciole::ThumbnailPolicy>>(
       {{luciole::ThumbnailPolicy::Never, "never"},
@@ -425,6 +434,8 @@ namespace {
           P::FilenameTruncation, "filename_truncation", [](S& s) -> auto& { return s.presentation.filenameTruncation; },
           {kFilenameTruncations}
       ),
+      describe(P::DateFormat, "date_format", [](S& s) -> auto& { return s.presentation.dateFormat; }, {kDateFormats}),
+      describe(P::TimeFormat, "time_format", [](S& s) -> auto& { return s.presentation.timeFormat; }, {kTimeFormats}),
       describe(P::ShowSizeCaption, "show_size_caption", [](S& s) -> auto& { return s.presentation.captions.size; }),
       describe(P::ShowTypeCaption, "show_type_caption", [](S& s) -> auto& { return s.presentation.captions.type; }),
       describe(
@@ -501,6 +512,7 @@ namespace {
           P::ShowPermissionsColumn, "show_permissions_column", [](S& s) -> auto& { return s.columns.permissions; }
       ),
       describe(P::ShowLocationColumn, "show_location_column", [](S& s) -> auto& { return s.columns.location; }),
+      describe(P::ShowItemsColumn, "show_items_column", [](S& s) -> auto& { return s.columns.items; }),
       describe(P::ColumnOrder, "column_order", [](S& s) -> auto& { return s.columnOrder; }),
       describe(
           P::NameColumnWidth, luciole::kDetailsColumnWidthKeys[0], [](S& s) -> auto& { return s.columnWidths[0]; },
@@ -541,6 +553,10 @@ namespace {
       describe(
           P::LocationColumnWidth, luciole::kDetailsColumnWidthKeys[9], [](S& s) -> auto& { return s.columnWidths[9]; },
           {columnWidth<9>, "expected an integer width from 64 to 2048"}
+      ),
+      describe(
+          P::ItemsColumnWidth, luciole::kDetailsColumnWidthKeys[10], [](S& s) -> auto& { return s.columnWidths[10]; },
+          {columnWidth<10>, "expected an integer width from 64 to 2048"}
       ),
       describe(
           P::ThumbnailPolicy, "thumbnail_policy", [](S& s) -> auto& { return s.thumbnails.policy; },
@@ -809,6 +825,8 @@ template luciole::Grouping& luciole::preferenceValue(BrowserSettings&, Preferenc
 template luciole::ViewMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewMode>);
 template luciole::ViewDensity& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewDensity>);
 template luciole::FilenameTruncation& luciole::preferenceValue(BrowserSettings&, PreferenceKey<FilenameTruncation>);
+template luciole::DateFormat& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DateFormat>);
+template luciole::TimeFormat& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TimeFormat>);
 template luciole::DetailsColumnOrder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DetailsColumnOrder>);
 template luciole::ToolbarOrder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ToolbarOrder>);
 template luciole::ThumbnailPolicy& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ThumbnailPolicy>);
@@ -827,6 +845,8 @@ template const luciole::ViewMode& luciole::preferenceValue(const BrowserSettings
 template const luciole::ViewDensity& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ViewDensity>);
 template const luciole::FilenameTruncation&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<FilenameTruncation>);
+template const luciole::DateFormat& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<DateFormat>);
+template const luciole::TimeFormat& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<TimeFormat>);
 template const luciole::DetailsColumnOrder&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<DetailsColumnOrder>);
 template const luciole::ToolbarOrder& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ToolbarOrder>);

@@ -12,6 +12,10 @@ Local files and folders can also be copied or moved onto a phone, and items move
 
 When copying or moving to removable storage or mounted network shares, progress follows the destination's writeback rather than racing ahead into the page cache. On removable storage, File Operations also shows **Writing to device…** while the filesystem finishes writing. Wait for completion before ejecting the drive. If writing fails after a file appears in the destination, the report marks the transfer partial and lists any retained replacement.
 
+A move between separate mount points can require copying and then removing the original, even when both folders are on the same drive. This includes separate bind mounts of folders on NTFS-3G. Luciole finishes writing the destination before removing the copied sources.
+
+Folder transfers to NTFS-3G and their Undo/Redo check folder contents without treating a change in the filesystem's directory index size as a file edit. Actual changes to copied files or folder contents still invalidate history.
+
 To copy paths as text, use **Copy Location**: **Path** (`Ctrl+Alt+C`) or **URI** (`Ctrl+Alt+U`). Several items are separated by newlines. To change these shortcuts, see [keybinds](keybinds.md).
 
 ## Administrator access
@@ -79,7 +83,7 @@ Choose **Regex** to replace every match of an ECMAScript regular expression. In 
 
 ## File Operations popover
 
-The toolbar **File Operations** button shows a busy glyph while jobs run, with a thin bar along its bottom edge while every running job's progress is known; its tooltip names the job or counts the active ones. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole inline: progress bar and percentage, bytes transferred, transfer speed, file counts, remaining time, current item, pending decisions and results. Copy and move jobs measure their sources first across local folders, phones and cameras, mounted network shares and remote locations, falling back to a lower bound if a large remote tree hits the scan limit. A move that stays on the same drive renames the folder instead of copying it, and jobs with no byte payload (such as creating links) track item progress once multiple items complete or omit the bar for a single item.
+The toolbar **File Operations** button shows a busy glyph while jobs run, with a thin bar along its bottom edge while every running job's progress is known; its tooltip names the job or counts the active ones. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole inline: progress bar and percentage, bytes transferred, transfer speed, file counts, remaining time, current item, pending decisions and results. Copy and move jobs measure their sources first across local folders, phones and cameras, mounted network shares and remote locations, falling back to a lower bound if a large remote tree hits the scan limit. A move that stays on the same drive renames the folder instead of copying it, and jobs with no byte payload (such as creating links) track item progress once multiple items complete or omit the bar for a single item. Extract and Compress jobs measure against the archive listing and the source files, showing byte and entry totals whenever they are knowable, see [archives](archives.md).
 
 Running rows show their actions as icons; hover one for its name.
 

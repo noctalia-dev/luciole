@@ -150,6 +150,8 @@ namespace luciole {
     MillerIconSize,
     Density,
     FilenameTruncation,
+    DateFormat,
+    TimeFormat,
     ShowSizeCaption,
     ShowTypeCaption,
     ShowModifiedCaption,
@@ -189,6 +191,7 @@ namespace luciole {
     ShowGroupColumn,
     ShowPermissionsColumn,
     ShowLocationColumn,
+    ShowItemsColumn,
     ColumnOrder,
     NameColumnWidth,
     TypeColumnWidth,
@@ -200,6 +203,7 @@ namespace luciole {
     GroupColumnWidth,
     PermissionsColumnWidth,
     LocationColumnWidth,
+    ItemsColumnWidth,
     ThumbnailPolicy,
     ThumbnailMaxFileMib,
     ThumbnailCacheMib,
@@ -272,6 +276,8 @@ namespace luciole {
     static constexpr PreferenceKey<int> MillerIconSize{Id::MillerIconSize};
     static constexpr PreferenceKey<luciole::ViewDensity> Density{Id::Density};
     static constexpr PreferenceKey<luciole::FilenameTruncation> FilenameTruncation{Id::FilenameTruncation};
+    static constexpr PreferenceKey<luciole::DateFormat> DateFormat{Id::DateFormat};
+    static constexpr PreferenceKey<luciole::TimeFormat> TimeFormat{Id::TimeFormat};
     static constexpr PreferenceKey<bool> ShowSizeCaption{Id::ShowSizeCaption};
     static constexpr PreferenceKey<bool> ShowTypeCaption{Id::ShowTypeCaption};
     static constexpr PreferenceKey<bool> ShowModifiedCaption{Id::ShowModifiedCaption};
@@ -311,6 +317,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> ShowGroupColumn{Id::ShowGroupColumn};
     static constexpr PreferenceKey<bool> ShowPermissionsColumn{Id::ShowPermissionsColumn};
     static constexpr PreferenceKey<bool> ShowLocationColumn{Id::ShowLocationColumn};
+    static constexpr PreferenceKey<bool> ShowItemsColumn{Id::ShowItemsColumn};
     static constexpr PreferenceKey<luciole::DetailsColumnOrder> ColumnOrder{Id::ColumnOrder};
     static constexpr PreferenceKey<int> NameColumnWidth{Id::NameColumnWidth};
     static constexpr PreferenceKey<int> TypeColumnWidth{Id::TypeColumnWidth};
@@ -322,6 +329,7 @@ namespace luciole {
     static constexpr PreferenceKey<int> GroupColumnWidth{Id::GroupColumnWidth};
     static constexpr PreferenceKey<int> PermissionsColumnWidth{Id::PermissionsColumnWidth};
     static constexpr PreferenceKey<int> LocationColumnWidth{Id::LocationColumnWidth};
+    static constexpr PreferenceKey<int> ItemsColumnWidth{Id::ItemsColumnWidth};
     static constexpr PreferenceKey<luciole::ThumbnailPolicy> ThumbnailPolicy{Id::ThumbnailPolicy};
     static constexpr PreferenceKey<int> ThumbnailMaxFileMib{Id::ThumbnailMaxFileMib};
     static constexpr PreferenceKey<int> ThumbnailCacheMib{Id::ThumbnailCacheMib};
@@ -350,9 +358,9 @@ namespace luciole {
   private:
     BrowserPreferenceId m_preference;
     std::variant<
-        std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation,
-        DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy, ChooserStartFolder,
-        ColorScheme, OperationsButton, std::string, KeybindConfig>
+        std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation, DateFormat,
+        TimeFormat, DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy,
+        ChooserStartFolder, ColorScheme, OperationsButton, std::string, KeybindConfig>
         m_value;
   };
 

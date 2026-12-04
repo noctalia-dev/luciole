@@ -8,6 +8,8 @@
 
 ## Module boundaries
 
+The shared [translation service](../../lib/i18n/i18n_service.cpp) retains its catalogs for the process lifetime. Cancelled directory workers can finish after the final browsing owner is destroyed and still translate their errors during process teardown. Catalog storage therefore survives ordinary static destruction; this does not add a blocking worker join to shutdown. The worker-lifetime regression owns its initialization order and releases a real GIO worker from an exit callback to verify that its translation remains available.
+
 [meson.build](../../meson.build) assembles the local Noctalia library and Luciole-owned static modules. [CONTRIBUTING.md](../../CONTRIBUTING.md#module-layering) defines the allowed dependencies. Public domain APIs use `Location`, typed metadata and `CancelToken`; UI callers do not operate directly on GIO file objects.
 
 | Area | Responsibility |
@@ -144,6 +146,8 @@ Relevant regressions include [directory sessions](../../tests/directory_session_
 The mouse Back and Forward side buttons navigate once per press and not on release. In split view, a press over a browsing pane focuses that pane and uses its own history; over shared chrome the active pane's history applies. They do nothing behind an open dialog or during a captured drag, or when the matching history is empty.
 
 F4 opens a terminal in the active pane's current folder regardless of selection, also while the location or search field is focused (its text is neither submitted nor cleared); dialogs block it. Terminal actions require an accessible native folder and follow the terminal selection order. Entering a folder from the keyboard selects its first item and going up selects the folder left. Filter mode narrows the live listing by a literal, case-insensitive name substring without entering subfolders, and Select Names keeps explicit searches recursive.
+
+A single search or filter result offers Show in Containing Folder even when its parent is the current folder. The existing navigation path clears the query, opens the captured location's parent and reveals the item there.
 
 After the selected item is deleted, selection moves to the next remaining item in the previous visible order, or the previous one when there is no successor. Surviving items of a multi-selection stay selected while a deletion finishes or some items fail, an empty folder clears selection, and the same rule covers context-menu deletion and observed removals. Within an expanded List folder, an empty branch never selects an item outside it. Escape outside the file list returns focus to it. Backspace edits typeahead or the search query while one is active.
 
