@@ -4,6 +4,9 @@
 #include "browser/places.h"
 #include "fs/drive_monitor.h"
 #include "ui/controls/flex.h"
+#include "ui/browser/sidebar_sections.h"
+
+#include <unordered_set>
 
 class VirtualGridView;
 class InputArea;
@@ -13,7 +16,7 @@ namespace luciole {
   public:
     SidebarTreeView();
     ~SidebarTreeView() override;
-    // Pins first, then mounted drives; only pins take part in reordering.
+    // Pins, user folders and other locations; saved pin indices stay intact for reordering.
     void setRoots(
         const PinService& pins, const std::vector<Drive>& drives, bool showRecent, bool showNetwork, bool trashFull
     );
@@ -46,6 +49,9 @@ namespace luciole {
     std::map<std::string, EntryId> m_rootIds;
     std::map<EntryId, std::size_t> m_pinIndices;
     std::map<EntryId, std::string> m_glyphs;
+    std::unordered_set<EntryId> m_driveRoots;
+    std::map<EntryId, SidebarSection> m_rootSections;
+    std::vector<std::size_t> m_sectionStarts;
     EntryId m_nextRoot = 1;
     std::size_t m_pinCount = 0;
     bool m_dirty = true, m_reveal = false;

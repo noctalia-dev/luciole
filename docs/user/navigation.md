@@ -54,6 +54,14 @@ Press `F4` to open a terminal in the active pane's current folder, whatever is s
 
 The folder background menu offers **Open Terminal Here**. A folder's own menu offers **Open in Terminal** for that folder. Terminal actions need a local folder; see [terminal selection](opening-files.md) for the terminal order.
 
+## Star folders
+
+Right-click a folder and choose **Star** to keep it above other items in its parent folder. Starred folders show a gold star in List, Grid and Columns views. Sorting still applies within the starred folders; grouped List and Grid views put them in a **Starred** group.
+
+Choose **Unstar** to return a folder to its normal position. You can star several selected folders at once. A mixed selection offers **Star** to star all of them.
+
+Stars are separate from sidebar pins. They synchronize across tabs, split panes and open columns, and are saved in Luciole's private state file across restarts. Up to 1024 folder locations can be starred. A star belongs to a folder's location URI, so moving or renaming the folder does not transfer its star automatically.
+
 ## Navigate with the keyboard
 
 In List and Columns, `Right` or `Enter` enters the folder under the cursor. `Left` or `Backspace` goes to its parent. Entering selects the first item; going up selects the folder you left.

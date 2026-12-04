@@ -150,6 +150,10 @@ namespace {
 } // namespace
 
 int main() {
+  TEST_CHECK(luciole::treePrefixWidth(0, 365.0F, 64.0F) == 20.0F);
+  TEST_CHECK(luciole::treePrefixWidth(1, 365.0F, 64.0F) == 44.0F);
+  TEST_CHECK(luciole::treePrefixWidth(2, 365.0F, 64.0F) == 68.0F);
+  TEST_CHECK(luciole::treePrefixWidth(20, 160.0F, 64.0F) == 36.0F);
   testTextInsideHighlight();
   std::println("file grid layout checks passed");
 }

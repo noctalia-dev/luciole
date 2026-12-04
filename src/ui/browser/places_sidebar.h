@@ -67,6 +67,8 @@ namespace luciole {
       Bookmark bookmark;
       std::optional<std::size_t> pinIndex;
       Button* button = nullptr;
+      Glyph* icon = nullptr;
+      std::string glyph;
       // The separator line drawn above the row, as the row it is saved in front of, its button and the line itself,
       // which can have a heading under it.
       std::optional<std::size_t> separator;
@@ -83,6 +85,7 @@ namespace luciole {
       std::string label;
       Button* button = nullptr;
       Label* name = nullptr;
+      Glyph* icon = nullptr;
       Glyph* eject = nullptr;
       ProgressBar* usage = nullptr;
       bool selected = false;

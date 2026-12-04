@@ -6,6 +6,8 @@
 #include "i18n/i18n.h"
 #include "model/directory_options.h"
 #include "ui/browser/drive_glyph.h"
+#include "ui/browser/sidebar_glyph_color.h"
+#include "ui/browser/sidebar_sections.h"
 #include "ui/browser/sidebar_tree_view.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
@@ -243,11 +245,13 @@ void luciole::PlacesSidebar::sync(std::optional<Location> current) {
             || (row.bookmark.location == Location::trash() && m_current && m_current->isTrash())
             || (row.bookmark.location == Location::recent() && m_current && m_current->isRecent()));
     row.button->setSelected(selected);
+    row.icon->setColor(sidebarGlyphColor(row.glyph, selected));
     highlighted = highlighted || selected;
   }
   for (auto& row : m_driveRows) {
     const bool selected = !highlighted && row.root && m_current == row.root;
     row.button->setSelected(selected);
+    row.icon->setColor(sidebarGlyphColor({}, selected, true));
     row.selected = selected;
     if (const auto* drive = m_drives.find(row.key); drive != nullptr && drive->root == row.root) {
       applyDriveState(*row.usage, drive->usage, selected);
@@ -263,9 +267,7 @@ void luciole::PlacesSidebar::setTrashFull(bool full) {
 }
 void luciole::PlacesSidebar::addDriveRow(const Drive& drive) {
   auto button = ui::button(
-      {.glyph = luciole::driveGlyph(drive),
-       .glyphSize = luciole::kSideListGlyphSize,
-       .controlHeight = luciole::kSideListRowHeight,
+      {.controlHeight = luciole::kSideListRowHeight,
        .contentAlign = ButtonContentAlign::Start,
        .variant = ButtonVariant::Ghost,
        .paddingH = luciole::kSideListRowPaddingH,
@@ -273,6 +275,14 @@ void luciole::PlacesSidebar::addDriveRow(const Drive& drive) {
   );
   auto* raw = button.get();
   raw->setDirection(FlexDirection::Horizontal);
+  Glyph* icon = nullptr;
+  raw->insertChildAt(
+      0, ui::row(
+             {.configure = [](Flex& row) { row.setPadding(0.0F, Style::spaceSm, 0.0F, 0.0F); }},
+             ui::glyph({.out = &icon, .glyph = luciole::driveGlyph(drive), .glyphSize = luciole::kSideListGlyphSize,
+                        .color = sidebarGlyphColor({}, false, true)})
+         )
+  );
   // The row's own label, so long names lose their middle as in GNOME Files; Button ellipsizes its label's end.
   auto* name = static_cast<Label*>(raw->addChild(
       ui::label({.text = drive.label, .maxLines = 1, .ellipsize = TextEllipsize::Middle, .flexGrow = 1.0F})
@@ -361,6 +371,7 @@ void luciole::PlacesSidebar::addDriveRow(const Drive& drive) {
        .label = drive.label,
        .button = raw,
        .name = name,
+       .icon = icon,
        .eject = eject,
        .usage = usage}
   );
@@ -384,7 +395,12 @@ luciole::PlacesSidebar::SeparatorRow luciole::PlacesSidebar::addSeparatorRow(std
   raw->setTooltip(i18n::tr("sidebar.places.item-tooltip"));
   Node* line = nullptr;
   if (heading.empty()) {
-    auto rule = ui::separator({.orientation = SeparatorOrientation::HorizontalRule, .flexGrow = 1.0F});
+    auto rule = ui::separator(
+        {.color = colorSpecFromRole(ColorRole::SurfaceContainerHighest),
+         .orientation = SeparatorOrientation::HorizontalRule,
+         .gradientEdges = false,
+         .flexGrow = 1.0F}
+    );
     line = rule.get();
     raw->addChild(std::move(rule));
   } else {
@@ -394,7 +410,11 @@ luciole::PlacesSidebar::SeparatorRow luciole::PlacesSidebar::addSeparatorRow(std
     raw->setGap(Style::spaceXs);
     auto rule = ui::column(
         {.align = FlexAlign::Stretch, .paddingV = Style::spaceXs},
-        ui::separator({.orientation = SeparatorOrientation::HorizontalRule})
+        ui::separator(
+            {.color = colorSpecFromRole(ColorRole::SurfaceContainerHighest),
+             .orientation = SeparatorOrientation::HorizontalRule,
+             .gradientEdges = false}
+        )
     );
     line = rule.get();
     raw->addChild(std::move(rule));
@@ -487,8 +507,6 @@ void luciole::PlacesSidebar::addRow(
 ) {
   auto button = ui::button(
       {.text = bookmark.label,
-       .glyph = glyph,
-       .glyphSize = luciole::kSideListGlyphSize,
        .controlHeight = luciole::kSideListRowHeight,
        .contentAlign = ButtonContentAlign::Start,
        .variant = ButtonVariant::Ghost,
@@ -502,6 +520,14 @@ void luciole::PlacesSidebar::addRow(
   );
   auto* raw = button.get();
   raw->setDirection(FlexDirection::Horizontal);
+  Glyph* icon = nullptr;
+  raw->insertChildAt(
+      0, ui::row(
+             {.configure = [](Flex& row) { row.setPadding(0.0F, Style::spaceSm, 0.0F, 0.0F); }},
+             ui::glyph({.out = &icon, .glyph = glyph, .glyphSize = luciole::kSideListGlyphSize,
+                        .color = sidebarGlyphColor(glyph, false)})
+         )
+  );
   raw->label()->setUseMarkup(false);
   raw->setTooltip(locationEditText(bookmark.location));
   raw->inputArea()->setTabFocusKey("place:" + bookmark.location.uri());
@@ -573,6 +599,8 @@ void luciole::PlacesSidebar::addRow(
       {.bookmark = bookmark,
        .pinIndex = index,
        .button = raw,
+       .icon = icon,
+       .glyph = glyph,
        .separator = {},
        .separatorButton = nullptr,
        .separatorLine = nullptr}
@@ -647,7 +675,7 @@ void luciole::PlacesSidebar::rebuild() {
     if (m_showDrives) {
       std::ranges::copy_if(m_drives.drives(), std::back_inserter(drives), [this](const Drive& drive) {
         const auto& target = drive.activation ? drive.activation : drive.root;
-        return target && !m_pins.contains(*target);
+        return target.has_value();
       });
     }
     m_tree->setRoots(m_pins, drives, m_showRecent, m_showNetwork, m_trashFull);
@@ -667,97 +695,67 @@ void luciole::PlacesSidebar::rebuild() {
   while (!content->children().empty()) {
     content->removeChild(content->children().back().get());
   }
-  const auto heading = [&](const std::string& text, Label** out = nullptr) {
-    content->addChild(
-        ui::label(
-            {.out = out,
-             .text = text,
-             .fontSize = Style::fontSizeCaption,
-             .fontWeight = FontWeight::SemiBold,
-             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-             .height = 24.0F}
-        )
-    );
-  };
-  heading(i18n::tr("sidebar.section.places"), &m_heading);
+  m_heading = nullptr;
   // Where a dragged separator would land; drawn over the rows, outside the layout.
   m_separatorDrag.reset();
   content->addChild(makeListDropIndicator(1.0F, &m_separatorIndicator));
   const auto& pins = m_pins.bookmarks();
-  const auto recentAfter = m_showRecent ? pinBeforeRecent(pins) : std::nullopt;
-  const auto addRecent = [&] {
+  const SeparatorGaps gaps(m_pins);
+  std::optional<SidebarSection> previous;
+  const auto beginSection = [&](SidebarSection section) {
+    if (previous && previous != section) {
+      content->addChild(ui::column({.align = FlexAlign::Stretch, .paddingV = Style::spaceXs}, ui::separator({})));
+    }
+    previous = section;
+  };
+  for (const auto section : kSidebarSections) {
+    for (std::size_t i = 0; i < pins.size(); ++i) {
+      if (sidebarSection(pins[i].location, m_pins.userPlaces(), m_drives.drives()) != section) {
+        continue;
+      }
+      const bool newSection = previous != section;
+      beginSection(section);
+      const auto separator = gaps.separatorAbove(i);
+      const auto line = separator && !newSection ? addSeparatorRow(*separator) : SeparatorRow{};
+      const auto known = std::ranges::find_if(m_pins.userPlaces(), [&](const auto& place) {
+        return place.bookmark.location == pins[i].location;
+      });
+      addRow(
+          pins[i],
+          !pins[i].iconName.empty()                ? pins[i].iconName
+              : pins[i].location.isTrash()         ? (m_trashFull ? "trash-filled" : "trash")
+              : known == m_pins.userPlaces().end() ? "folder"
+                                                   : known->glyphName,
+          i
+      );
+      m_rows.back().separator = separator;
+      m_rows.back().separatorButton = line.button;
+      m_rows.back().separatorLine = line.line;
+    }
+  }
+  if (m_showRecent) {
+    beginSection(SidebarSection::Other);
     addRow(
         {.label = i18n::tr("sidebar.places.recent"), .location = Location::recent(), .iconName = {}}, "history",
         std::nullopt
     );
-  };
-  if (m_showRecent && !recentAfter) {
-    addRecent();
   }
-  const SeparatorGaps gaps(m_pins);
-  for (std::size_t i = 0; i < pins.size(); ++i) {
-    const auto separator = gaps.separatorAbove(i);
-    const auto line = separator ? addSeparatorRow(*separator) : SeparatorRow{};
-    const auto known = std::ranges::find_if(m_pins.userPlaces(), [&](const auto& place) {
-      return place.bookmark.location == pins[i].location;
-    });
-    addRow(
-        pins[i],
-        !pins[i].iconName.empty()                ? pins[i].iconName
-            : pins[i].location.isTrash()         ? (m_trashFull ? "trash-filled" : "trash")
-            : known == m_pins.userPlaces().end() ? "folder"
-                                                 : known->glyphName,
-        i
-    );
-    m_rows.back().separator = separator;
-    m_rows.back().separatorButton = line.button;
-    m_rows.back().separatorLine = line.line;
-    if (recentAfter == i) {
-      addRecent();
-    }
-  }
-  const auto addSectionHeading = [&](const std::string& title) {
-    content->addChild(ui::column({.align = FlexAlign::Stretch, .paddingV = Style::spaceXs}, ui::separator({})));
-    heading(title);
-  };
-  const auto addDriveSection = [&](const std::string& title, DriveKind kind) {
-    bool added = false;
+  if (m_showDrives) {
     for (const auto& drive : m_drives.drives()) {
-      if (drive.kind != kind) {
+      const auto target = drive.activation ? drive.activation : drive.root;
+      if (target && m_pins.contains(*target)) {
         continue;
       }
-      if (!added) {
-        addSectionHeading(title);
-        added = true;
-      }
+      beginSection(SidebarSection::Other);
       addDriveRow(drive);
     }
-  };
-  if (m_showDrives) {
-    addDriveSection(i18n::tr("sidebar.section.drives"), DriveKind::Local);
-    addDriveSection(i18n::tr("sidebar.section.removable"), DriveKind::Removable);
   }
-  bool remoteHeading = false;
-  const auto ensureRemoteHeading = [&] {
-    if (!remoteHeading) {
-      addSectionHeading(i18n::tr("sidebar.section.remote"));
-      remoteHeading = true;
-    }
-  };
   if (m_showNetwork) {
-    ensureRemoteHeading();
+    beginSection(SidebarSection::Other);
     addRow(
         {.label = i18n::tr("sidebar.section.network"), .location = Location::network(), .iconName = {}}, "network",
         std::nullopt
     );
-  }
-  if (m_showDrives) {
-    for (const auto& drive : m_drives.drives()) {
-      if (drive.kind == DriveKind::Network) {
-        ensureRemoteHeading();
-        addDriveRow(drive);
-      }
-    }
   }
   if (!m_driveRows.empty()) {
     m_drives.refreshUsage();
@@ -870,7 +868,7 @@ LayoutRect luciole::PlacesSidebar::dropLine(PinSlot slot) const {
     float rowX = 0, rowY = 0;
     Node::absolutePosition(row.button, rowX, rowY);
     line = rowY - 2.0F;
-    if (*row.pinIndex >= slot.before) {
+    if (*row.pinIndex == slot.before) {
       // Above the separator line for a drop above it.
       if (row.separatorButton != nullptr && !slot.belowSeparator) {
         Node::absolutePosition(row.separatorButton, rowX, rowY);

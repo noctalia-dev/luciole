@@ -95,6 +95,17 @@ namespace {
     if (state.chooserFolder) {
       location(*state.chooserFolder, "chooser_folder_uri");
     }
+    if (state.starredUris.size() > luciole::StateStore::starredLimit) {
+      add("starred", "at most 1024 starred folders are supported");
+    }
+    uris.clear();
+    for (const auto& uri : state.starredUris) {
+      if (const auto error = uriProblem(uri)) {
+        add("starred", *error);
+      } else if (!uris.insert(uri).second) {
+        add("starred", "duplicate starred location");
+      }
+    }
     return issues;
   }
 
@@ -188,7 +199,7 @@ namespace {
     decoder.unknownKeys(
         *table, "",
         {"schema_version", "places_customized", "bookmarks", "place_separators", "place_separator_headings", "windows",
-         "chooser_folder_uri"},
+         "chooser_folder_uri", "starred"},
         "unknown state field"
     );
     const auto* version = table->get("schema_version");
@@ -281,6 +292,15 @@ namespace {
     if (table->contains("chooser_folder_uri")) {
       state.chooserFolder = decoder.location(*table, "chooser_folder_uri", "chooser_folder_uri");
     }
+    if (const auto* starred = decoder.array(*table, "starred", "starred", luciole::StateStore::starredLimit, false)) {
+      for (const auto& node : *starred) {
+        if (const auto* value = node.as_string()) {
+          state.starredUris.push_back(value->get());
+        } else {
+          decoder.issue(node, "starred", "expected a URI string");
+        }
+      }
+    }
     if (!decoder.issues.empty()) {
       return std::unexpected(std::move(decoder.issues));
     }
@@ -340,6 +360,13 @@ namespace {
     }
     if (state.chooserFolder) {
       document.insert("chooser_folder_uri", state.chooserFolder->uri());
+    }
+    if (!state.starredUris.empty()) {
+      toml::array starred;
+      for (const auto& uri : state.starredUris) {
+        starred.push_back(uri);
+      }
+      document.insert("starred", std::move(starred));
     }
     // Adapted from Noctalia StateStore's canonical TOML formatting.
     std::ostringstream output;
@@ -451,6 +478,12 @@ luciole::AtomicWriteState luciole::StateStore::saveChooserFolder(Location folder
   return save(std::move(proposed), Section::ChooserFolder);
 }
 
+luciole::AtomicWriteState luciole::StateStore::saveStarred(std::vector<std::string> uris) {
+  auto proposed = m_state;
+  proposed.starredUris = std::move(uris);
+  return save(std::move(proposed), Section::Starred);
+}
+
 luciole::AtomicWriteState luciole::StateStore::save(SessionState proposed, Section section) {
   m_issues.clear();
   if (!m_loaded || !validPath()) {
@@ -483,6 +516,10 @@ luciole::AtomicWriteState luciole::StateStore::save(SessionState proposed, Secti
         case Section::ChooserFolder:
           unchanged = current->chooserFolder == proposed.chooserFolder;
           break;
+        case Section::Starred:
+          unchanged = current->starredUris == proposed.starredUris;
+          matches = current->starredUris == m_state.starredUris;
+          break;
         }
         if (!unchanged && !matches) {
           return std::unexpected("state section changed in another writer; reload before retrying");
@@ -500,6 +537,9 @@ luciole::AtomicWriteState luciole::StateStore::save(SessionState proposed, Secti
           break;
         case Section::ChooserFolder:
           candidate.chooserFolder = std::move(proposed.chooserFolder);
+          break;
+        case Section::Starred:
+          candidate.starredUris = std::move(proposed.starredUris);
           break;
         }
         if (unchanged) {

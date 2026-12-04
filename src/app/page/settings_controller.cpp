@@ -83,7 +83,7 @@ void SettingsController::toggle() {
   m_view = root.get();
   sync();
   m_view->setCompact(m_page.dialogWidth(DialogWidth::Large) < 720.0F);
-  m_page.showDialog(std::move(root), DialogWidth::Large);
+  m_page.showDialog(std::move(root), DialogWidth::Large, PopupDismiss::Explicit, true);
   if (!m_page.popupSurface()) {
     m_view = nullptr;
     return;

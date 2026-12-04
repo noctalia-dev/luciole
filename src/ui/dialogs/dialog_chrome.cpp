@@ -8,9 +8,9 @@
 namespace luciole {
 
   void applyDialogStyle(Flex& root) {
-    root.setFill(colorSpecFromRole(ColorRole::Surface));
+    root.setFill(colorSpecFromRole(ColorRole::SurfaceContainer));
     root.setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
-    root.setStyleRadius(Style::radiusLg);
+    root.setStyleRadius(Style::radiusXl);
     root.setPadding(Style::spaceMd);
     root.setGap(Style::spaceMd);
   }

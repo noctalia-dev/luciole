@@ -12,6 +12,7 @@
 #include "core/input/key_symbols.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/browser/action_shortcuts.h"
+#include "ui/controls/gallery_view.h"
 #include "ui/controls/input.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/style.h"
@@ -39,7 +40,7 @@ FileKeyboardController::FileKeyboardController(
       m_status(status) {}
 
 bool FileKeyboardController::listFocused() const {
-  return m_page.fileList() != nullptr && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea();
+  return m_page.fileFocusArea() != nullptr && m_page.dispatcher().focusedArea() == m_page.fileFocusArea();
 }
 
 void FileKeyboardController::syncContext() {
@@ -147,8 +148,7 @@ bool FileKeyboardController::preeditKey(const KeyboardEvent& event) {
 }
 
 bool FileKeyboardController::commandKey(const KeyboardEvent& event) {
-  if (m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
+  if (listFocused()
       && luciole::keybindMatches(luciole::KeybindCommand::ContextMenu, event.sym, event.modifiers)) {
     auto id = m_page.browser().model().selection().focused;
     float x = 240, y = 100;
@@ -156,21 +156,26 @@ bool FileKeyboardController::commandKey(const KeyboardEvent& event) {
       if (!m_page.browser().model().selection().selected.contains(*id)) {
         m_page.browser().model().select(*id);
       }
-      const auto& rows = m_page.browser().model().rows();
-      const auto found = std::ranges::find(rows, *id);
-      if (found != rows.end()) {
-        if (const auto rect = m_page.fileList()->itemRect(static_cast<std::size_t>(found - rows.begin()))) {
+      if (m_page.viewMode() == luciole::ViewMode::Gallery && m_page.galleryView() != nullptr) {
+        if (const auto rect = m_page.galleryView()->entryRect(*id)) {
           x = rect->x + rect->width * 0.5F;
           y = rect->y + rect->height * 0.5F;
+        }
+      } else if (m_page.fileList() != nullptr) {
+        const auto& rows = m_page.browser().model().rows();
+        const auto found = std::ranges::find(rows, *id);
+        if (found != rows.end()) {
+          if (const auto rect = m_page.fileList()->itemRect(static_cast<std::size_t>(found - rows.begin()))) {
+            x = rect->x + rect->width * 0.5F;
+            y = rect->y + rect->height * 0.5F;
+          }
         }
       }
     }
     m_menus.openFileMenu(id, x, y);
     return true;
   }
-  if (m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
-      && !event.repeat) {
+  if (listFocused() && !event.repeat) {
     const bool permanently =
         luciole::keybindMatches(luciole::KeybindCommand::DeletePermanently, event.sym, event.modifiers);
     const bool trash = luciole::keybindMatches(luciole::KeybindCommand::Trash, event.sym, event.modifiers);
@@ -198,8 +203,7 @@ bool FileKeyboardController::typeKey(const KeyboardEvent& event) {
   if (event.pressed
       && !event.preedit
       && m_typingMode == luciole::TypingMode::Typeahead
-      && m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
+      && listFocused()
       && (event.modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0) {
     if (g_unichar_isprint(event.utf32)) {
       char text[8]{};
@@ -220,8 +224,7 @@ bool FileKeyboardController::typeKey(const KeyboardEvent& event) {
   if (event.pressed
       && !event.preedit
       && m_typingMode != luciole::TypingMode::Typeahead
-      && m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
+      && listFocused()
       && (event.modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0
       && (g_unichar_isprint(event.utf32) || (m_locationBar.filterOpen() && event.sym == XKB_KEY_BackSpace))) {
     m_locationBar.openFilter(false);
@@ -257,7 +260,9 @@ void FileKeyboardController::typeaheadChanged(std::optional<luciole::EntryId> ma
 
 void FileKeyboardController::applyTypeahead(const std::string& text, TextInputChangeCause cause, bool composing) {
   m_page.dispatcher().cancelPointerCapture();
-  m_page.fileList()->cancelPointerGesture();
+  if (m_page.fileList() != nullptr) {
+    m_page.fileList()->cancelPointerGesture();
+  }
   typeaheadChanged(
       m_typeahead.append(m_page.browser().model(), text, luciole::TypeaheadSelection::Clock::now(), composing), cause
   );
@@ -432,7 +437,9 @@ bool FileKeyboardController::listKey(const KeyboardEvent& event) {
   std::array<K, luciole::kMovementCommandCount> commands{};
   std::size_t commandCount = 0;
   for (const K command : luciole::keybindMovementCommands()) {
-    if ((command == K::MoveLeft || command == K::MoveRight) && m_page.viewMode() != luciole::ViewMode::Grid) {
+    if ((command == K::MoveLeft || command == K::MoveRight)
+        && m_page.viewMode() != luciole::ViewMode::Grid
+        && m_page.viewMode() != luciole::ViewMode::Gallery) {
       continue;
     }
     commands[commandCount++] = command;
@@ -449,15 +456,24 @@ bool FileKeyboardController::listKey(const KeyboardEvent& event) {
       index = std::distance(model.rows().begin(), found);
     }
   }
-  const bool hasFocus = model.selection().focused.has_value();
+  const bool gallery = m_page.viewMode() == luciole::ViewMode::Gallery;
+  const bool hasFocus = model.selection().focused.has_value() || (gallery && !model.rows().empty());
   switch (match->command) {
   case K::MoveDown:
-    index =
-        hasFocus ? static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), 1)) : 0;
+    if (gallery) {
+      index += hasFocus ? 1 : 0;
+    } else {
+      index = hasFocus ? static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), 1))
+                       : 0;
+    }
     break;
   case K::MoveUp:
-    index =
-        hasFocus ? static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), -1)) : 0;
+    if (gallery) {
+      index += hasFocus ? -1 : 0;
+    } else {
+      index = hasFocus ? static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), -1))
+                       : 0;
+    }
     break;
   case K::MoveRight:
     index += hasFocus ? (Style::rtl() ? -1 : 1) : 0;
@@ -472,10 +488,12 @@ bool FileKeyboardController::listKey(const KeyboardEvent& event) {
     index = static_cast<std::int64_t>(model.rows().size()) - 1;
     break;
   case K::MovePageDown:
-    index = static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), 1, true));
+    index = gallery ? index + 6
+                    : static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), 1, true));
     break;
   case K::MovePageUp:
-    index = static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), -1, true));
+    index = gallery ? index - 6
+                    : static_cast<std::int64_t>(m_page.fileList()->verticalIndex(static_cast<std::size_t>(index), -1, true));
     break;
   default:
     return false;

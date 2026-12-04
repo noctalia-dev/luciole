@@ -72,7 +72,7 @@ namespace {
       return false;
     }
     renderer.setTextFontFamily(text::resolveFontFamily(""));
-    renderer.setTextScale(text::currentSystemFont().textScale(Style::fontSizeBody));
+    renderer.setTextScale(text::currentSystemFont().textScale(Style::fontSizeBody) * 1.25F);
     return true;
   }
 

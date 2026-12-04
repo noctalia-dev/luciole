@@ -4,6 +4,7 @@
 #include "config/keybinds.h"
 #include "i18n/i18n.h"
 #include "ui/browser/drive_glyph.h"
+#include "ui/browser/sidebar_glyph_color.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/scroll_view.h"
@@ -19,7 +20,6 @@ namespace {
       setVariant(ButtonVariant::Ghost);
       setContentAlign(ButtonContentAlign::Start);
       setControlHeight(luciole::kSideListRowHeight);
-      setGlyph("folder");
       setText(" ");
       label()->setUseMarkup(false);
       inputArea()->setHitTestVisible(false);
@@ -28,10 +28,16 @@ namespace {
           ui::glyph({.out = &m_arrow, .glyph = "chevron-right", .glyphSize = 14})
       );
       insertChildAt(0, std::move(prefix));
+      insertChildAt(
+          1, ui::row(
+                 {.configure = [](Flex& row) { row.setPadding(0.0F, Style::spaceSm, 0.0F, 0.0F); }},
+                 ui::glyph({.out = &m_icon, .glyph = "folder", .glyphSize = luciole::kSideListGlyphSize})
+             )
+      );
     }
     void bind(
         const luciole::TreeRowInfo& info, const std::string& text, const std::string& glyph, bool selected,
-        bool hovered, bool keyboardFocused, float width
+        bool hovered, bool keyboardFocused, float width, bool drive
     ) {
       const float prefix = std::min(static_cast<float>(info.depth) * 14.0F, std::max(0.0F, width - 110.0F)) + 18.0F;
       m_prefix->setMinWidth(prefix);
@@ -43,7 +49,8 @@ namespace {
           : hovered                    ? ColorRole::OnHover
                                        : ColorRole::OnSurfaceVariant;
       m_arrow->setColor(colorSpecFromRole(foreground));
-      setGlyph(glyph);
+      m_icon->setGlyph(glyph);
+      m_icon->setColor(luciole::sidebarGlyphColor(glyph, selected, drive));
       setText(info.status.empty() ? text : text + " · " + info.status);
       setSelected(selected);
       setHoveredVisual(hovered);
@@ -53,6 +60,7 @@ namespace {
   private:
     Flex* m_prefix = nullptr;
     Glyph* m_arrow = nullptr;
+    Glyph* m_icon = nullptr;
   };
 } // namespace
 
@@ -60,6 +68,17 @@ class luciole::SidebarTreeView::Adapter final : public VirtualGridAdapter {
 public:
   explicit Adapter(SidebarTreeView& owner) : m_owner(owner) {}
   std::size_t itemCount() const override { return m_owner.m_model.rows().size(); }
+  std::span<const std::size_t> sectionStarts() const override { return m_owner.m_sectionStarts; }
+  float sectionHeaderHeight() const override { return Style::spaceMd; }
+  std::unique_ptr<Node> createSectionHeader() override {
+    return ui::column(
+        {.align = FlexAlign::Stretch, .justify = FlexJustify::Center, .paddingH = Style::spaceSm},
+        ui::separator({.color = colorSpecFromRole(ColorRole::SurfaceContainerHighest), .gradientEdges = false})
+    );
+  }
+  void bindSectionHeader(Node& header, std::size_t section) override {
+    header.setVisible(section != 0);
+  }
   std::unique_ptr<Node> createTile() override { return std::make_unique<TreeButton>(); }
   void bindTile(Node& tile, std::size_t index, bool, bool hovered) override {
     const auto id = m_owner.m_model.rows()[index];
@@ -69,7 +88,8 @@ public:
     auto& button = static_cast<TreeButton&>(tile);
     button.bind(
         m_owner.m_tree.row(id), entry->displayName(), glyph == m_owner.m_glyphs.end() ? "folder" : glyph->second,
-        m_owner.m_current == entry->navigationLocation(), hovered, keyboardFocused, m_owner.width()
+        m_owner.m_current == entry->navigationLocation(), hovered, keyboardFocused, m_owner.width(),
+        m_owner.m_driveRoots.contains(id)
     );
   }
   std::string itemTooltip(std::size_t index) const override {
@@ -134,15 +154,6 @@ luciole::SidebarTreeView::SidebarTreeView() : m_adapter(std::make_unique<Adapter
   setAlign(FlexAlign::Stretch);
   setFlexGrow(1);
   setPadding(8);
-  addChild(
-      ui::label(
-          {.text = i18n::tr("sidebar.tree.folders"),
-           .fontSize = Style::fontSizeCaption,
-           .fontWeight = FontWeight::SemiBold,
-           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-           .height = 24}
-      )
-  );
   auto grid = std::make_unique<VirtualGridView>();
   m_grid = grid.get();
   grid->setFlexGrow(1);
@@ -209,6 +220,8 @@ void luciole::SidebarTreeView::setRoots(
   std::map<std::string, EntryId> roots;
   m_pinIndices.clear();
   m_glyphs.clear();
+  m_driveRoots.clear();
+  m_rootSections.clear();
   m_pinCount = pins.bookmarks().size();
   const auto addRoot = [&](const Location& target, const std::string& label, const std::string& glyph) {
     const auto& uri = target.uri();
@@ -219,6 +232,7 @@ void luciole::SidebarTreeView::setRoots(
     const auto id = prior == m_rootIds.end() ? m_nextRoot++ : prior->second;
     roots.emplace(uri, id);
     m_glyphs.emplace(id, glyph);
+    m_rootSections.emplace(id, SidebarSection::Other);
     DirectoryEntry entry{
         .id = id,
         .place = target,
@@ -230,42 +244,48 @@ void luciole::SidebarTreeView::setRoots(
     entry.setDisplayName(label);
     entries.push_back(std::move(entry));
   };
-  const auto recentAfter = showRecent ? pinBeforeRecent(pins.bookmarks()) : std::nullopt;
-  if (showRecent && !recentAfter) {
-    addRoot(Location::recent(), i18n::tr("sidebar.tree.recent"), "history");
-  }
-  for (std::size_t i = 0; i < pins.bookmarks().size(); ++i) {
-    const auto& pin = pins.bookmarks()[i];
-    const auto prior = m_rootIds.find(pin.location.uri());
-    const auto id = prior == m_rootIds.end() ? m_nextRoot++ : prior->second;
-    roots.emplace(pin.location.uri(), id);
-    m_pinIndices.emplace(id, i);
-    const auto known = std::ranges::find_if(pins.userPlaces(), [&](const auto& place) {
-      return place.bookmark.location == pin.location;
-    });
-    m_glyphs.emplace(
-        id,
-        !pin.iconName.empty()                  ? pin.iconName
-            : pin.location.isTrash()           ? (trashFull ? "trash-filled" : "trash")
-            : known == pins.userPlaces().end() ? "folder"
-                                               : known->glyphName
-    );
-    DirectoryEntry entry{
-        .id = id,
-        .place = pin.location,
-        .name = {},
-        .type = FileType::Directory,
-        .size = {},
-        .modifiedSeconds = {},
-    };
-    entry.setDisplayName(pin.label);
-    entries.push_back(std::move(entry));
-    if (recentAfter == i) {
-      addRoot(Location::recent(), i18n::tr("sidebar.tree.recent"), "history");
+  for (const auto section : kSidebarSections) {
+    for (std::size_t i = 0; i < pins.bookmarks().size(); ++i) {
+      const auto& pin = pins.bookmarks()[i];
+      if (sidebarSection(pin.location, pins.userPlaces(), drives) != section) {
+        continue;
+      }
+      const auto prior = m_rootIds.find(pin.location.uri());
+      const auto id = prior == m_rootIds.end() ? m_nextRoot++ : prior->second;
+      roots.emplace(pin.location.uri(), id);
+      m_pinIndices.emplace(id, i);
+      m_rootSections.emplace(id, section);
+      const auto known = std::ranges::find_if(pins.userPlaces(), [&](const auto& place) {
+        return place.bookmark.location == pin.location;
+      });
+      m_glyphs.emplace(
+          id,
+          !pin.iconName.empty()                  ? pin.iconName
+              : pin.location.isTrash()           ? (trashFull ? "trash-filled" : "trash")
+              : known == pins.userPlaces().end() ? "folder"
+                                                 : known->glyphName
+      );
+      DirectoryEntry entry{
+          .id = id,
+          .place = pin.location,
+          .name = {},
+          .type = FileType::Directory,
+          .size = {},
+          .modifiedSeconds = {},
+      };
+      entry.setDisplayName(pin.label);
+      entries.push_back(std::move(entry));
     }
   }
+  if (showRecent) {
+    addRoot(Location::recent(), i18n::tr("sidebar.tree.recent"), "history");
+  }
   const auto addDriveRoot = [&](const Drive& drive) {
-    addRoot(drive.activation ? *drive.activation : *drive.root, drive.label, driveGlyph(drive));
+    const auto& target = drive.activation ? *drive.activation : *drive.root;
+    addRoot(target, drive.label, driveGlyph(drive));
+    if (const auto it = roots.find(target.uri()); it != roots.end()) {
+      m_driveRoots.insert(it->second);
+    }
   };
   for (const auto& drive : drives) {
     if (drive.kind != DriveKind::Network) {
@@ -296,6 +316,15 @@ void luciole::SidebarTreeView::sync(std::optional<Location> current, bool showHi
 void luciole::SidebarTreeView::prepare() {
   if (!std::exchange(m_dirty, false)) {
     return;
+  }
+  m_sectionStarts.clear();
+  std::optional<SidebarSection> prior;
+  for (std::size_t i = 0; i < m_model.rows().size(); ++i) {
+    const auto found = m_rootSections.find(m_model.rows()[i]);
+    if (found != m_rootSections.end() && prior != found->second) {
+      m_sectionStarts.push_back(i);
+      prior = found->second;
+    }
   }
   m_grid->notifyDataChanged();
   const auto focused = m_model.selection().focused;
@@ -353,7 +382,7 @@ LayoutRect luciole::SidebarTreeView::dropLine(std::size_t slot) const {
   Node::absolutePosition(this, x, y);
   for (std::size_t i = 0; i < m_model.rows().size(); ++i) {
     const auto found = m_pinIndices.find(m_model.rows()[i]);
-    if (found != m_pinIndices.end() && found->second >= slot) {
+    if (found != m_pinIndices.end() && found->second == slot) {
       if (const auto rect = m_grid->itemRect(i)) {
         return {rect->x, rect->y - 2, rect->width, 2};
       }

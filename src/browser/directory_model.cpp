@@ -323,9 +323,15 @@ bool luciole::DirectoryModel::less(
   const auto right = rightItem.id;
   const auto& leftPresentation = *leftItem.presentation;
   const auto& rightPresentation = *rightItem.presentation;
+  if (leftItem.starred != rightItem.starred && m_groupBySource.empty()) {
+    return leftItem.starred;
+  }
   if (!m_groupBySource.empty()) {
     const auto& first = m_groups[m_groupBySource[leftItem.source]];
     const auto& second = m_groups[m_groupBySource[rightItem.source]];
+    if ((first.rank == -1) != (second.rank == -1)) {
+      return first.rank == -1;
+    }
     if (first.unknown != second.unknown) {
       return !first.unknown;
     }
@@ -341,6 +347,9 @@ bool luciole::DirectoryModel::less(
     if (first.label != second.label) {
       return first.label < second.label;
     }
+  }
+  if (leftItem.starred != rightItem.starred) {
+    return leftItem.starred;
   }
   if (m_sort.hiddenLast && leftItem.hidden != rightItem.hidden) {
     return !leftItem.hidden;
@@ -484,7 +493,7 @@ void luciole::DirectoryModel::rebuildProjection(bool resort) {
       items.push_back(
           {entry.id, static_cast<std::uint32_t>(source), entry.type == FileType::Directory || entry.linksToDirectory,
            entry.hidden, &m_presentations[source],
-           numeric ? sortNumber(entry.id, m_snapshot.entries.known(source)) : std::nullopt}
+           numeric ? sortNumber(entry.id, m_snapshot.entries.known(source)) : std::nullopt, isStarred(entry.id)}
       );
     }
     std::vector<std::string> tieUris(m_snapshot.entries.size());
@@ -573,6 +582,28 @@ void luciole::DirectoryModel::setGroupingEnabled(bool enabled) {
   notify();
 }
 
+void luciole::DirectoryModel::setStarredUris(std::shared_ptr<const StarredUris> uris) {
+  if (m_starredUris == uris) {
+    return;
+  }
+  m_starredUris = std::move(uris);
+  rebuildProjection();
+  notify();
+}
+
+bool luciole::DirectoryModel::isStarred(EntryId id) const {
+  if (!m_starredUris || m_starredUris->empty()) {
+    return false;
+  }
+  const auto source = sourceOf(id);
+  if (!source) {
+    return false;
+  }
+  const auto brief = m_snapshot.entries.brief(*source);
+  return brief.type == FileType::Directory
+      && m_starredUris->contains(m_snapshot.entries.location(*source).uri());
+}
+
 void luciole::DirectoryModel::refreshGroupingDate() {
   if (!m_groupingEnabled || m_sort.grouping != Grouping::Modified) {
     return;
@@ -598,7 +629,11 @@ void luciole::DirectoryModel::prepareGroups() {
     const auto brief = m_snapshot.entries.brief(source);
     const auto* entry = m_snapshot.entries.known(source);
     Group group;
-    if (m_sort.grouping == Grouping::Modified) {
+    if (isStarred(brief.id)) {
+      group.label = i18n::tr("view.group.starred");
+      group.rank = -1;
+      group.folder = true;
+    } else if (m_sort.grouping == Grouping::Modified) {
       const auto bucket = dates.group(entry ? entry->modifiedSeconds : std::nullopt);
       group.label = i18n::tr(DateGroups::labelKey(bucket));
       group.rank = static_cast<int>(bucket);
@@ -611,7 +646,9 @@ void luciole::DirectoryModel::prepareGroups() {
                                  : std::string(typeLabel(brief.id));
       group.key = group.label;
     }
-    const auto identity = m_sort.grouping == Grouping::Modified ? std::to_string(group.rank) : group.label;
+    const auto identity = group.rank == -1 ? std::string{"starred"}
+        : m_sort.grouping == Grouping::Modified ? std::to_string(group.rank)
+                                               : "type:" + group.label;
     const auto [found, inserted] = groups.try_emplace(identity, static_cast<std::uint32_t>(m_groups.size()));
     if (inserted) {
       group.key = textSortKey(group.key);

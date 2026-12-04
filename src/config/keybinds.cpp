@@ -209,6 +209,11 @@ namespace {
        "view_miller",
        "shortcuts.command.column-view",
        {"Ctrl+3"}},
+      {KeybindCommand::ViewGallery,
+       KeybindScope::FileBrowser,
+       "view_gallery",
+       "shortcuts.command.gallery-view",
+       {"Ctrl+4"}},
       {KeybindCommand::ToggleHidden,
        KeybindScope::FileBrowser,
        "toggle_hidden",
@@ -450,7 +455,7 @@ namespace {
   );
 
   constexpr std::size_t kControlKeybindCount = 12;
-  constexpr std::size_t kFileBrowserKeybindCount = 46;
+  constexpr std::size_t kFileBrowserKeybindCount = 47;
   constexpr std::size_t kTabsAndWindowsKeybindCount = 22;
   static_assert(kControlKeybindCount + kFileBrowserKeybindCount + kTabsAndWindowsKeybindCount == kKeybindSpecs.size());
 } // namespace

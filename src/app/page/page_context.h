@@ -27,6 +27,8 @@ class ActivePopup;
 class ContextMenuControl;
 class DialogDropdown;
 class Flex;
+class GalleryView;
+class InputArea;
 class InputDispatcher;
 class MillerView;
 class OperationJob;
@@ -153,6 +155,10 @@ public:
   // File view.
   // The focused file grid; null before the scene is built.
   virtual VirtualGridView* fileList() = 0;
+  // The focusable area of the active file view (file list, Miller column, or Gallery view).
+  virtual InputArea* fileFocusArea() = 0;
+  // Gallery view control; null before the scene is built.
+  virtual GalleryView* galleryView() = 0;
   // The pane that holds the file grid or the Miller columns.
   virtual Flex& filePane() = 0;
   virtual MillerView& millerView() = 0;
@@ -200,8 +206,10 @@ public:
   // Its height follows its content, capped by the window. While it stays open its top edge stays put, so
   // switching to a shorter or taller page or tab only moves the bottom edge.
   // `dismiss` OutsideClick closes it on a click outside, like a popover.
-  virtual void
-  showDialog(std::unique_ptr<Flex> root, DialogWidth width, PopupDismiss dismiss = PopupDismiss::Explicit) = 0;
+  // `grab` gives the dialog an xdg_popup grab so a grabbing dropdown can open above it.
+  virtual void showDialog(
+      std::unique_ptr<Flex> root, DialogWidth width, PopupDismiss dismiss = PopupDismiss::Explicit, bool grab = false
+  ) = 0;
   // The content width a dialog of tier `width` gets in the window now; for content laid out at a fixed width.
   virtual float dialogWidth(DialogWidth width) const = 0;
   // Closes the active dialog on the next main loop iteration.

@@ -31,6 +31,7 @@
 #include "ui/controls/permission_editor.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/tooltip_presenter.h"
+#include "ui/controls/window_corner_mask.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 #include "util/string_utils.h"
@@ -188,6 +189,12 @@ WorkspaceApplication::WorkspaceApplication(
       page->placesChanged();
     }
   });
+  m_starred.setChangedCallback([this](const std::string& error) {
+    for (auto& [id, page] : m_pages) {
+      (void)id;
+      page->starredChanged(error);
+    }
+  });
   m_drives.setChangedCallback([this] {
     for (auto& [id, page] : m_pages) {
       (void)id;
@@ -234,6 +241,7 @@ WorkspaceApplication::~WorkspaceApplication() {
   m_clipboard.setDropCallbacks({}, {});
   m_preferences.setChangedCallback({});
   m_pins.setChangedCallback({});
+  m_starred.setChangedCallback({});
   m_drives.setChangedCallback({});
   m_drives.setUsageChangedCallback({});
   m_icons.setChangedCallback({});
@@ -500,7 +508,8 @@ bool WorkspaceApplication::running() {
     m_hub.shutdown();
   }
   m_hub.update(m_focused);
-  bool busy = (live ? m_hub.busy() : m_hub.shutdownPending()) || m_thumbnails.clearing() || m_pins.busy();
+  bool busy = (live ? m_hub.busy() : m_hub.shutdownPending()) || m_thumbnails.clearing() || m_pins.busy()
+      || m_starred.busy();
   for (const auto& [id, host] : m_hosts) {
     (void)id;
     busy |= host->surface.modalReplyPending();
@@ -1080,7 +1089,8 @@ luciole::TabId WorkspaceApplication::createPage(
   }
   auto page = std::make_unique<BrowserPage>(
       m_connection, m_renderer, m_input, settings, m_clipboard, host.surface, host.dispatcher, m_animations, m_pins,
-      m_drives, m_icons, m_thumbnails, m_preferences, host.chooser ? nullptr : &m_folderViews, m_recentFiles, m_hub, id
+      m_drives, m_icons, m_thumbnails, m_preferences, host.chooser ? nullptr : &m_folderViews, m_recentFiles,
+      m_starred, m_hub, id
   );
   page->setHasOther([this, id] {
     const auto owner = m_model.owner(id);
@@ -1904,43 +1914,70 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
        .flexGrow = 1}
   );
   scroll->setVisible(!host.tabsHidden);
-  auto tabs = ui::row({.align = FlexAlign::Center, .gap = Style::spaceXs, .height = kTabStripHeight});
+  constexpr float kTabHeight = kTabStripHeight - 6.0F;
+  auto mixColor = [](const Color& a, const Color& b, float t) -> Color {
+    return {
+        a.r + (b.r - a.r) * t,
+        a.g + (b.g - a.g) * t,
+        a.b + (b.b - a.b) * t,
+        a.a + (b.a - a.a) * t,
+    };
+  };
+  host.tabChrome.clear();
+  host.stripLine = nullptr;
+  auto tabs = ui::row({.align = FlexAlign::End, .gap = Style::spaceXs, .height = kTabStripHeight});
   scroll->content()->setDirection(FlexDirection::Horizontal);
   scroll->content()->setJustify(host.centerTabs ? FlexJustify::Center : FlexJustify::Start);
+  scroll->setZIndex(2);
   const auto windowId = host.id;
   auto tabPalette = Button::defaultPalette(ButtonVariant::Ghost);
-  tabPalette.hover.bg = colorSpecFromRole(ColorRole::SurfaceContainerHigh);
+  tabPalette.normal.label = colorSpecFromRole(ColorRole::OnSurfaceVariant);
+  tabPalette.hover.bg = colorSpecFromRole(ColorRole::SurfaceContainer);
   tabPalette.hover.label = colorSpecFromRole(ColorRole::OnSurface);
-  tabPalette.pressed.bg = colorSpecFromRole(ColorRole::SurfaceContainerHighest);
+  tabPalette.pressed.bg = colorSpecFromRole(ColorRole::SurfaceContainerLow);
   tabPalette.pressed.label = colorSpecFromRole(ColorRole::OnSurface);
+  tabPalette.selected = Button::ButtonStateColors{
+      .bg = clearColorSpec(),
+      .border = clearColorSpec(),
+      .label = colorSpecFromRole(ColorRole::OnSurface),
+  };
   for (const auto& [id, label] : host.labels) {
     Button* button = nullptr;
     auto tab = ui::button(
         {.out = &button,
          .text = label,
-         .controlHeight = Style::controlHeightSm,
+         .controlHeight = kTabHeight,
          .contentAlign = ButtonContentAlign::Start,
          .variant = ButtonVariant::Ghost,
          .customPalette = tabPalette,
-         .minWidth = 96.0F,
-         .maxWidth = 200.0F,
+         .minWidth = 156.0F,
+         .maxWidth = 220.0F,
          .paddingV = 0.0F,
-         // Equal margin above, below, and right of the round close chip, so it sits concentric with the tab corner.
-         .paddingRight =
-             Style::closeButtonsEnabled() ? (Style::controlHeightSm - kTabCloseSize) / 2.0F : Style::spaceMd,
+         .paddingRight = Style::closeButtonsEnabled() ? Style::spaceSm : Style::spaceMd,
          .paddingLeft = Style::spaceMd,
          .gap = Style::spaceXs,
          .onClick = [this, windowId, id] { select(windowId, id); },
          .configure =
              [](Button& button) {
+               button.setRadii(Radii{Style::radiusMd, Style::radiusMd, 0.0F, 0.0F});
                button.label()->setUseMarkup(false);
                button.label()->setFlexGrow(1);
                button.label()->setTextAlign(TextAlign::Center);
+               button.label()->setZIndex(1);
              }}
     );
+    auto fillBox = ui::box({.visible = false, .participatesInLayout = false});
+    fillBox->setHitTestVisible(false);
+    fillBox->setZIndex(0);
+    auto* fillPtr = static_cast<Box*>(tab->addChild(std::move(fillBox)));
+    auto seamMask = ui::box({.visible = false, .participatesInLayout = false});
+    seamMask->setHitTestVisible(false);
+    seamMask->setZIndex(0);
+    auto* seamPtr = static_cast<Box*>(tab->addChild(std::move(seamMask)));
+    host.tabChrome.emplace(id, std::pair(fillPtr, seamPtr));
     host.buttons.emplace_back(id, button);
     Button* close = nullptr;
-    const auto foreground = id == window.selected ? ColorRole::OnPrimary : ColorRole::OnSurface;
+    const auto foreground = id == window.selected ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant;
     tab->addChild(
         ui::button(
             {.out = &close,
@@ -1963,16 +2000,20 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
     tabs->addChild(std::move(tab));
   }
   tabs->addChild(
-      ui::button(
-          {.out = &host.newTabButton,
-           .glyph = "plus",
-           .glyphSize = Style::baseGlyphSize,
-           .controlHeight = Style::controlHeightSm,
-           .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip(i18n::tr("app.tab.new-tooltip"), luciole::KeybindCommand::NewTab),
-           .onClick = [this, windowId] {
-             defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::NewTab);
-           }}
+      ui::column(
+          {.align = FlexAlign::Center, .justify = FlexJustify::Center, .height = kTabHeight},
+          ui::button(
+              {.out = &host.newTabButton,
+               .glyph = "plus",
+               .glyphSize = Style::baseGlyphSize,
+               .controlHeight = Style::controlHeightSm,
+               .variant = ButtonVariant::Ghost,
+               .tooltip = luciole::shortcutTooltip(i18n::tr("app.tab.new-tooltip"), luciole::KeybindCommand::NewTab),
+               .radius = Style::radiusMd,
+               .onClick = [this, windowId] {
+                 defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::NewTab);
+               }}
+          )
       )
   );
   scroll->content()->addChild(std::move(tabs));
@@ -2024,11 +2065,15 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
         )
     );
   }
+  actions->setZIndex(2);
+  auto stripFill = mixColor(colorForRole(ColorRole::Surface), colorForRole(ColorRole::Shadow), 0.25F);
+  stripFill.a = static_cast<float>(host.backgroundOpacity);
   auto strip = ui::row(
       {.out = &host.strip,
        .align = FlexAlign::Center,
        .gap = Style::spaceXs,
        .paddingH = kWorkspaceInset,
+       .fill = fixedColorSpec(stripFill),
        .height = kTabStripHeight,
        .participatesInLayout = false},
       ui::box(
@@ -2039,6 +2084,10 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
       ),
       std::move(scroll), std::move(actions)
   );
+  auto stripLine = ui::box({.out = &host.stripLine, .participatesInLayout = false});
+  stripLine->setHitTestVisible(false);
+  stripLine->setZIndex(1);
+  strip->addChild(std::move(stripLine));
   host.splitButton->setVisible(!host.tabsHidden);
   strip->setJustify(host.tabsHidden ? FlexJustify::End : FlexJustify::Start);
   strip->setVisible(host.stripVisible);
@@ -2112,6 +2161,37 @@ void WorkspaceApplication::focusChanged(Host& host, InputArea* focused) {
     }
   }
 }
+
+namespace {
+  constexpr float kWindowCornerRadius = Style::radiusXl + kIslandGap;
+
+  void buildWindowCorners(
+      Node& root, luciole::WindowCornerMaskNode*& maskOut, Box*& borderOut
+  ) {
+    auto windowMask = std::make_unique<luciole::WindowCornerMaskNode>(kWindowCornerRadius);
+    windowMask->setZIndex(200);
+    maskOut = windowMask.get();
+    root.addChild(std::move(windowMask));
+    auto windowBorder = ui::box({.out = &borderOut, .fill = clearColorSpec(), .visible = false});
+    windowBorder->setParticipatesInLayout(false);
+    windowBorder->setHitTestVisible(false);
+    windowBorder->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
+    windowBorder->setStyleRadius(kWindowCornerRadius);
+    windowBorder->setZIndex(201);
+    root.addChild(std::move(windowBorder));
+  }
+
+  void layoutWindowCorners(
+      const luciole::WindowSurface& surface, luciole::WindowCornerMaskNode& mask, Box& border, Renderer& renderer,
+      float width, float height
+  ) {
+    const bool rounded = !surface.serverDecorated() && !surface.maximized() && !surface.fullscreen();
+    mask.setVisible(rounded);
+    border.setVisible(rounded);
+    mask.arrange(renderer, {0, 0, width, height});
+    border.arrange(renderer, {0, 0, width, height});
+  }
+} // namespace
 
 void WorkspaceApplication::prepare(Host& host) {
   if (host.closed
@@ -2192,6 +2272,7 @@ void WorkspaceApplication::prepare(Host& host) {
     backdrop->setOpacity(0.5F);
     backdrop->setZIndex(100);
     host.root->addChild(std::move(backdrop));
+    buildWindowCorners(*host.root, host.windowMask, host.windowBorder);
   }
   if (host.backgroundOpacity != m_defaults.backgroundOpacity) {
     host.backgroundOpacity = m_defaults.backgroundOpacity;
@@ -2252,8 +2333,11 @@ void WorkspaceApplication::prepare(Host& host) {
     const bool selected =
         tab == window.selected || (dragging && button->containsScenePoint(host.pointerX, host.pointerY));
     button->setSelected(selected);
+    if (auto* label = button->label()) {
+      label->setFontWeight(selected ? FontWeight::SemiBold : FontWeight::Normal);
+    }
     auto& [close, role] = host.closeButtons.at(tab);
-    const auto foreground = selected ? ColorRole::OnPrimary : ColorRole::OnSurface;
+    const auto foreground = selected ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant;
     if (foreground != role) {
       close->setCustomPalette(closeTabPalette(foreground));
       role = foreground;
@@ -2267,6 +2351,7 @@ void WorkspaceApplication::prepare(Host& host) {
   auto& renderer = host.surface.renderTarget().renderer();
   const auto width = static_cast<float>(host.surface.width()), height = static_cast<float>(host.surface.height());
   host.root->arrange(renderer, {0, 0, width, height});
+  layoutWindowCorners(host.surface, *host.windowMask, *host.windowBorder, renderer, width, height);
   // The leading spacer mirrors the trailing buttons while the tabs fit centered, then shrinks to give them its room.
   const float actionsWidth = host.stripActions->measure(renderer, {}).width;
   const float tabRoom = width
@@ -2274,7 +2359,57 @@ void WorkspaceApplication::prepare(Host& host) {
       - actionsWidth
       - host.tabScroll->content()->measure(renderer, {}).width;
   host.stripLead->setSize(std::clamp(tabRoom, 0.0F, actionsWidth), Style::controlHeightSm);
+  const auto mixColor = [](const Color& a, const Color& b, float t) -> Color {
+    return {
+        a.r + (b.r - a.r) * t,
+        a.g + (b.g - a.g) * t,
+        a.b + (b.b - a.b) * t,
+        a.a + (b.a - a.a) * t,
+    };
+  };
+  auto stripFill = mixColor(colorForRole(ColorRole::Surface), colorForRole(ColorRole::Shadow), 0.25F);
+  stripFill.a = static_cast<float>(host.backgroundOpacity);
+  host.strip->setFill(fixedColorSpec(stripFill));
   host.strip->arrange(renderer, {0, 0, width, kTabStripHeight});
+  if (host.stripLine != nullptr) {
+    const Color lineColor = mixColor(colorForRole(ColorRole::OutlineVariant), colorForRole(ColorRole::OnSurface), 0.04F);
+    host.stripLine->setFill(fixedColorSpec(lineColor));
+    host.stripLine->arrange(renderer, {0.0F, kTabStripHeight - 1.0F, width, 1.0F});
+  }
+  const Color tabTop = colorForRole(ColorRole::SurfaceContainerHigh);
+  const Color tabBase = colorForRole(ColorRole::SurfaceContainerLow);
+  const Color tabRim = mixColor(colorForRole(ColorRole::OutlineVariant), colorForRole(ColorRole::OnSurface), 0.14F);
+  for (const auto& [tab, button] : host.buttons) {
+    const auto chromeIt = host.tabChrome.find(tab);
+    if (chromeIt == host.tabChrome.end()) {
+      continue;
+    }
+    auto [fillBox, seamMask] = chromeIt->second;
+    const bool selected =
+        tab == window.selected || (dragging && button->containsScenePoint(host.pointerX, host.pointerY));
+    fillBox->setVisible(selected);
+    seamMask->setVisible(selected);
+    if (selected) {
+      const float bw = button->width();
+      const float bh = button->height();
+      RoundedRectStyle tabStyle{};
+      tabStyle.fill = tabBase;
+      tabStyle.border = tabRim;
+      tabStyle.fillMode = FillMode::LinearGradient;
+      tabStyle.gradientDirection = GradientDirection::Vertical;
+      tabStyle.gradientStops = {
+          GradientStop{0.0F, tabTop}, GradientStop{0.0F, tabTop}, GradientStop{1.0F, tabBase},
+          GradientStop{1.0F, tabBase}
+      };
+      tabStyle.radius = Radii{Style::radiusMd, Style::radiusMd, 0.0F, 0.0F};
+      tabStyle.softness = 1.0F;
+      tabStyle.borderWidth = 1.0F;
+      fillBox->setStyle(tabStyle);
+      fillBox->arrange(renderer, {0.0F, 0.0F, bw, bh});
+      seamMask->setFill(fixedColorSpec(tabBase));
+      seamMask->arrange(renderer, {1.0F, std::max(0.0F, bh - 1.0F), std::max(0.0F, bw - 2.0F), 1.0F});
+    }
+  }
   layoutTabDrag(host, renderer);
   const float footer = host.chooser ? kChooserFooterHeight : 0.0F;
   if (host.chooserFooter) {
@@ -2288,22 +2423,26 @@ void WorkspaceApplication::prepare(Host& host) {
     host.activePaneBar->setVisible(false);
     host.previewDivider->setVisible(false);
     active.setPreviewBounds(std::nullopt);
-    active.prepare({0, stripHeight, width, height - stripHeight - footer}, true, false);
+    active.prepare({0, stripHeight, width, height - stripHeight - footer}, true);
     syncTooltip(host);
     return;
   }
-  host.toolbarNode->arrange(renderer, {0, stripHeight, width, kNavigationToolbarHeight});
-  // Chrome (tabs, toolbar, sidebar) wraps one flush content plane: panes and the docked preview touch, separated
-  // only by 1px lines; the plane's top-left corner is rounded where it meets the sidebar.
+  // Chrome (tabs, toolbar, sidebar) floats over a darker canvas: the sidebar, each folder pane and the docked
+  // preview are separate rounded islands separated by kIslandGap gutters.
   const float top = stripHeight + kNavigationToolbarHeight;
-  const float bodyHeight = std::max(1.0F, height - top - footer);
+  const float bodyHeight = std::max(1.0F, height - top - footer - kIslandGap);
+  const float outerLeft = kIslandGap;
+  const float outerRight = std::max(outerLeft + 1.0F, width - kIslandGap);
   active.prepareSidebar(width);
   const float sidebar = active.sidebarWidth();
-  active.arrangeSidebar(renderer, top, bodyHeight);
-  const float left = sidebar;
-  const float right = width;
+  active.setToolbarLeadingWidth(sidebar > 0.0F ? std::max(0.0F, sidebar - Style::spaceSm) : 0.0F);
+  host.toolbarNode->arrange(renderer, {0, stripHeight, width, kNavigationToolbarHeight});
+  active.arrangeSidebar(renderer, 0.0F, top, bodyHeight);
+  const float left = sidebar > 0.0F ? sidebar + kIslandGap : outerLeft;
+  const float right = outerRight;
   const bool split = visible.size() == 2;
-  const float previewBudget = right - left - kMinimumPaneWidth * (split ? 2.0F : 1.0F);
+  const float paneGap = split ? kIslandGap : 0.0F;
+  const float previewBudget = right - left - kMinimumPaneWidth * (split ? 2.0F : 1.0F) - paneGap - kIslandGap;
   const float previewWidth = active.previewVisible() && previewBudget >= kMinimumPreviewWidth
       ? std::min(static_cast<float>(host.previewDragWidth.value_or(active.previewWidth())), previewBudget)
       : 0;
@@ -2318,21 +2457,28 @@ void WorkspaceApplication::prepare(Host& host) {
   host.previewResizeLine->setFill(
       lineRole(host.previewDragWidth || host.previewDivider->focused(), host.previewDivider->hovered())
   );
-  host.previewDivider->arrange(renderer, {right - previewWidth - 3, top, 6, bodyHeight});
+  host.previewResizeLine->setVisible(
+      host.previewDragWidth.has_value() || host.previewDivider->focused() || host.previewDivider->hovered()
+  );
+  const float previewX = right - previewWidth;
+  // Center the resize handle in the gutter between the folder pane and the preview island.
+  const float previewDividerX = previewX - kIslandGap + (kIslandGap - 6.0F) * 0.5F;
+  host.previewDivider->arrange(renderer, {previewDividerX, top, 6, bodyHeight});
   host.previewDivider->children().front()->arrange(renderer, {2.5F, 0, 1, bodyHeight});
   for (auto tab : visible) {
     m_pages.at(tab)->setPreviewBounds(
         tab == window.active && previewWidth > 0
-            ? std::optional(LayoutRect{right - previewWidth, top, previewWidth, bodyHeight})
+            ? std::optional(LayoutRect{previewX, top, previewWidth, bodyHeight})
             : std::nullopt
     );
   }
-  const float content = std::max(1.0F, right - left - previewWidth);
+  const float content = std::max(1.0F, right - left - (previewWidth > 0 ? previewWidth + kIslandGap : 0.0F));
   host.browsingBounds = {left, top, content, bodyHeight};
-  const float minimumPane = std::min(kMinimumPaneWidth, content * 0.5F);
-  const float first = split ? std::clamp(content * window.fraction, minimumPane, content - minimumPane) : content;
+  const float paneRoom = std::max(1.0F, content - paneGap);
+  const float minimumPane = std::min(kMinimumPaneWidth, paneRoom * 0.5F);
+  const float first = split ? std::clamp(paneRoom * window.fraction, minimumPane, paneRoom - minimumPane) : content;
   host.divider->setVisible(split);
-  host.divider->arrange(renderer, {left + first - 3, top, 6, bodyHeight});
+  host.divider->arrange(renderer, {left + first + (kIslandGap - 6.0F) * 0.5F, top, 6, bodyHeight});
   auto* splitLine = host.divider->children().front().get();
   static_cast<Box*>(splitLine)->setFill(lineRole(host.resizing || host.divider->focused(), host.divider->hovered()));
   splitLine->arrange(renderer, {2.5F, 0, 1.0F, bodyHeight});
@@ -2340,13 +2486,15 @@ void WorkspaceApplication::prepare(Host& host) {
   host.activePaneBar->setVisible(split);
   for (std::size_t index = 0; index < visible.size(); ++index) {
     const auto tab = visible[index];
-    const LayoutRect bounds{left + (index ? first : 0), top, index ? content - first : first, bodyHeight};
+    const LayoutRect bounds{
+        index == 0 ? left : left + first + paneGap, top, index == 0 ? first : content - first - paneGap, bodyHeight
+    };
     if (split && tab == window.active) {
       // Inset by the corner radius on both ends so it reads as an indicator, not a clipped border.
       const float radius = workspaceRadius();
       host.activePaneBar->arrange(renderer, {bounds.x + radius, top, std::max(0.0F, bounds.width - radius * 2), 2});
     }
-    m_pages.at(tab)->prepare(bounds, tab == window.active, index == 0 && left > 0);
+    m_pages.at(tab)->prepare(bounds, tab == window.active);
   }
   active.layoutNavigation(renderer);
   syncTooltip(host);

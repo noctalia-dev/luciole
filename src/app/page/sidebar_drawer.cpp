@@ -113,7 +113,7 @@ bool SidebarController::drawerContains(float x, float y) const {
       && m_sidebarBundle->containsScenePoint(x, y);
 }
 
-void SidebarController::arrange(Renderer& renderer, float top, float height) {
+void SidebarController::arrange(Renderer& renderer, float x, float top, float height) {
   layout();
   const bool compact = m_state.compact();
   const bool show = visible() || m_reveal > 0;
@@ -122,7 +122,7 @@ void SidebarController::arrange(Renderer& renderer, float top, float height) {
   const float controls = compact ? static_cast<float>(std::min(m_sidebarWidth, maximumWidth())) : controlWidth();
   // Position the bundle without Node::arrange: its default lays the panel out at natural height,
   // which clamps the places scroll offset to zero before the real arrange below.
-  m_sidebarBundle->setPosition(0, top);
+  m_sidebarBundle->setPosition(compact ? 0.0F : x, top);
   m_sidebarBundle->setFrameSize(
       compact ? static_cast<float>(m_page.surface().width()) : std::max(0.0F, controls), height
   );

@@ -135,7 +135,13 @@ std::unique_ptr<Flex> LocationBarController::buildSearchArea() {
            .controlHeight = Style::controlHeightSm,
            .variant = ButtonVariant::Ghost,
            .paddingH = Style::spaceXs,
-           .onClick = [this] { toggleSearchScope(); },
+           .onClick = [this] {
+             if (!m_filterOpen && m_page.browser().searchQuery().empty()) {
+               openFilter();
+             } else {
+               toggleSearchScope();
+             }
+           },
            .configure = [](Button& button) { button.inputArea()->setFocusable(false); }}
       ),
       ui::input(
@@ -167,7 +173,13 @@ std::unique_ptr<Flex> LocationBarController::buildSearchArea() {
                    m_filterOpen = true;
                    m_page.requestSync();
                  });
-                 input.setOnFocusLoss([this] { m_page.requestSync(); });
+                  input.setOnFocusLoss([this] {
+                    if (!m_filterInput->composing() && m_filterInput->value().empty()
+                        && m_page.browser().searchQuery().empty()) {
+                      m_filterOpen = false;
+                    }
+                    m_page.requestSync();
+                  });
                }}
       )
   );
@@ -462,7 +474,21 @@ void LocationBarController::syncAdministrator() {
 
 void LocationBarController::prepareLayout() {
   syncAdministrator();
-  const float searchWidth = std::clamp(static_cast<float>(m_page.surface().width()) * 0.22F, 148.0F, 220.0F);
+  const bool expanded = m_filterOpen || !m_page.browser().searchQuery().empty() || m_filterInput->composing()
+      || m_page.dispatcher().focusedArea() == m_filterInput->inputArea();
+  m_filterInput->setVisible(expanded);
+  m_filterInput->setParticipatesInLayout(expanded);
+  if (expanded) {
+    m_searchArea->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
+    m_searchArea->setPadding(0.0F, 0.0F, 0.0F, Style::spaceXs);
+  } else {
+    m_searchArea->clearFill();
+    m_searchArea->clearBorder();
+    m_searchArea->setPadding(0.0F);
+  }
+  const float searchWidth = expanded
+      ? std::clamp(static_cast<float>(m_page.surface().width()) * 0.22F, 148.0F, 220.0F)
+      : Style::controlHeight;
   m_searchArea->setMinWidth(searchWidth);
   m_searchArea->setMaxWidth(searchWidth);
   if (m_breadcrumbsDirty && m_breadcrumbScroll->visible()) {
@@ -863,6 +889,8 @@ void LocationBarController::openFilter(bool selectAll, bool preserveTextInput) {
     endLocationEdit(false);
   }
   m_filterOpen = true;
+  m_filterInput->setVisible(true);
+  m_filterInput->setParticipatesInLayout(true);
   if (!m_filterInput->composing() && m_filterInput->value() != m_page.browser().searchQuery()) {
     m_filterInput->setValue(m_page.browser().searchQuery());
   }

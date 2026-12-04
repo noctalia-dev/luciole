@@ -7,9 +7,9 @@
 struct KeyboardEvent;
 struct PointerEvent;
 struct wl_surface;
+class ContextMenuPopup;
 class PageContext;
 class RenderContext;
-class SelectDropdownPopup;
 class WaylandConnection;
 
 // Select dropdowns of the open dialog: a child popup of the dialog surface. Dialog roots opt in with
@@ -36,7 +36,7 @@ private:
   PageContext& m_page;
   WaylandConnection& m_connection;
   RenderContext& m_renderer;
-  std::unique_ptr<SelectDropdownPopup> m_dropdown;
+  std::unique_ptr<ContextMenuPopup> m_dropdown;
   // Lives until the dialog that opened the dropdown closes; dropdown callbacks check it.
   std::shared_ptr<int> m_dialogLifetime;
 };

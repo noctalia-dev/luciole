@@ -27,6 +27,7 @@ namespace luciole {
     Grid,
     List,
     Miller,
+    Gallery,
     ShowHidden,
     ShowSidebar,
     ShowPreview,
@@ -58,6 +59,8 @@ namespace luciole {
     ShowLinkTarget,
     Pin,
     Unpin,
+    Star,
+    Unstar,
     CutFiles,
     CopyFiles,
     PasteFiles,
@@ -146,6 +149,7 @@ namespace luciole {
     bool singleSelection = false;
     // Per-folder views are on, and the current folder has its own sort or view mode.
     bool folderViews = false, folderViewCustomized = false;
+    bool starsEditable = false;
   };
   // Actions Recent offers: browsing, and those that work on each listed item's file or edit the list. The rest would
   // act on the list as if it were a folder.

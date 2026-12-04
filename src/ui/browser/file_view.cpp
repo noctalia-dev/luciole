@@ -93,11 +93,16 @@ namespace {
           std::move(icon),
           ui::column(
               {.out = &m_nameColumn, .align = FlexAlign::Stretch},
-              ui::label(
-                  {.out = &m_name,
-                   .maxLines = 1,
-                   .baselineMode = LabelBaselineMode::TextFixedHeight,
-                   .configure = [](Label& label) { label.setUseMarkup(false); }}
+               ui::row(
+                   {.align = FlexAlign::Center, .gap = Style::spaceXs},
+                   ui::label(
+                       {.out = &m_name,
+                        .maxLines = 1,
+                        .baselineMode = LabelBaselineMode::TextFixedHeight,
+                        .configure = [](Label& label) { label.setUseMarkup(false); }}
+                   ),
+                   ui::glyph({.out = &m_star, .glyph = "star-filled", .glyphSize = 13.0F,
+                              .visible = false, .participatesInLayout = false})
               ),
               ui::label(
                   {.out = &m_parent, .fontSize = Style::fontSizeCaption, .maxLines = 1, .configure = [](Label& label) {
@@ -123,9 +128,12 @@ namespace {
         const luciole::DirectoryEntry& entry, std::string_view typeLabel, bool selected, bool ring, bool hovered,
         luciole::DetailsColumns columns, luciole::DetailsColumnOrder order, bool cut, bool path, float iconSize,
         luciole::BrowsePresentation presentation, bool readOnly, const luciole::TreeRowInfo& tree,
-        std::string_view folderSize, std::string_view folderItems, bool renaming
+        std::string_view folderSize, std::string_view folderItems, bool alternateRow, bool starred, bool renaming
     ) {
       m_tree = tree;
+      m_star->setVisible(starred);
+      m_star->setParticipatesInLayout(starred);
+      m_star->setColor(selected ? colorSpecFromRole(ColorRole::OnPrimary) : fixedColorSpec(hex("#f5b82e")));
       m_treePrefix->setVisible(tree.enabled);
       m_treePrefix->setParticipatesInLayout(tree.enabled);
       m_expander->setVisible(tree.expandable);
@@ -173,7 +181,8 @@ namespace {
       m_selectionGutters = presentation.selectionGutters;
       m_background->setFill(
           !selected && !renaming && (hovered || path) ? colorSpecFromRole(ColorRole::SurfaceContainerHigh)
-                                                      : clearColorSpec()
+              : !selected && !renaming && alternateRow  ? colorSpecFromRole(ColorRole::SurfaceContainer)
+                                                        : clearColorSpec()
       );
       if (ring) {
         m_background->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
@@ -208,7 +217,7 @@ namespace {
           : std::max(1.0F, columns.nameWidth - m_iconSize - 16.0F - (m_tree.enabled ? prefix + Style::spaceSm : 0.0F));
       m_nameColumn->setMinWidth(nameWidth);
       m_nameColumn->setMaxWidth(nameWidth);
-      m_name->setMaxWidth(nameWidth);
+      m_name->setMaxWidth(std::max(1.0F, nameWidth - (m_star->visible() ? 13.0F + Style::spaceXs : 0.0F)));
       m_parent->setMaxWidth(nameWidth);
       const float inset = m_selectionGutters ? SelectionContour::kCellInset : 0.0F;
       m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
@@ -254,6 +263,7 @@ namespace {
     Flex* m_nameColumn = nullptr;
     luciole::FileIcon* m_icon = nullptr;
     Label* m_name = nullptr;
+    Glyph* m_star = nullptr;
     Label* m_parent = nullptr;
     std::array<Label*, luciole::kDetailsColumnCount> m_details{};
     Glyph* m_arrow = nullptr;
@@ -273,6 +283,12 @@ namespace {
       addChild(ui::box({.out = &m_background, .styleRadius = SelectionContour::kBaseCornerRadius}));
       m_icon =
           static_cast<luciole::FileIcon*>(addChild(std::make_unique<luciole::FileIcon>(icons, 48.0F, &thumbnails)));
+      auto star = ui::glyph(
+          {.out = &m_star, .glyph = "star-filled", .glyphSize = 13.0F, .visible = false, .participatesInLayout = false}
+      );
+      star->setHitTestVisible(false);
+      star->setZIndex(1);
+      addChild(std::move(star));
       addChild(
           ui::label(
               {.out = &m_name,
@@ -307,8 +323,10 @@ namespace {
 
     void bind(
         const luciole::DirectoryEntry& entry, std::string_view typeLabel, bool selected, bool ring, bool hovered,
-        float iconSize, bool cut, luciole::BrowsePresentation presentation, bool readOnly, bool renaming
+        float iconSize, bool cut, luciole::BrowsePresentation presentation, bool readOnly, bool starred, bool renaming
     ) {
+      m_star->setVisible(starred);
+      m_star->setColor(selected ? colorSpecFromRole(ColorRole::OnPrimary) : fixedColorSpec(hex("#f5b82e")));
       m_icon->setOpacity(cut ? 0.4F : entry.hidden ? kHiddenIconOpacity : 1.0F);
       const float textOpacity = entry.hidden && !selected ? kHiddenTextOpacity : 1.0F;
       m_name->setOpacity(renaming ? 0.0F : textOpacity);
@@ -361,6 +379,9 @@ namespace {
       const float inset = m_presentation.selectionGutters ? SelectionContour::kCellInset : 0.0F;
       m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
       m_icon->arrange(renderer, {(width() - m_iconSize) * 0.5F, metrics.inset, m_iconSize, m_iconSize});
+      if (m_star->visible()) {
+        m_star->arrange(renderer, {(width() + m_iconSize) * 0.5F - 13.0F, metrics.inset, 13.0F, 13.0F});
+      }
       m_name->setMaxWidth(labelWidth);
       LayoutConstraints nameConstraints;
       nameConstraints.setExactWidth(labelWidth);
@@ -395,6 +416,7 @@ namespace {
     Box* m_background = nullptr;
     luciole::FileIcon* m_icon = nullptr;
     Label* m_name = nullptr;
+    Glyph* m_star = nullptr;
     Label* m_parent = nullptr;
     float m_iconSize = 48.0F;
     luciole::BrowsePresentation m_presentation;
@@ -549,7 +571,7 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
     if (m_mode == ViewMode::Grid) {
       static_cast<FileTile&>(tile).bind(
           *entry, model.typeLabel(id), selected, ring, hovered, m_gridIconSize, m_cut && m_cut(entry->location()),
-          m_presentation, readOnly, renaming
+          m_presentation, readOnly, model.isStarred(id), renaming
       );
     } else {
       std::string folderSize;
@@ -573,7 +595,7 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
           m_mode == ViewMode::Miller ? millerRowIconSize(m_presentation, m_rowIconSize)
                                      : fileRowIconSize(m_rowIconSize),
           m_presentation, readOnly, m_mode == ViewMode::List ? m_browser.treeRow(id) : TreeRowInfo{}, folderSize,
-          folderItems, renaming
+          folderItems, (index % 2U) == 1U, model.isStarred(id), renaming
       );
     }
   }

@@ -20,19 +20,21 @@ namespace luciole {
     EmptyTrash,
     Sort,
     View,
+    Terminal,
     Operations,
     Menu
   };
-  inline constexpr std::size_t kToolbarItemCount = 12;
+  inline constexpr std::size_t kToolbarItemCount = 13;
   using ToolbarOrder = std::array<ToolbarItem, kToolbarItemCount>;
   inline constexpr ToolbarOrder kDefaultToolbarOrder{
-      ToolbarItem::Sidebar,  ToolbarItem::Back,   ToolbarItem::Forward,    ToolbarItem::Parent,
-      ToolbarItem::Location, ToolbarItem::Search, ToolbarItem::NewFolder,  ToolbarItem::EmptyTrash,
-      ToolbarItem::Sort,     ToolbarItem::View,   ToolbarItem::Operations, ToolbarItem::Menu
+      ToolbarItem::Sidebar,  ToolbarItem::Back,      ToolbarItem::Forward,   ToolbarItem::Parent,
+      ToolbarItem::Location, ToolbarItem::Search,    ToolbarItem::NewFolder, ToolbarItem::EmptyTrash,
+      ToolbarItem::Sort,     ToolbarItem::View,      ToolbarItem::Terminal,  ToolbarItem::Operations,
+      ToolbarItem::Menu
   };
   inline constexpr std::array<std::string_view, kToolbarItemCount> kToolbarItemNames{
-      "sidebar",    "back",        "forward", "parent", "location",   "search",
-      "new_folder", "empty_trash", "sort",    "view",   "operations", "menu"
+      "sidebar", "back",       "forward", "parent",   "location",   "search", "new_folder", "empty_trash",
+      "sort",    "view",       "terminal", "operations", "menu"
   };
 
   inline bool validToolbarOrder(ToolbarOrder order) {

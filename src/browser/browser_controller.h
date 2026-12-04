@@ -72,6 +72,9 @@ namespace luciole {
     // Per-folder settings looked up on every visit; nullptr or a disabled service means the defaults everywhere.
     // The service must outlive this controller.
     void setFolderViews(const FolderViewService* views) { m_folderViews = views; }
+    void setStarredUris(std::shared_ptr<const DirectoryModel::StarredUris> uris) {
+      m_model.setStarredUris(std::move(uris));
+    }
     const FolderViewService* folderViews() const { return m_folderViews; }
     // The current folder's own settings: nullopt while per-folder views are off.
     std::optional<FolderView> folderView() const;

@@ -11,5 +11,7 @@ inline float workspaceRadius() { return Style::scaledRadiusXl(); }
 constexpr float kMinimumPaneWidth = 160.0F;
 constexpr float kMinimumPreviewWidth = 208.0F;
 constexpr float kMinimumFreeSpacePaneWidth = 320.0F;
+// Gutter between the rounded islands (sidebar, folder panes, docked preview) and the window edges.
+constexpr float kIslandGap = Style::spaceSm;
 // The footer of a FileChooser window: one row of controls between small margins.
 constexpr float kChooserFooterHeight = Style::controlHeight + 2.0F * Style::spaceSm;

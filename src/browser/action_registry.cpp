@@ -53,7 +53,7 @@ namespace {
     return require(c.folderViewCustomized, "actions.view.already-default");
   }
   State groupingState(const C& c, luciole::Grouping grouping) {
-    if (c.viewMode == luciole::ViewMode::Miller) {
+    if (c.viewMode == luciole::ViewMode::Miller || c.viewMode == luciole::ViewMode::Gallery) {
       return unavailable("actions.group.unsupported-view");
     }
     return checked(c.model.sort().grouping == grouping);
@@ -298,6 +298,17 @@ namespace {
         && std::ranges::any_of(r.targets, [&](const auto& target) { return c.pinned(target.location) == unpin; });
     return require(any, unpin ? "actions.pin.not-pinned" : "actions.pin.already-pinned");
   }
+  State star(const C& c, const R& r, bool unstar) {
+    if (!c.starsEditable || !all(c, r, [](const DirectoryEntry& entry) {
+          return entry.type == FileType::Directory && !entry.location().isTrash();
+        })) {
+      return unavailable("actions.folder.star-unavailable");
+    }
+    const bool any = std::ranges::any_of(r.targets, [&](const auto& target) {
+      return c.model.isStarred(target.id) == unstar;
+    });
+    return require(any, "actions.folder.star-state-changed");
+  }
   State pinCurrent(const C& c, const R& r, bool unpin) {
     if (!r.folder || r.folder->isTrash() || *r.folder == luciole::Location::network()) {
       return unavailable("actions.pin.not-pinnable");
@@ -517,6 +528,11 @@ namespace {
        .glyph = "columns-3",
        .keybind = K::ViewMiller,
        .rule = [](const C& c, const R&) { return checked(c.viewMode == luciole::ViewMode::Miller); }},
+      {.action = A::Gallery,
+       .labelKey = "actions.view.gallery",
+       .glyph = "carousel-horizontal",
+       .keybind = K::ViewGallery,
+       .rule = [](const C& c, const R&) { return checked(c.viewMode == luciole::ViewMode::Gallery); }},
       {.action = A::ShowHidden,
        .labelKey = "actions.view.show-hidden",
        .glyph = "eye",
@@ -652,6 +668,16 @@ namespace {
        .glyph = "pinned-off",
        .scope = S::Targets,
        .rule = [](const C& c, const R& r) { return pin(c, r, true); }},
+      {.action = A::Star,
+       .labelKey = "actions.folder.star",
+       .glyph = "star",
+       .scope = S::Targets,
+       .rule = [](const C& c, const R& r) { return star(c, r, false); }},
+      {.action = A::Unstar,
+       .labelKey = "actions.folder.unstar",
+       .glyph = "star-off",
+       .scope = S::Targets,
+       .rule = [](const C& c, const R& r) { return star(c, r, true); }},
       {.action = A::CutFiles,
        .labelKey = "actions.clipboard.cut",
        .glyph = "scissors",
@@ -832,7 +858,7 @@ namespace {
        .glyph = "category",
        .rule =
            [](const C& c, const R&) {
-             return c.viewMode == luciole::ViewMode::Miller
+             return c.viewMode == luciole::ViewMode::Miller || c.viewMode == luciole::ViewMode::Gallery
                  ? unavailable("actions.group.unsupported-view")
                  : State{};
            }},
@@ -1038,6 +1064,7 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::Grid:
   case A::List:
   case A::Miller:
+  case A::Gallery:
   case A::ShowHidden:
   case A::ShowSidebar:
   case A::ShowPreview:
@@ -1080,6 +1107,8 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::ShowLinkTarget:
   case A::Pin:
   case A::Unpin:
+  case A::Star:
+  case A::Unstar:
   case A::CutFiles:
   case A::CopyFiles:
   case A::PasteFiles:
@@ -1137,6 +1166,7 @@ bool luciole::recentAction(BrowserAction action) {
   case A::Grid:
   case A::List:
   case A::Miller:
+  case A::Gallery:
   case A::ShowHidden:
   case A::ShowSidebar:
   case A::ShowPreview:
@@ -1200,6 +1230,8 @@ bool luciole::recentAction(BrowserAction action) {
   case A::ShowLinkTarget:
   case A::Pin:
   case A::Unpin:
+  case A::Star:
+  case A::Unstar:
   case A::CutFiles:
   case A::PasteFiles:
   case A::Rename:

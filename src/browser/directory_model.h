@@ -4,7 +4,9 @@
 #include "model/directory_options.h"
 
 #include <functional>
+#include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -66,6 +68,10 @@ namespace luciole {
     bool metadataPending(std::span<const EntryId> ids, std::uint8_t details = 0) const;
     void requestDetails(EntryId id, std::uint8_t details) const;
     void setSort(SortOptions options);
+    using StarredUris = std::unordered_set<std::string>;
+    void setStarredUris(std::shared_ptr<const StarredUris> uris);
+    const std::shared_ptr<const StarredUris>& starredUris() const { return m_starredUris; }
+    bool isStarred(EntryId id) const;
     void setGroupingEnabled(bool enabled);
     void refreshGroupingDate();
     Grouping grouping() const { return m_groupingEnabled && !m_preserveRootOrder ? m_sort.grouping : Grouping::None; }
@@ -143,6 +149,7 @@ namespace luciole {
       const Presentation* presentation;
       // The value a numeric sort field compares, nullopt while unknown.
       std::optional<std::uint64_t> number;
+      bool starred = false;
     };
     std::optional<std::uint64_t> sortNumber(EntryId id, const DirectoryEntry* known) const;
     bool less(const SortItem& left, const SortItem& right, std::vector<std::string>& tieUris) const;
@@ -189,5 +196,6 @@ namespace luciole {
     std::function<void(std::size_t, EntryId, std::uint8_t)> m_requestMetadata;
     FolderSizeLookup m_folderSizes;
     FolderItemsLookup m_folderItems;
+    std::shared_ptr<const StarredUris> m_starredUris;
   };
 } // namespace luciole

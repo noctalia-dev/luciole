@@ -46,6 +46,7 @@ namespace luciole {
     bool placesCustomized = false;
     // Folder of the last accepted file picker answer.
     std::optional<Location> chooserFolder;
+    std::vector<std::string> starredUris;
     bool operator==(const SessionState&) const = default;
   };
 
@@ -54,6 +55,7 @@ namespace luciole {
   class StateStore {
   public:
     static constexpr std::size_t bookmarkLimit = 256;
+    static constexpr std::size_t starredLimit = 1024;
     static constexpr std::size_t placesLimit =
         bookmarkLimit + 12; // Home, eight XDG directories, Trash, Network and root.
     explicit StateStore(std::filesystem::path path);
@@ -65,11 +67,12 @@ namespace luciole {
     );
     AtomicWriteState saveWindows(std::vector<SavedWindow> windows);
     AtomicWriteState saveChooserFolder(Location folder);
+    AtomicWriteState saveStarred(std::vector<std::string> uris);
     const SessionState& state() const { return m_state; }
     const ConfigIssues& issues() const { return m_issues; }
 
   private:
-    enum class Section : std::uint8_t { Bookmarks, Windows, ChooserFolder };
+    enum class Section : std::uint8_t { Bookmarks, Windows, ChooserFolder, Starred };
     AtomicWriteState save(SessionState proposed, Section section);
     bool validPath() const;
 

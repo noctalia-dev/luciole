@@ -66,6 +66,11 @@
       "open-admin": "Open as Administrator",
       "open-individually": "Open folders individually.",
       "read-only": "The filesystem is read-only.",
+      "star": "Star",
+      "star-save-error": "Could not update starred folders: {error}",
+      "star-state-changed": "The folders' starred state has changed.",
+      "star-unavailable": "Select folders outside Trash and wait for starred folders to finish loading or saving.",
+      "unstar": "Unstar",
       "write-not-permitted": "Writing to this folder is not permitted."
     },
     "group": {
@@ -254,6 +259,7 @@
     "view": {
       "already-default": "This folder already uses the default view.",
       "columns": "Column View",
+      "gallery": "Gallery View",
       "grid": "Grid View",
       "list": "List View",
       "per-folder-off": "Per-folder views are off in Settings.",
@@ -1896,6 +1902,7 @@
       "label": "Show Close Buttons"
     },
     "color-scheme": {
+      "custom": "Custom",
       "dark": "Dark",
       "hint": "Automatic follows Noctalia's theme mode",
       "label": "Color Scheme",
@@ -2281,6 +2288,7 @@
     },
     "view-mode": {
       "columns": "Columns",
+      "gallery": "Gallery",
       "grid": "Grid",
       "hint": "Layout for browsing folders",
       "label": "View",
@@ -2313,6 +2321,7 @@
       "focus-next": "Focus Next",
       "focus-previous": "Focus Previous",
       "fullscreen": "Fullscreen",
+      "gallery-view": "Gallery View",
       "grid-view": "Grid View",
       "home-folder": "Home Folder",
       "invert-selection": "Invert Selection",
@@ -3129,12 +3138,17 @@
       "copy-failed": "The file selection could not be copied to the clipboard.",
       "open-failed": "Could not open the file: {error}"
     },
+    "gallery": {
+      "next": "Next item",
+      "previous": "Previous item"
+    },
     "group": {
       "future": "Future",
       "last-month": "Last Month",
       "last-week": "Last Week",
       "older": "Older",
       "pending": "Loading Metadata",
+      "starred": "Starred",
       "this-month": "Earlier This Month",
       "this-week": "Earlier This Week",
       "today": "Today",
@@ -3149,6 +3163,7 @@
     },
     "mode": {
       "column": "Column view",
+      "gallery": "Gallery view",
       "grid": "Grid view",
       "list": "List view"
     },

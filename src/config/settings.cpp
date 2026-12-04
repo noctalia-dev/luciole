@@ -61,7 +61,10 @@ namespace {
       {{luciole::Grouping::None, "none"}, {luciole::Grouping::Type, "type"}, {luciole::Grouping::Modified, "modified"}}
   );
   constexpr auto kViewModes = std::to_array<Named<luciole::ViewMode>>(
-      {{luciole::ViewMode::List, "list"}, {luciole::ViewMode::Grid, "grid"}, {luciole::ViewMode::Miller, "miller"}}
+      {{luciole::ViewMode::List, "list"},
+       {luciole::ViewMode::Grid, "grid"},
+       {luciole::ViewMode::Miller, "miller"},
+       {luciole::ViewMode::Gallery, "gallery"}}
   );
   constexpr auto kChooserStartFolders = std::to_array<Named<luciole::ChooserStartFolder>>(
       {{luciole::ChooserStartFolder::Home, "home"}, {luciole::ChooserStartFolder::Last, "last"}}
@@ -69,7 +72,8 @@ namespace {
   constexpr auto kColorSchemes = std::to_array<Named<luciole::ColorScheme>>(
       {{luciole::ColorScheme::Auto, "auto"},
        {luciole::ColorScheme::Dark, "dark"},
-       {luciole::ColorScheme::Light, "light"}}
+       {luciole::ColorScheme::Light, "light"},
+       {luciole::ColorScheme::Custom, "custom"}}
   );
   constexpr auto kOperationsButtons = std::to_array<Named<luciole::OperationsButton>>(
       {{luciole::OperationsButton::Always, "always"},

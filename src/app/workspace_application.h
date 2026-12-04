@@ -18,6 +18,10 @@
 #include <map>
 #include <memory>
 
+namespace luciole {
+  class WindowCornerMaskNode;
+} // namespace luciole
+
 // Set by SIGINT, SIGTERM and Ctrl+Q; every window closes and the main loop stops once it is non-zero.
 extern volatile std::sig_atomic_t g_stopRequested;
 
@@ -44,6 +48,8 @@ class WorkspaceApplication {
     Box* previewResizeLine = nullptr;
     Box* activePaneBar = nullptr;
     Box* dialogBackdrop = nullptr;
+    luciole::WindowCornerMaskNode* windowMask = nullptr;
+    Box* windowBorder = nullptr;
     // The window's only scene input: tab strip, chrome and every mounted page share it.
     InputDispatcher dispatcher;
     // Page that took the last pointer event outside the tab strip, 0 for the strip; a held button stays with it.
@@ -51,6 +57,8 @@ class WorkspaceApplication {
     TooltipPresenter* tooltip = nullptr;
     std::vector<std::pair<luciole::TabId, Button*>> buttons;
     std::map<luciole::TabId, std::pair<Button*, ColorRole>> closeButtons;
+    std::map<luciole::TabId, std::pair<Box*, Box*>> tabChrome;
+    Box* stripLine = nullptr;
     luciole::TabId revealedTab = 0;
     std::uint32_t revealedTabWidth = 0;
     std::vector<std::pair<luciole::TabId, std::string>> labels;
@@ -189,6 +197,7 @@ private:
   AnimationManager m_animations;
   luciole::ViewPreferenceWriter m_preferences;
   luciole::PinService m_pins;
+  luciole::StarredService m_starred{luciole::StateStore::pathFromEnvironment()};
   // Declared before m_pages, which read it.
   luciole::FolderViewService m_folderViews;
   luciole::RecentFiles m_recentFiles;

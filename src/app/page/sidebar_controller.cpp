@@ -114,6 +114,11 @@ void SidebarController::applySettings(
   if (force || before.sidebarWidth != settings.sidebarWidth) {
     m_sidebarWidth = settings.sidebarWidth;
   }
+  if (m_places && (force || before.backgroundOpacity != settings.backgroundOpacity)) {
+    m_places->setFill(
+        colorSpecFromRole(ColorRole::SurfaceContainerLow, static_cast<float>(settings.backgroundOpacity))
+    );
+  }
   m_showToggle = settings.showSidebarButton;
   if (m_toggle) {
     m_toggle->setVisible(m_showToggle);
@@ -463,6 +468,9 @@ void SidebarController::pinFolders(std::vector<luciole::Bookmark> bookmarks, std
 std::unique_ptr<Node> SidebarController::buildPlaces() {
   auto places = std::make_unique<luciole::PlacesSidebar>(m_pins, m_drives);
   m_places = places.get();
+  m_places->setFill(
+      colorSpecFromRole(ColorRole::SurfaceContainerLow, static_cast<float>(m_page.settings().backgroundOpacity))
+  );
   configureCallbacks();
   return places;
 }
@@ -612,9 +620,9 @@ void SidebarController::onFrame() {
   m_sidebarResizeLine->setFill(colorSpecFromRole(
       m_resizingSidebar || m_sidebarResize->focused() ? ColorRole::Primary
           : m_sidebarResize->hovered()                ? ColorRole::OnSurfaceVariant
-                                                      : ColorRole::OutlineVariant
+                                                      : ColorRole::SurfaceContainerHighest
   ));
-  m_sidebarResizeLine->setVisible(m_resizingSidebar || m_sidebarResize->focused() || m_sidebarResize->hovered());
+  m_sidebarResizeLine->setVisible(true);
 }
 
 void SidebarController::updateDriveUsage() { m_places->updateDriveUsage(); }

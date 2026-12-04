@@ -53,6 +53,39 @@ namespace {
 } // namespace
 
 Palette luciole::defaultPalette(ColorScheme scheme) {
+  if (scheme == ColorScheme::Custom) {
+    // macOS dark: neutral charcoal surfaces and system blue accents.
+    return {
+        .primary = hex("#2d649e"),
+        .onPrimary = hex("#eef4fb"),
+        .primaryContainer = hex("#1d3552"),
+        .onPrimaryContainer = hex("#e8f1fb"),
+        .secondary = hex("#b0b0b5"),
+        .onSecondary = hex("#141414"),
+        .secondaryContainer = hex("#2c2c2f"),
+        .onSecondaryContainer = hex("#f2f2f5"),
+        .tertiary = hex("#64d2ff"),
+        .onTertiary = hex("#002233"),
+        .tertiaryContainer = hex("#183b4d"),
+        .onTertiaryContainer = hex("#d6f4ff"),
+        .error = hex("#ff453a"),
+        .onError = hex("#ffffff"),
+        .errorContainer = hex("#521a17"),
+        .onErrorContainer = hex("#ffd9d6"),
+        .surface = hex("#141414"),
+        .onSurface = hex("#f2f2f5"),
+        .onSurfaceVariant = hex("#9e9ea6"),
+        .surfaceContainerLow = hex("#1c1c1e"),
+        .surfaceContainer = hex("#1a1a1c"),
+        .surfaceContainerHigh = hex("#2c2c2f"),
+        .surfaceContainerHighest = hex("#38383b"),
+        .outlineVariant = hex("#2f2f33"),
+        .shadow = hex("#000000"),
+        .scrim = hex("#000000"),
+        .hover = hex("#2c2c2f"),
+        .onHover = hex("#f2f2f5"),
+    };
+  }
   if (scheme == ColorScheme::Light) {
     return {
         .primary = hex("#373f97"),
@@ -131,6 +164,7 @@ luciole::parsePalette(std::string_view text, std::string_view source, ColorSchem
   }
   const std::string_view name = scheme == ColorScheme::Dark ? "dark"
       : scheme == ColorScheme::Light                        ? "light"
+      : scheme == ColorScheme::Custom                       ? "custom"
                                                             : "colors";
   Palette result = defaultPalette(scheme);
   const auto* colors = table[name].as_table();

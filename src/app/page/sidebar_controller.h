@@ -65,7 +65,7 @@ public:
   bool drawerContains(float x, float y) const;
   bool key(const KeyboardEvent& event);
   void prepareWidth(float width);
-  void arrange(Renderer& renderer, float top, float height);
+  void arrange(Renderer& renderer, float x, float top, float height);
   std::unique_ptr<Button> buildToggle();
   // Width the window reserves for the sidebar, and the width of the sidebar controls in it.
   float width() const;

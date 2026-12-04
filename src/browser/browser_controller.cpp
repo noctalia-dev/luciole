@@ -1278,6 +1278,7 @@ void luciole::BrowserController::notify() const {
 }
 
 void luciole::BrowserController::duplicateFrom(BrowserController& source) {
+  setStarredUris(source.model().starredUris());
   if (&source == this) {
     return;
   }

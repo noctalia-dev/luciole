@@ -29,7 +29,7 @@ namespace luciole {
   inline constexpr std::array<int, 6> kDiskUsageLimits{10000, 100000, 1000000, 2000000, 10000000, 0};
   inline constexpr int kDefaultDiskUsageLimit = 2000000;
   constexpr std::size_t diskUsageItemLimit(int setting) { return folderSizeItemLimit(setting); }
-  enum class ViewMode : std::uint8_t { List, Grid, Miller };
+  enum class ViewMode : std::uint8_t { List, Grid, Miller, Gallery };
   enum class ViewDensity : std::uint8_t { Compact, Comfortable };
   enum class FilenameTruncation : std::uint8_t { Middle, End };
   enum class DateFormat : std::uint8_t { Iso, Friendly, Relative };
@@ -57,7 +57,7 @@ namespace luciole {
   // Where a file picker opens when the requesting application suggests no folder.
   enum class ChooserStartFolder : std::uint8_t { Home, Last };
   // Which colors.toml table the palette comes from; Auto follows Noctalia's current mode.
-  enum class ColorScheme : std::uint8_t { Auto, Dark, Light };
+  enum class ColorScheme : std::uint8_t { Auto, Dark, Light, Custom };
   // When the toolbar shows the File Operations button; Busy keeps it while a job runs or a failed one is listed.
   enum class OperationsButton : std::uint8_t { Always, Busy, Never };
   // Complete column allocations, including the gap after their contents. Zero

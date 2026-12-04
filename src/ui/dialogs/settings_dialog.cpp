@@ -297,7 +297,8 @@ void SettingsDialog::addAppearancePage(bool compositorSupportsSSD) {
       P::ColorScheme, i18n::tr("settings.color-scheme.label"),
       {{i18n::tr("settings.option.automatic"), luciole::ColorScheme::Auto},
        {i18n::tr("settings.color-scheme.dark"), luciole::ColorScheme::Dark},
-       {i18n::tr("settings.color-scheme.light"), luciole::ColorScheme::Light}},
+       {i18n::tr("settings.color-scheme.light"), luciole::ColorScheme::Light},
+       {i18n::tr("settings.color-scheme.custom"), luciole::ColorScheme::Custom}},
       i18n::tr("settings.color-scheme.hint")
   );
   addFraction(P::BackgroundOpacity, i18n::tr("settings.opacity.label"), 1.0, 0.01, i18n::tr("settings.opacity.hint"));
@@ -348,7 +349,8 @@ void SettingsDialog::addViewsPage() {
       P::ViewMode, i18n::tr("settings.view-mode.label"),
       {{i18n::tr("settings.view-mode.grid"), luciole::ViewMode::Grid},
        {i18n::tr("settings.view-mode.list"), luciole::ViewMode::List},
-       {i18n::tr("settings.view-mode.columns"), luciole::ViewMode::Miller}},
+       {i18n::tr("settings.view-mode.columns"), luciole::ViewMode::Miller},
+       {i18n::tr("settings.view-mode.gallery"), luciole::ViewMode::Gallery}},
       i18n::tr("settings.view-mode.hint")
   );
   addChoice(
@@ -500,7 +502,8 @@ void SettingsDialog::addFilePickerPage() {
       P::ChooserViewMode, i18n::tr("settings.view-mode.label"),
       {{i18n::tr("settings.view-mode.grid"), luciole::ViewMode::Grid},
        {i18n::tr("settings.view-mode.list"), luciole::ViewMode::List},
-       {i18n::tr("settings.view-mode.columns"), luciole::ViewMode::Miller}},
+       {i18n::tr("settings.view-mode.columns"), luciole::ViewMode::Miller},
+       {i18n::tr("settings.view-mode.gallery"), luciole::ViewMode::Gallery}},
       i18n::tr("settings.view-mode.picker-hint")
   );
   addNumber(

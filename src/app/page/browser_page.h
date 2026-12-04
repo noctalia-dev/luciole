@@ -39,6 +39,7 @@
 #include "browser/folder_views.h"
 #include "browser/path_completion.h"
 #include "browser/selection_tools.h"
+#include "browser/starred_service.h"
 #include "browser/tab_workspace.h"
 #include "clipboard/text_clipboard.h"
 #include "config/settings.h"
@@ -93,7 +94,8 @@ public:
       luciole::WindowSurface& surface, InputDispatcher& dispatcher, AnimationManager& animations,
       luciole::PinService& pins, luciole::DriveMonitor& drives, luciole::FileIconCache& icons,
       luciole::ThumbnailService& thumbnails, luciole::ViewPreferenceWriter& preferences,
-      luciole::FolderViewService* folderViews, luciole::RecentFiles& recentFiles, OperationHub& hub, luciole::TabId id
+      luciole::FolderViewService* folderViews, luciole::RecentFiles& recentFiles, luciole::StarredService& starred,
+      OperationHub& hub, luciole::TabId id
   );
 
   luciole::BrowserController& browser() override;
@@ -149,6 +151,7 @@ public:
   // Per-folder views were loaded, switched on or off, or changed in any page: apply the current folder's again.
   void folderViewsChanged() { m_folderView.apply(); }
   void placesChanged();
+  void starredChanged(const std::string& error);
   void driveUsageChanged();
   void clipboardChanged();
   void clearExternalDrop();
@@ -168,7 +171,8 @@ public:
   bool sidebarKey(const KeyboardEvent& event);
   bool sidebarOverlays(float x, float y) const;
   void prepareSidebar(float width);
-  void arrangeSidebar(Renderer& renderer, float top, float height);
+  void setToolbarLeadingWidth(float width);
+  void arrangeSidebar(Renderer& renderer, float x, float top, float height);
   void stampFocusKeys(Node& node);
   void duplicateFrom(BrowserPage& source);
   void open(const luciole::Location& location);
@@ -196,7 +200,7 @@ public:
   // Moves the page to another window: its surface and that window's input dispatcher.
   void rebind(luciole::WindowSurface& surface, InputDispatcher& dispatcher);
   // `roundCorner`: this pane starts the content plane beside the sidebar and rounds its top-left corner.
-  void prepare(LayoutRect bounds, bool active, bool roundCorner);
+  void prepare(LayoutRect bounds, bool active);
   void deactivate();
   void hide();
   void mount(Node& host);
@@ -230,7 +234,7 @@ private:
   // `content` is what ActivePopup::root() returns. Menus pass their root as both.
   void openPopup(
       std::unique_ptr<Flex> scene, Flex* content, ContextMenuControl* menu, PopupSurfaceConfig config,
-      PopupDismiss dismiss
+      PopupDismiss dismiss, bool grab = false
   );
   // The dialog's content size and shadow geometry for the current window: content height capped by the window.
   popup_chrome::Geometry dialogGeometry(Flex& content);
@@ -257,6 +261,7 @@ private:
   void recordUse(const luciole::DirectoryEntry& file);
   void pinTargets(const std::vector<luciole::DirectoryEntry>& targets);
   void unpinTargets(const std::vector<luciole::DirectoryEntry>& targets);
+  void starTargets(const std::vector<luciole::DirectoryEntry>& targets, bool starred);
   void openPatternSelection(const luciole::ActionRequest& request);
 
   void actionError(std::string message) override;
@@ -287,6 +292,8 @@ private:
   float pointerX() const override;
   float pointerY() const override;
   VirtualGridView* fileList() override;
+  InputArea* fileFocusArea() override;
+  GalleryView* galleryView() override;
   Flex& filePane() override;
   MillerView& millerView() override;
   luciole::ViewMode viewMode() const override;
@@ -313,8 +320,9 @@ private:
   void applySettings(const luciole::BrowserSettings& settings, bool force) override;
   void setSearchRecursive(bool recursive) override;
 
-  void
-  showDialog(std::unique_ptr<Flex> root, DialogWidth width, PopupDismiss dismiss = PopupDismiss::Explicit) override;
+  void showDialog(
+      std::unique_ptr<Flex> root, DialogWidth width, PopupDismiss dismiss = PopupDismiss::Explicit, bool grab = false
+  ) override;
   float dialogWidth(DialogWidth width) const override;
 
   void cancelDrag() override;
@@ -407,6 +415,7 @@ private:
   luciole::BrowserController m_browser;
   luciole::MillerColumns m_miller;
   MillerView* m_millerView = nullptr;
+  GalleryView* m_galleryView = nullptr;
   VirtualGridView* m_regularList = nullptr;
   bool m_millerFocusPending = false;
   bool m_restartMiller = false;
@@ -435,6 +444,7 @@ private:
   std::optional<std::pair<int, int>> m_dialogPosition;
   bool m_dialogResizePending = false;
   luciole::PinService& m_pins;
+  luciole::StarredService& m_starred;
   luciole::FolderViewService* m_folderViews; // nullptr in file pickers, which keep their own sort and view mode.
   luciole::DriveMonitor& m_drives;
   luciole::FileLauncher m_launcher;
@@ -524,6 +534,8 @@ private:
   Label* m_paneTitle = nullptr;
   Flex* m_toolbar = nullptr;
   Flex* m_toolbarContent = nullptr;
+  Flex* m_toolbarNavGroup = nullptr;
+  float m_toolbarLeadingWidth = 0.0F;
   std::array<Node*, luciole::kToolbarItemCount> m_toolbarItems{};
   LayoutRect m_pageBounds{};
   std::optional<InputDispatcher::TabFocusSnapshot> m_stashedFocus;
@@ -550,6 +562,7 @@ private:
   Button* m_up = nullptr;
   Button* m_newFolderButton = nullptr;
   Button* m_sortButton = nullptr;
+  Button* m_terminalButton = nullptr;
   Button* m_emptyTrashButton = nullptr;
   Button* m_closePaneButton = nullptr;
   bool m_browserDirty = true;

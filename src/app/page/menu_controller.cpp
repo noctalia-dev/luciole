@@ -325,6 +325,10 @@ std::vector<ContextMenuControlEntry> MenuController::itemMenuEntries(const lucio
     return entry->type == luciole::FileType::Directory && !entry->location().isTrash();
   });
   if (folders) {
+    const bool unstar = std::ranges::all_of(request.targets, [&model](const auto& target) {
+      return model.isStarred(target.id);
+    });
+    add(unstar ? Action::Unstar : Action::Star);
     if (std::ranges::any_of(request.targets, [this](const auto& target) {
           return !m_pins.contains(target.location);
         })) {
@@ -1224,7 +1228,7 @@ void MenuController::openMenu() {
   entries.push_back(actionEntry(Action::Redo, request));
   addSeparator(entries);
   entries.push_back(actionEntry(Action::Search, request));
-  for (const auto action : {Action::Grid, Action::List, Action::Miller}) {
+  for (const auto action : {Action::Grid, Action::List, Action::Miller, Action::Gallery}) {
     entries.push_back(actionEntry(action, request, true));
   }
   if (m_page.browser().folderView()) {

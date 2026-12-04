@@ -19,6 +19,7 @@
 #include "wayland/wayland_seat.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 using Action = luciole::BrowserAction;
@@ -33,13 +34,24 @@ PreviewController::PreviewController(
 void PreviewController::sync() {
   auto* surface = m_page.popupSurface();
   const bool quick = m_quickPreview && surface;
-  if ((!m_bounds && !quick) || !m_page.active() || m_page.overlay() || m_page.thumbnailsPaused()) {
+  const bool gallery = m_page.viewMode() == luciole::ViewMode::Gallery;
+  if ((!m_bounds && !quick && !gallery) || !m_page.active() || m_page.overlay() || m_page.thumbnailsPaused()) {
     m_preview.clear();
     return;
   }
   auto& model = m_page.browser().model();
   const auto selected = model.selectedIds();
-  const auto* item = selected.size() == 1 && model.selectionAvailable() ? model.entry(selected.front()) : nullptr;
+  const luciole::DirectoryEntry* item = nullptr;
+  if (selected.size() == 1 && model.selectionAvailable()) {
+    item = model.entry(selected.front());
+  } else if (gallery && !quick && model.selectionAvailable()) {
+    if (model.selection().focused) {
+      item = model.entry(*model.selection().focused);
+    }
+    if (item == nullptr && !model.rows().empty()) {
+      item = model.entry(model.rows().front());
+    }
+  }
   // A Recent item previews the file it stands for.
   const auto file = item && item->recentTarget() ? std::optional(item->atRecentTarget()) : std::nullopt;
   const auto* entry = file ? &*file : item;
@@ -58,11 +70,26 @@ void PreviewController::sync() {
       ? current.image
       : prepared;
   const auto* pixels = image && image->pixels ? &*image->pixels : nullptr;
-  const auto size = quick ? quickPreviewSize() : std::pair{m_bounds->width, m_bounds->height};
   const auto& renderer = quick ? surface->renderTarget().renderer() : m_page.surface().renderTarget().renderer();
-  const int pixelSide = luciole::previewImagePixels(
-      pixels ? pixels->width : 0, pixels ? pixels->height : 0, size.first, size.second, renderer.renderScale(), quick
-  );
+  int pixelSide = 0;
+  if (gallery && !quick) {
+    const float stageW = std::max(160.0F, m_page.filePane().width() - 96.0F);
+    const float stageH = std::max(160.0F, m_page.filePane().height() - 160.0F);
+    float extent = std::max(stageW, stageH);
+    if (pixels != nullptr && pixels->width > 0 && pixels->height > 0) {
+      const float fit =
+          std::min(stageW / static_cast<float>(pixels->width), stageH / static_cast<float>(pixels->height));
+      extent = static_cast<float>(std::max(pixels->width, pixels->height)) * fit;
+    }
+    pixelSide = static_cast<int>(std::ceil(
+        std::clamp(extent * std::max(0.01F, renderer.renderScale()), 1.0F, static_cast<float>(luciole::kMaxPreviewImageSide))
+    ));
+  } else {
+    const auto size = quick ? quickPreviewSize() : std::pair{m_bounds->width, m_bounds->height};
+    pixelSide = luciole::previewImagePixels(
+        pixels ? pixels->width : 0, pixels ? pixels->height : 0, size.first, size.second, renderer.renderScale(), quick
+    );
+  }
   m_preview.show(entry ? std::optional(*entry) : std::nullopt, pixelSide, prepared);
 }
 
@@ -182,6 +209,9 @@ void PreviewController::layoutPane(bool show) {
       m_view = view.get();
       view->setParticipatesInLayout(false);
       view->setZIndex(20);
+      // The docked preview is a rounded island like the folder panes and the sidebar.
+      view->setStyleRadius(Style::radiusXl);
+      view->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
       m_page.sceneRoot().addChild(std::move(view));
     }
     const auto& snapshot = m_preview.snapshot();
