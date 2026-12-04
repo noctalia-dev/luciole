@@ -661,7 +661,7 @@ namespace {
     }
   }
   void testSelfNamedOutput(const Fixture& fixture, Pump& pump) {
-    // Extraction places its folder beside the archive, so an archive whose suffix Luciole does not recognise must
+    // Extraction places its folder beside the archive, so an archive whose suffix Luciole does not recognize must
     // never give that folder the archive's own name. Each case keeps its own stem, because an output folder and the
     // next case's archive would otherwise be the same path.
     const auto single = fixture.root / "selfnamed-single";
