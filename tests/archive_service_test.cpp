@@ -692,7 +692,7 @@ namespace {
     TEST_CHECK(!service.error() && service.results().size() == 2);
     TEST_CHECK(read(batch / "disk/a.txt") == "batch image bytes");
     TEST_CHECK(read(batch / "disk (1)/b.txt") == "batch plain bytes");
-    // A name one selected archive already holds is not renumbered for another task, so the batch guard reports it.
+    // A selected archive holding a planned name is stepped past like any other file.
     const auto guarded = fixture.root / "selfnamed-guard";
     fs::create_directory(guarded);
     const auto holder = guarded / "disk.image", source = guarded / "disk";
@@ -701,18 +701,11 @@ namespace {
     const auto sourceBytes = read(source);
     TEST_CHECK(service.extractMany({location(holder), location(source)}, location(guarded)));
     wait(service, pump);
-    TEST_CHECK(service.error() && service.error()->kind == luciole::FileErrorKind::InvalidArgument);
-    TEST_CHECK(
-        service.results().size() == 2
-        && service.results()[0].outcome == luciole::TransferOutcome::Failed
-        && service.results()[0].error
-        && service.results()[0].error->kind == luciole::FileErrorKind::InvalidArgument
-        && service.results()[1].outcome == luciole::TransferOutcome::Moved
-    );
+    TEST_CHECK(!service.error() && service.results().size() == 2);
     TEST_CHECK(
         read(guarded / "disk") == sourceBytes
-        && read(guarded / "disk (1)/b.txt") == "guard source bytes"
-        && !fs::exists(guarded / "disk (1) (1)")
+        && read(guarded / "disk (1)/a.txt") == "guard image bytes"
+        && read(guarded / "disk (1) (1)/b.txt") == "guard source bytes"
     );
   }
   void testFileHeldOutput(const Fixture& fixture, Pump& pump) {
@@ -2884,8 +2877,9 @@ esac
     pump.until([&] { return !service.busy() || service.conflict().has_value(); });
     TEST_CHECK(!service.busy() && !service.conflict() && service.results().size() == 2);
     TEST_CHECK(service.results()[0].outcome == luciole::TransferOutcome::Moved);
-    TEST_CHECK(service.results()[1].outcome == luciole::TransferOutcome::Failed);
+    TEST_CHECK(service.results()[1].outcome == luciole::TransferOutcome::Moved);
     TEST_CHECK(read(parts[1]) == secondPart && read(root / "parts/set/part.txt") == "split source preserved");
+    TEST_CHECK(read(root / "parts/set.zip.002 (1)/bad.txt") == "must not replace a split input part");
 
     const auto cancelled = root / "cancelled";
     fs::create_directory(cancelled);

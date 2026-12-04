@@ -28,16 +28,6 @@ namespace {
     }
     return {};
   }
-  std::string outputName(
-      const fs::path& parent, const std::string& name, std::set<fs::path>& reserved,
-      const std::vector<fs::path>& sources
-  ) {
-    if (std::ranges::any_of(sources, [&](const auto& source) { return contains(parent / name, source); })) {
-      reserved.insert(parent / name);
-      return name;
-    }
-    return uniqueOutputName(parent, name, &reserved);
-  }
   TransferResult outcome(const ArchiveBatch::Task& task, TransferOutcome value, std::optional<FileError> error) {
     TransferResult result(task.source, value, std::move(error));
     result.destination = task.destination;
@@ -64,7 +54,7 @@ namespace {
       work.check();
       try {
         task.parent = resolved(*task.destination.parent());
-        task.name = outputName(task.parent, task.name, plan.reserved, plan.sources);
+        task.name = uniqueOutputName(task.parent, task.name, &plan.reserved);
         task.destination = task.destination.parent()->child(task.name);
         if (const auto error = protectedSource(resolved(task.destination), plan.sources)) {
           task.error = error;
@@ -158,7 +148,7 @@ void luciole::ArchiveBatch::advance() {
   }
   auto& task = plan.tasks[index];
   if (m_published.contains(task.parent / task.name)) {
-    task.name = outputName(task.parent, archiveFolderName(task.source), plan.reserved, plan.sources);
+    task.name = uniqueOutputName(task.parent, archiveFolderName(task.source), &plan.reserved);
     task.destination = task.destination.parent()->child(task.name);
     if (!task.error) {
       task.error = protectedSource(task.parent / task.name, plan.sources);
