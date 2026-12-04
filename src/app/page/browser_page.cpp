@@ -133,6 +133,7 @@ BrowserPage::BrowserPage(
   m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   m_browser.setFolderSizeEnabled(settings.calculateFolderSizes);
   m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+  m_preview.setTimeFormat(settings.presentation.timeFormat);
   m_listIconSize = settings.listIconSize;
   m_millerIconSize = settings.millerIconSize;
   m_preview.setChangedCallback([this] {
@@ -2372,6 +2373,7 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     m_restartMiller = true;
   }
   m_savedSettings = settings;
+  m_preview.setTimeFormat(settings.presentation.timeFormat);
   syncClockRefresh();
   if (force
       || before.presentation.dateFormat != settings.presentation.dateFormat
