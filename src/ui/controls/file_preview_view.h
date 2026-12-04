@@ -1,8 +1,10 @@
 #pragma once
 
+#include "model/directory_options.h"
 #include "thumbnails/preview_service.h"
 #include "ui/browser/file_icon.h"
 #include "ui/controls/flex.h"
+#include "ui/signal.h"
 
 class Label;
 class Button;
@@ -18,13 +20,15 @@ public:
   );
   void sync(
       const luciole::PreviewSnapshot& snapshot, float width, float height, std::string_view typeLabel = {},
-      bool expanded = false
+      luciole::TimeFormat timeFormat = luciole::TimeFormat::Hour24, bool expanded = false
   );
   // False while the image row is hidden (no selection, or a text preview); only then may its texture be released.
   [[nodiscard]] bool showsImage() const;
   void clear(Renderer& renderer);
 
 private:
+  void updateTextHighlights();
+
   luciole::FileIcon* m_image;
   Label *m_heading, *m_name, *m_status, *m_text;
   FileMetadataView* m_metadata;
@@ -36,4 +40,7 @@ private:
   ScrollView *m_scroll, *m_textScroll;
   std::string m_location;
   bool m_quick;
+  std::shared_ptr<const std::vector<luciole::PreviewHighlightSpan>> m_highlights;
+  std::string m_sourceText;
+  Signal<>::ScopedConnection m_paletteConn;
 };

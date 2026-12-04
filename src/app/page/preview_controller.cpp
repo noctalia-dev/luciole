@@ -79,7 +79,7 @@ void PreviewController::openPreviewed(bool with) {
       return;
     }
     if (!m_page.actionState(with ? Action::OpenWith : Action::Open, request).enabled) {
-      m_page.actionError(i18n::tr("app.preview-controller.previewed-item-changed-select-it-again"));
+      m_page.actionError(i18n::tr("preview.error.source-changed"));
       return;
     }
     if (with) {
@@ -210,7 +210,8 @@ void PreviewController::layoutPane(bool show) {
     m_view->setFill(colorSpecFromRole(ColorRole::Surface, static_cast<float>(m_page.settings().backgroundOpacity)));
     m_view->sync(
         snapshot, m_bounds->width, m_bounds->height,
-        snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : ""
+        snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : "",
+        m_page.settings().presentation.timeFormat
     );
     // Releasing a shown fallback icon every layout would drop its texture before the async upload lands.
     if (!m_view->showsImage()) {
@@ -245,7 +246,7 @@ void PreviewController::layoutQuickPreview() {
   const auto& snapshot = m_preview.snapshot();
   m_quickPreview->sync(
       snapshot, width, height, snapshot.entry ? m_page.browser().model().typeLabel(snapshot.entry->id) : "",
-      quickPreviewExpanded()
+      m_page.settings().presentation.timeFormat, quickPreviewExpanded()
   );
   if (!m_quickPreview->showsImage()) {
     m_quickPreview->clear(m_page.popupSurface()->renderTarget().renderer());

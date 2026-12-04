@@ -1,21 +1,11 @@
 #include "browser/entry_details.h"
 
 #include "browser/location_presentation.h"
+#include "browser/time_format.h"
 #include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 
 #include <format>
-
-std::string luciole::metadataTime(std::optional<std::uint64_t> seconds) {
-  if (!seconds || *seconds > G_MAXINT64) {
-    return i18n::tr("common.unknown");
-  }
-  const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-      g_date_time_new_from_unix_local(static_cast<gint64>(*seconds)), &g_date_time_unref
-  );
-  const GString value(date ? g_date_time_format(date.get(), "%Y-%m-%d %H:%M") : nullptr);
-  return value ? value.get() : i18n::tr("common.unknown");
-}
 
 std::uint8_t luciole::entryColumnDetails(DetailsColumn column) {
   switch (column) {
@@ -34,10 +24,15 @@ std::uint8_t luciole::entryColumnDetails(DetailsColumn column) {
   }
 }
 
-std::string luciole::entryColumnText(const DirectoryEntry& entry, DetailsColumn column, std::string_view typeLabel) {
+std::string luciole::entryColumnText(
+    const DirectoryEntry& entry, DetailsColumn column, std::string_view typeLabel, DateFormat dateFormat,
+    TimeFormat timeFormat
+) {
   const auto details = entryColumnDetails(column);
-  if (column != DetailsColumn::Location && (entry.metadataPending || (entry.queriedDetails & details) != details)) {
-    return i18n::tr("browser.entry-details.reading");
+  if (column != DetailsColumn::Location
+      && column != DetailsColumn::Items
+      && (entry.metadataPending || (entry.queriedDetails & details) != details)) {
+    return i18n::tr("properties.value.reading");
   }
   switch (column) {
   case DetailsColumn::Type:
@@ -50,11 +45,11 @@ std::string luciole::entryColumnText(const DirectoryEntry& entry, DetailsColumn 
     return size ? size.get() : i18n::tr("common.unknown");
   }
   case DetailsColumn::Modified:
-    return metadataTime(entry.modifiedSeconds);
+    return formatFileTimestamp(entry.modifiedSeconds, dateFormat, timeFormat);
   case DetailsColumn::Accessed:
-    return metadataTime(entry.details.accessedSeconds);
+    return formatFileTimestamp(entry.details.accessedSeconds, dateFormat, timeFormat);
   case DetailsColumn::Created:
-    return metadataTime(entry.details.createdSeconds);
+    return formatFileTimestamp(entry.details.createdSeconds, dateFormat, timeFormat);
   case DetailsColumn::Owner:
     return std::string(entry.details.owner.value_or(i18n::tr("common.unknown")));
   case DetailsColumn::Group:
@@ -65,6 +60,9 @@ std::string luciole::entryColumnText(const DirectoryEntry& entry, DetailsColumn 
     const auto parent = entry.location().parent();
     return parent ? locationEditText(*parent) : i18n::tr("common.unknown");
   }
+  case DetailsColumn::Items:
+    // Only folders hold items; their counts come from BrowserController.
+    return {};
   }
   return i18n::tr("common.unknown");
 }
@@ -81,6 +79,10 @@ std::string luciole::entryFolderSizeText(const FolderTotalsSnapshot& totals) {
     return std::format("≥ {}", size.get());
   }
   return size.get();
+}
+
+std::string luciole::entryFolderItemsText(const FolderItemCount& count) {
+  return count.changed ? std::format("≥ {}", count.items) : std::format("{}", count.items);
 }
 
 std::optional<std::uint64_t> luciole::entrySortNumber(const DirectoryEntry& entry, SortField field) {

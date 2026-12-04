@@ -68,6 +68,8 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `miller_icon_size` | `0` | Columns view icon size: `0` uses the density's size (`20` compact, `28` comfortable); otherwise the values of `list_icon_size` |
 | `density` | `"compact"` | `"compact"`, `"comfortable"` |
 | `filename_truncation` | `"middle"` | `"middle"` keeps both ends of long names; `"end"` keeps the beginning. Grid keeps two-line wrapping |
+| `date_format` | `"iso"` | `"iso"` (`2026-12-03 19:34`), `"friendly"` (`Today, 05:05`, `Yesterday, 19:34`, `Nov 10, 07:15`, `Aug 9, 2025`), or `"relative"` (`5 minutes ago`, `Yesterday`, `3 weeks ago`) in file lists, Grid captions and archives. Tooltips, Properties, Preview and transfer conflict dialogs keep exact dates |
+| `time_format` | `"24h"` | `"24h"` (`19:34`) or `"12h"` (`7:34 PM`) clock for file timestamps across views, tooltips, Properties, Preview and conflict dialogs |
 | `show_size_caption` | `false` | Size caption in Grid view |
 | `show_type_caption` | `false` | Type caption in Grid view |
 | `show_modified_caption` | `false` | Modified-time caption in Grid view |
@@ -78,7 +80,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `always_show_tab_bar` | `true` | Keep the tab bar visible with a single tab |
 | `center_tabs` | `false` | Group tabs in the middle of the tab bar instead of at its leading edge |
 | `always_show_status_bar` | `false` | Keep the status bar visible when idle, showing item count and free space |
-| `compact_menus` | `true` | Reduce context menu row height and padding without shrinking text |
+| `compact_menus` | `true` | Use shorter context menu rows with caption-size text; disabling adds padding and uses body-size text |
 | `context_menu_icons` | `true` | Show action icons at the start of context menu rows; disabling removes the icon column only |
 | `show_close_buttons` | `true` | Show close buttons on tabs, dialogs, panes, the preview and archives. Window controls, `Escape` and Close/Cancel still work when hidden |
 | `show_sidebar_button` | `true` | Show the sidebar button in the toolbar; the main menu and its shortcut still toggle the sidebar |
@@ -107,7 +109,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `restore_last_window` | `false` | Reopen the tabs of the last closed window, once, in a new window or at startup without a location |
 | `single_window` | `false` | Keep one window: launches with a path and FileManager1 show-items requests open tabs in it, launches without a path raise it, New Window opens a tab, and tab-moving entries leave the menus |
 | `terminal_command` | `""` | Terminal command with optional arguments, for example `"foot"`; empty uses `$TERMINAL`, then automatic discovery. See [Opening files](opening-files.md) |
-| `sort_by` | `"name"` | `"name"`, `"type"`, `"size"`, `"modified"`, `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"` |
+| `sort_by` | `"name"` | `"name"`, `"type"`, `"size"`, `"modified"`, `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"`, `"items"` |
 | `group_by` | `"none"` | `"none"`, `"type"`, `"modified"`; List/Grid headings, with sorting inside each group. Follows optional per-folder saving; Columns and file pickers stay ungrouped |
 | `sort_descending` | `false` | Reverse sort direction |
 | `directories_first` | `true` | Group folders, and links to local folders, before files |
@@ -136,11 +138,11 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 
 ### List columns
 
-Name is always present. Type, Size and Modified are visible by default; Accessed, Created, Owner, Group, Permissions and Location are hidden by default.
+Name is always present. Type, Size and Modified are visible by default; Accessed, Created, Owner, Group, Permissions, Location and Items are hidden by default.
 
-Visibility keys are `show_type_column`, `show_size_column`, `show_modified_column`, `show_accessed_column`, `show_created_column`, `show_owner_column`, `show_group_column`, `show_permissions_column` and `show_location_column`.
+Visibility keys are `show_type_column`, `show_size_column`, `show_modified_column`, `show_accessed_column`, `show_created_column`, `show_owner_column`, `show_group_column`, `show_permissions_column`, `show_location_column` and `show_items_column`.
 
-`column_order` lists unique column names. It must include `"type"`, `"size"` and `"modified"`; the optional names are `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"` and `"location"`, and omitted ones are appended in that order. Name is not an entry.
+`column_order` lists unique column names. It must include `"type"`, `"size"` and `"modified"`; the optional names are `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"` and `"items"`, and omitted ones are appended in that order. Name is not an entry.
 
 | Key | Default |
 | --- | --- |
@@ -154,6 +156,7 @@ Visibility keys are `show_type_column`, `show_size_column`, `show_modified_colum
 | `group_column_width` | `128` |
 | `permissions_column_width` | `112` |
 | `location_column_width` | `260` |
+| `items_column_width` | `96` |
 
 Name accepts `0` for automatic sizing or an integer from `160` through `16384`. Other widths accept integers from `64` through `2048`.
 
@@ -181,7 +184,7 @@ Luciole shows its text in the language named by `LC_ALL`, `LC_MESSAGES` or `LANG
 - **Thumbnails:** the shared `$XDG_CACHE_HOME/thumbnails/` cache, default `~/.cache/thumbnails/`.
 - **Custom actions:** the [scripts directory](scripts.md).
 - **Recent files:** the shared `$XDG_DATA_HOME/recently-used.xbel`, default `~/.local/share/recently-used.xbel`. Luciole adds opened files and edits it when you remove or clear items. See [Recent](recent.md).
-- **Palette:** an optional `colors.toml` beside the settings files, written by Noctalia's [Luciole template](https://docs.noctalia.dev/noctalia/templates/official/luciole/). See [Packaging](../../PACKAGING.md#configuration-and-writable-data) for ownership and installation.
+- **Palette:** an optional `colors.toml` beside the settings files, written by Noctalia's template or by hand. See [Theming](theming.md) for setup and [Packaging](../../PACKAGING.md#configuration-and-writable-data) for ownership and installation.
 
 Pinned folders are shared with GTK applications and file dialogs, and Luciole refuses to edit a read-only or symlinked bookmarks file.
 

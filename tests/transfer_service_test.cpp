@@ -1779,15 +1779,19 @@ namespace {
     before.st_ino = 2;
     before.st_mode = S_IFDIR | 0750;
     before.st_nlink = 2;
+    before.st_size = 296;
     before.st_mtim = {123, 456};
     before.st_ctim = {123, 789};
     auto after = before;
+    after.st_size = 40960;
+    TEST_CHECK(luciole::sameFileRevision(before, after));
+    TEST_CHECK(luciole::transfer::unchanged(before, after) && luciole::transfer::sameContent(before, after));
     ++after.st_ctim.tv_sec;
     TEST_CHECK(luciole::sameRenamedRevision(before, after));
     ++after.st_mtim.tv_nsec;
     TEST_CHECK(!luciole::sameRenamedRevision(before, after));
     TEST_CHECK(luciole::sameRenamedRevision(before, after, true));
-    for (int mutation = 0; mutation < 7; ++mutation) {
+    for (int mutation = 0; mutation < 6; ++mutation) {
       auto changed = after;
       switch (mutation) {
       case 0:
@@ -1806,9 +1810,6 @@ namespace {
         ++changed.st_gid;
         break;
       case 5:
-        ++changed.st_size;
-        break;
-      case 6:
         ++changed.st_nlink;
         break;
       }
@@ -1829,8 +1830,14 @@ namespace {
     TEST_CHECK(rejected);
     for (const auto type : {S_IFREG, S_IFLNK}) {
       before.st_mode = type | 0640;
-      after.st_mode = before.st_mode;
-      TEST_CHECK(!luciole::sameRenamedRevision(before, after, true));
+      auto resized = before;
+      ++resized.st_size;
+      TEST_CHECK(!luciole::sameFileRevision(before, resized));
+      TEST_CHECK(!luciole::transfer::unchanged(before, resized) && !luciole::transfer::sameContent(before, resized));
+      TEST_CHECK(!luciole::sameRenamedRevision(before, resized, true));
+      auto modified = before;
+      ++modified.st_mtim.tv_nsec;
+      TEST_CHECK(!luciole::sameRenamedRevision(before, modified, true));
     }
   }
   void testReplacementSourceGuard(Pump& pump) {
@@ -2747,6 +2754,39 @@ namespace {
     service.takeReceipt().reset();
     service.takeCopyReceipt().reset();
     pump.until([] { return !luciole::CopyReceipt::cleanupPending(); });
+  }
+  void checkCancelledMoveCleanup(
+      Pump& pump, luciole::TransferService& service, const Fixture& fixture, luciole::MoveReplayResult& result,
+      std::shared_ptr<const luciole::MoveReceipt>& receipt
+  ) {
+    std::map<fs::path, struct stat> retained;
+    if (result.retireHistory) {
+      for (const auto& entry : fs::recursive_directory_iterator(fixture.root)) {
+        if (entry.is_directory() && entry.path().filename().native().starts_with(".luciole-create-")) {
+          const auto item = entry.path() / "item";
+          struct stat stamp{};
+          if (::lstat(item.c_str(), &stamp) == 0) {
+            retained.emplace(item, stamp);
+          } else {
+            TEST_CHECK(errno == ENOENT);
+          }
+        }
+      }
+    }
+    result.receipt.reset();
+    receipt.reset();
+    dropTransferHistory(pump, service);
+    const auto errors = luciole::CopyReceipt::takeCleanupErrors();
+    TEST_CHECK(errors.empty() == retained.empty());
+    for (const auto& error : errors) {
+      TEST_CHECK(std::ranges::any_of(retained, [&](const auto& item) {
+        return error.message.contains(item.first.native());
+      }));
+    }
+    for (const auto& [path, before] : retained) {
+      struct stat after{};
+      TEST_CHECK(::lstat(path.c_str(), &after) == 0 && luciole::sameFileRevision(before, after));
+    }
   }
   void testAliasedPreviousTrees(Pump& pump) {
     for (const auto action : {TransferAction::Copy, TransferAction::Move, TransferAction::Link}) {
@@ -3767,11 +3807,7 @@ namespace {
       }
       TEST_CHECK(count == 1);
     }
-    const bool retired = result.retireHistory;
-    result.receipt.reset();
-    receipt.reset();
-    dropTransferHistory(pump, service);
-    TEST_CHECK(luciole::CopyReceipt::takeCleanupErrors().empty() == !retired);
+    checkCancelledMoveCleanup(pump, service, f, result, receipt);
   }
 
   void testMoveAncestorReplacement(Pump& pump) {
@@ -4028,11 +4064,7 @@ namespace {
       }
       TEST_CHECK(count == 1);
     }
-    const bool retired = result.retireHistory;
-    result.receipt.reset();
-    receipt.reset();
-    dropTransferHistory(pump, service);
-    TEST_CHECK(luciole::CopyReceipt::takeCleanupErrors().empty() == !retired);
+    checkCancelledMoveCleanup(pump, service, f, result, receipt);
   }
 
   void testOverlappingMoveProofBudget(Pump& pump) {
@@ -5490,6 +5522,119 @@ namespace {
     source.clean();
     target.clean();
   }
+  void testSourceFilesystemCleanup(Pump& pump, const std::string& parent) {
+    Fixture source(parent);
+    Fixture target;
+    const auto sourceFd = luciole::checkedFd(::open(source.root.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
+    const auto targetFd = luciole::checkedFd(::open(target.root.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
+    TEST_CHECK(luciole::statFd(sourceFd.get()).st_dev != luciole::statFd(targetFd.get()).st_dev);
+    for (const bool applicationHistory : {false, true}) {
+      luciole::TransferService service;
+      if (applicationHistory) {
+        service.useOperationHistory();
+      }
+      const auto* name = applicationHistory ? "application" : "worker";
+      write(source.source(name), "single file");
+      pump.run(service, {location(source.source(name))}, target.destination(""), TransferAction::Move);
+      TEST_CHECK(service.results().size() == 1);
+      TEST_CHECK(service.results().front().outcome == TransferOutcome::Moved);
+      TEST_CHECK(!service.results().front().error && !fs::exists(source.source(name)));
+      TEST_CHECK(read(target.destination(name)) == "single file");
+      fs::remove(target.destination(name));
+
+      fs::create_directories(source.source(std::string(name) + "/nested/empty"));
+      write(source.source(std::string(name) + "/first"), "first payload");
+      write(source.source(std::string(name) + "/nested/second"), "second payload");
+      write(source.source("canary"), "unrelated source");
+      pump.run(service, {location(source.source(name))}, target.destination(""), TransferAction::Move);
+      TEST_CHECK(service.results().front().outcome == TransferOutcome::Moved);
+      TEST_CHECK(!service.results().front().error && !fs::exists(source.source(name)));
+      TEST_CHECK(read(target.destination(std::string(name) + "/first")) == "first payload");
+      TEST_CHECK(read(target.destination(std::string(name) + "/nested/second")) == "second payload");
+      TEST_CHECK(fs::is_empty(target.destination(std::string(name) + "/nested/empty")));
+      TEST_CHECK(read(source.source("canary")) == "unrelated source");
+    }
+    source.clean();
+    target.clean();
+  }
+  void testDestinationFilesystem(Pump& pump, const std::string& parent) {
+    Fixture source;
+    Fixture target(parent);
+    TEST_CHECK(differentDevices(source, target));
+    write(source.source("canary"), "unrelated source");
+    write(target.destination("canary"), "unrelated destination");
+    for (const auto action : {TransferAction::Copy, TransferAction::Move}) {
+      for (const bool replacing : {false, true}) {
+        luciole::TransferService service({.sync = [](int fd) {
+          TEST_CHECK(::syncfs(fd) == 0);
+          // Expire the kernel's usual FUSE attribute cache around publication and source cleanup.
+          std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+        }});
+        service.useOperationHistory();
+        const auto name = std::format("{}-{}", action == TransferAction::Copy ? "copy" : "move", replacing);
+        const auto input = source.source(name);
+        const auto output = target.destination(name);
+        fs::create_directories(input / "nested/empty");
+        for (int i = 0; i < 164; ++i) {
+          write(input / std::format("file-{:03d}", i), std::format("payload-{}", i));
+        }
+        write(input / "nested/data", "nested payload");
+        if (replacing) {
+          fs::create_directories(output / "previous");
+          write(output / "previous/data", "previous payload");
+        }
+        const auto verify = [&](const fs::path& folder) {
+          TEST_CHECK(std::distance(fs::directory_iterator(folder), fs::directory_iterator{}) == 165);
+          for (int i = 0; i < 164; ++i) {
+            TEST_CHECK(read(folder / std::format("file-{:03d}", i)) == std::format("payload-{}", i));
+          }
+          TEST_CHECK(read(folder / "nested/data") == "nested payload" && fs::is_empty(folder / "nested/empty"));
+        };
+        pump.run(service, {location(input)}, target.destination(""), action, [](const auto&) {
+          return TransferConflictChoice::Replace;
+        });
+        if (service.results().front().error) {
+          std::println(stderr, "{}", service.report());
+        }
+        TEST_CHECK(!service.results().front().error);
+        TEST_CHECK(
+            service.results().front().outcome
+            == (action == TransferAction::Copy ? TransferOutcome::Copied : TransferOutcome::Moved)
+        );
+        TEST_CHECK(fs::exists(input) == (action == TransferAction::Copy));
+        verify(output);
+        for (int replay = 0; replay < 2; ++replay) {
+          if (action == TransferAction::Copy) {
+            pump.replayCopy(service, service.copyReceipt());
+          } else {
+            pump.replay(service, service.receipt());
+          }
+          TEST_CHECK(!service.results().front().error);
+          if (replay == 0) {
+            TEST_CHECK(!fs::exists(output));
+            verify(input);
+          } else {
+            verify(output);
+          }
+        }
+        // A child edit keeps its containing directory's namespace unchanged; Undo must still refuse it.
+        write(output / "file-000", "external edit");
+        if (action == TransferAction::Copy) {
+          pump.replayCopy(service, service.copyReceipt());
+        } else {
+          pump.replay(service, service.receipt());
+        }
+        TEST_CHECK(service.results().front().error && service.historyRetired());
+        TEST_CHECK(read(output / "file-000") == "external edit");
+        TEST_CHECK(read(source.source("canary")) == "unrelated source");
+        TEST_CHECK(read(target.destination("canary")) == "unrelated destination");
+      }
+    }
+    source.clean();
+    target.clean();
+    TEST_CHECK(luciole::CopyReceipt::takeCleanupErrors().empty());
+    TEST_CHECK(luciole::transfer::takeCleanupErrors().empty());
+  }
   void finish(
       Pump& pump, luciole::TransferService& service,
       const std::function<TransferConflictChoice(const luciole::TransferConflict&)>& choose, bool all = false
@@ -6309,6 +6454,18 @@ int main(int argc, char** argv) {
       return mountedChecks(std::string_view(argv[1]) == "--writeback-mounts", argc == 3, argv);
     }
     Pump pump;
+    if (argc == 3 && std::string_view(argv[1]) == "--source-filesystem") {
+      TEST_CHECK(fs::is_directory(argv[2]) && fs::is_empty(argv[2]));
+      testSourceFilesystemCleanup(pump, argv[2]);
+      std::println("Source filesystem cleanup checks passed: {}", argv[2]);
+      return 0;
+    }
+    if (argc == 3 && std::string_view(argv[1]) == "--destination-filesystem") {
+      TEST_CHECK(fs::is_directory(argv[2]) && fs::is_empty(argv[2]));
+      testDestinationFilesystem(pump, argv[2]);
+      std::println("Destination filesystem history checks passed: {}", argv[2]);
+      return 0;
+    }
     if (argc == 3 && std::string_view(argv[1]) == "--replacement-filesystem") {
       fixtureParent = argv[2];
       TEST_CHECK(fs::is_directory(fixtureParent));

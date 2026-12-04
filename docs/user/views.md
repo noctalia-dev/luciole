@@ -22,6 +22,8 @@ Your choices become defaults for new pages; existing tabs and panes keep their o
 
 `Ctrl`+wheel, `Ctrl+Plus` and `Ctrl+Minus` change the icon size in every view. `Ctrl+0` resets it. Each view keeps its own size.
 
+Grid filenames wrap to two lines. Tiles grow vertically with the system font so filenames and enabled captions stay inside their selection and hover highlights.
+
 ## Browse in columns
 
 Selecting a folder reveals its child column; selecting another folder replaces that branch. Drag the dividers to resize columns.
@@ -38,7 +40,7 @@ List headers sort by their column. Grid uses the toolbar's **Sort** menu, and th
 
 Shown hidden items sort among visible ones by default. **Hidden Last**, in the **Sort** menu and Settings, puts them after the visible ones; **Folders First** then applies within each group.
 
-**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. Network folders and links to folders are not counted.
+**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. Network folders and links to folders are not counted. With the setting off, folders are ordered by name instead. **Items** orders folders by how many items they hold; files have no count and come after the folders in both directions.
 
 ## Group items
 
@@ -52,9 +54,11 @@ Expanded list folders keep their children in the parent's group. Columns view an
 
 ## Choose list columns
 
-**Settings → List Columns** controls which columns show and their order. Extra columns include accessed and created time, owner, group, permissions and location. Missing metadata shows as unavailable.
+**Settings → List Columns** controls which columns show and their order. Extra columns include accessed and created time, owner, group, permissions, location and items. Missing metadata shows as unavailable.
 
 Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. **No Limit** always gives the exact size but costs more CPU on very large folders.
+
+The **Items** column shows how many items each folder directly holds, counting what opening the folder would list: hidden and backup files count only while they are shown. Luciole reads only the names inside each folder, so counts are quick and fill in apart from sizes, whether or not **Calculate Folder Sizes** is on. Files, links to folders and network folders leave the cell blank.
 
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
@@ -87,6 +91,10 @@ A renamed or moved folder starts from the defaults. While Columns is on, folders
 ## Shorten long filenames
 
 Overflowing names are shortened in the middle by default, keeping the beginning and ending visible. **Settings → Views → Long Filenames** also offers **Shorten at the End**, applied to open panes at once. Grid wraps names over two lines first.
+
+## Format dates and times
+
+File dates default to ISO 24-hour (`2026-12-03 19:34`). **Settings → Views → Date Format** also offers **Friendly** (`Today, 05:05`, `Yesterday, 19:34`, `Nov 10, 07:15`, `Aug 9, 2025`) and **Relative** (`5 minutes ago`, `Yesterday`, `3 weeks ago`) for List columns, Grid captions and archives, refreshing visible rows once a minute while open. **Settings → Views → Time Format** switches between **24-Hour** and **12-Hour** clocks everywhere timestamps appear; tooltips, Properties, Preview and transfer conflict dialogs keep exact dates so hovering or inspecting a file always shows the exact timestamp.
 
 ## Show custom folder icons
 

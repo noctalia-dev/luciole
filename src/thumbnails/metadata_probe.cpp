@@ -68,18 +68,16 @@ namespace {
     if (g_file_info_get_attribute_type(info, G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET)
         == G_FILE_ATTRIBUTE_TYPE_BYTE_STRING) {
       const luciole::GString target(g_filename_display_name(g_file_info_get_symlink_target(info)));
-      fields.push_back({i18n::tr("thumbnails.metadata-probe.link-target"), target.get()});
+      fields.push_back({i18n::tr("properties.link.target"), target.get()});
     }
     std::error_code error;
     // Resolve the actual pathname before presenting it, preserving symlink/.. semantics.
     const auto resolved = std::filesystem::canonical(path, error);
     if (error) {
-      fields.push_back(
-          {i18n::tr("thumbnails.metadata-probe.target-status"), luciole::errnoError(error.value()).message}
-      );
+      fields.push_back({i18n::tr("properties.link.target-status"), luciole::errnoError(error.value()).message});
     } else {
       const luciole::GString target(g_filename_display_name(resolved.c_str()));
-      fields.push_back({i18n::tr("thumbnails.metadata-probe.resolved-target"), target.get()});
+      fields.push_back({i18n::tr("properties.link.resolved-target"), target.get()});
     }
     struct stat named{};
     if (g_cancellable_is_cancelled(cancel) || ::lstat(path.c_str(), &named) < 0 || !sameDescriptor(named, info)) {
@@ -87,7 +85,23 @@ namespace {
     }
     return fields;
   }
-  luciole::MetadataFields commonFields(GFileInfo* info) {
+  std::string formatTimestamp(GDateTime* date, luciole::TimeFormat timeFormat) {
+    const int hour24 = g_date_time_get_hour(date);
+    const int minute = g_date_time_get_minute(date);
+    std::string clock;
+    if (timeFormat == luciole::TimeFormat::Hour12) {
+      const int hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+      clock =
+          i18n::tr(hour24 >= 12 ? "view.time.pm" : "view.time.am", "time", std::format("{}:{:02d}", hour12, minute));
+    } else {
+      clock = std::format("{:02d}:{:02d}", hour24, minute);
+    }
+    return std::format(
+        "{:04d}-{:02d}-{:02d} {}", g_date_time_get_year(date), g_date_time_get_month(date),
+        g_date_time_get_day_of_month(date), clock
+    );
+  }
+  luciole::MetadataFields commonFields(GFileInfo* info, luciole::TimeFormat timeFormat) {
     luciole::MetadataFields fields;
     struct Account {
       const char* attribute;
@@ -124,8 +138,7 @@ namespace {
           &g_date_time_unref
       );
       if (date) {
-        const luciole::GString value(g_date_time_format(date.get(), "%Y-%m-%d %H:%M"));
-        fields.push_back({i18n::tr(label), value.get(), false});
+        fields.push_back({i18n::tr(label), formatTimestamp(date.get(), timeFormat), false});
       }
     }
     return fields;
@@ -162,10 +175,10 @@ namespace {
     for (const auto& [key, label] :
          {std::pair{
               "Name",
-              std::string_view(type.get()) == "Application" ? "thumbnails.metadata-probe.application"
-                                                            : "thumbnails.metadata-probe.link-name"
+              std::string_view(type.get()) == "Application" ? "properties.desktop-entry.application"
+                                                            : "properties.desktop-entry.link-name"
           },
-          std::pair{"Comment", "thumbnails.metadata-probe.description"}}) {
+          std::pair{"Comment", "properties.desktop-entry.description"}}) {
       const luciole::GString value(g_key_file_get_locale_string(file.get(), "Desktop Entry", key, nullptr, nullptr));
       if (value
           && *value
@@ -200,10 +213,10 @@ namespace {
       }
       // The worker has no catalog; it sends label keys, and keys or bare numbers for these values.
       std::string text = value;
-      if (label == "thumbnails.metadata-worker.orientation" || label == "thumbnails.metadata-worker.color") {
+      if (label == "properties.image.orientation" || label == "properties.image.color") {
         text = i18n::tr(value);
-      } else if (label == "thumbnails.metadata-worker.bit-depth") {
-        text = i18n::tr("thumbnails.metadata-probe.bit-depth", "value", value);
+      } else if (label == "properties.image.bit-depth") {
+        text = i18n::tr("properties.image.bit-depth-value", "value", value);
       }
       fields.push_back({i18n::tr(label), std::move(text), row.value("preview", true)});
     }
@@ -211,8 +224,9 @@ namespace {
   }
 } // namespace
 
-luciole::MetadataFields
-luciole::probePreviewMetadata(const DirectoryEntry& entry, ThumbnailOptions options, GCancellable* cancel) {
+luciole::MetadataFields luciole::probePreviewMetadata(
+    const DirectoryEntry& entry, ThumbnailOptions options, GCancellable* cancel, TimeFormat timeFormat
+) {
   const auto location = entry.location();
   const auto path = location.nativePath();
   const std::string mime(entry.contentType.value_or(""));
@@ -235,7 +249,7 @@ luciole::probePreviewMetadata(const DirectoryEntry& entry, ThumbnailOptions opti
   if (!current || !matches(entry, current.get())) {
     return {};
   }
-  auto fields = commonFields(current.get());
+  auto fields = commonFields(current.get(), timeFormat);
   if (readIsSymlink(current.get())) {
     auto links = symbolicLinkFields(*path, current.get(), cancel);
     if (links.empty()) {

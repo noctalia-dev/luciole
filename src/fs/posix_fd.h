@@ -32,14 +32,16 @@ namespace luciole {
   bool sameMount(int first, int second);
   // Same inode and file type.
   bool sameIdentity(const struct stat& a, const struct stat& b);
-  // Rename history ignores access time; metadata/content changes invalidate a captured revision.
+  // History ignores access time and directory index size; metadata/content changes invalidate a revision.
+  // Recursive callers must compare the captured child set as well as directory metadata.
   bool sameFileRevision(const struct stat& a, const struct stat& b);
   // A completed rename changes ctime; an atomic directory exchange can also change mtime (XFS).
   // Use only immediately after our own successful syscall, before adopting the new revision.
   bool sameRenamedRevision(const struct stat& before, const struct stat& after, bool exchanged = false);
   // fstat of an item pinned before it was unlinked from `parent`. NFS turns unlinking an open file into a rename to
   // `.nfsXXXX`, so the pinned inode keeps its link count, and a removed folder's handle goes stale; report what a
-  // local filesystem would instead.
+  // local filesystem would instead. FUSE can discard an O_PATH handle after its final name is removed. Only
+  // terminal removals can use the captured facts; surviving hard links require an observed revision.
   struct stat statUnlinked(int parent, int pinned, const struct stat& before);
 
   // renameat2 with RENAME_NOREPLACE. Where the filesystem rejects the flag (NFS, many FUSE filesystems), checks

@@ -168,7 +168,7 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
     }
     request.reset();
     password.reset();
-    error = FileError{FileErrorKind::Cancelled, i18n::tr("operations.archive-service.archive-operation-cancelled")};
+    error = FileError{FileErrorKind::Cancelled, i18n::tr("archive.status.cancelled")};
     clean({});
     return true;
   }
@@ -184,9 +184,9 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
         break;
       }
       if (result.outcome == TransferOutcome::Cancelled) {
-        error = FileError{FileErrorKind::Cancelled, i18n::tr("operations.archive-service.archive-operation-cancelled")};
+        error = FileError{FileErrorKind::Cancelled, i18n::tr("archive.status.cancelled")};
       } else if (result.outcome == TransferOutcome::Skipped) {
-        error = FileError{FileErrorKind::Exists, i18n::tr("operations.archive-service.archive-operation-skipped")};
+        error = FileError{FileErrorKind::Exists, i18n::tr("archive.status.skipped")};
       }
     }
     std::vector<std::string> paths;
@@ -219,8 +219,7 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
     if (!transfers.start(
             {{*prepared.output}, Location::fromPath(target.parent_path().native()), TransferAction::Move, false}
         )) {
-      error =
-          FileError{FileErrorKind::Other, i18n::tr("operations.archive-service.could-not-start-archive-publication")};
+      error = FileError{FileErrorKind::Other, i18n::tr("archive.error.publish-start-failed")};
       clean({std::exchange(stage, {})});
       transferLifetime.reset();
     }
@@ -244,6 +243,9 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
     results.clear();
     progress.bytes.store(0);
     progress.items.store(0);
+    progress.totalBytes.store(0);
+    progress.totalItems.store(0);
+    progress.completedItems.store(0);
     cancel = CancelToken{};
     if (!known) {
       known = catalog;
@@ -275,6 +277,9 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
     const auto destination = task.destination;
     progress.bytes.store(0);
     progress.items.store(0);
+    progress.totalBytes.store(0);
+    progress.totalItems.store(0);
+    progress.completedItems.store(0);
     progress.passwordNeeded.store(false);
     progress.passwordFormat = ArchiveFormat::Zip;
     phase = operation == Operation::Inspect ? ArchivePhase::Reading
@@ -326,9 +331,7 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
           owner->request.reset();
           if (owner->closing || token.cancelled()) {
             if (!owner->error) {
-              owner->error = FileError{
-                  FileErrorKind::Cancelled, i18n::tr("operations.archive-service.archive-operation-cancelled")
-              };
+              owner->error = FileError{FileErrorKind::Cancelled, i18n::tr("archive.status.cancelled")};
             }
             std::vector<std::string> paths;
             if (outcome && !outcome->stage.empty()) {
@@ -466,6 +469,15 @@ std::uint64_t luciole::ArchiveService::bytes() const {
 }
 std::size_t luciole::ArchiveService::items() const {
   return m_batch ? m_batch->worker->items() : m_state->progress.items.load();
+}
+std::uint64_t luciole::ArchiveService::totalBytes() const {
+  return m_batch ? m_batch->worker->totalBytes() : m_state->progress.totalBytes.load();
+}
+std::size_t luciole::ArchiveService::totalItems() const {
+  return m_batch ? m_batch->worker->totalItems() : m_state->progress.totalItems.load();
+}
+std::size_t luciole::ArchiveService::completedItems() const {
+  return m_batch ? m_batch->worker->completedItems() : m_state->progress.completedItems.load();
 }
 const std::optional<luciole::FileError>& luciole::ArchiveService::error() const {
   return !m_state->error && m_batch && !m_batch->running ? m_batch->error : m_state->error;

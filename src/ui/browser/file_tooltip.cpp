@@ -1,29 +1,17 @@
 #include "ui/browser/file_tooltip.h"
 
+#include "browser/time_format.h"
 #include "fs/file_query.h"
-#include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 
 #include <utility>
-
-namespace {
-  std::string modified(std::optional<std::uint64_t> seconds) {
-    if (!seconds || *seconds > static_cast<std::uint64_t>(G_MAXINT64)) {
-      return i18n::tr("common.unknown");
-    }
-    const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-        g_date_time_new_from_unix_local(static_cast<gint64>(*seconds)), &g_date_time_unref
-    );
-    const luciole::GString text(date ? g_date_time_format(date.get(), "%Y-%m-%d %H:%M:%S") : nullptr);
-    return text ? text.get() : i18n::tr("common.unknown");
-  }
-} // namespace
 
 bool luciole::sameTooltipFile(const FileTooltipTarget& a, const FileTooltipTarget& b) {
   return a.context == b.context
       && a.entry.id == b.entry.id
       && a.entry.location() == b.entry.location()
-      && a.entry.identity() == b.entry.identity();
+      && a.entry.identity() == b.entry.identity()
+      && a.timeFormat == b.timeFormat;
 }
 
 struct luciole::FileTooltipData::State {
@@ -85,7 +73,7 @@ void luciole::FileTooltipData::refresh() {
     if (!reply || (identity && reply->identity != identity)) {
       state->details = {};
       state->error =
-          reply ? i18n::tr("ui.file-tooltip.this-item-changed") : i18n::tr("ui.file-tooltip.metadata-unavailable");
+          reply ? i18n::tr("preview.tooltip.source-changed") : i18n::tr("preview.tooltip.metadata-unavailable");
     } else {
       state->details = std::move(*reply);
       state->error.clear();
@@ -103,20 +91,22 @@ std::vector<TooltipRow> luciole::FileTooltipData::rows() const {
       {i18n::tr("common.name"), state.details.displayName.value_or(state.target->entry.displayName())}
   };
   if (!state.error.empty()) {
-    rows.push_back({i18n::tr("ui.file-tooltip.status"), state.error});
+    rows.push_back({i18n::tr("preview.tooltip.status"), state.error});
     return rows;
   }
   rows.push_back({i18n::tr("common.type"), state.details.typeDescription.value_or(i18n::tr("common.unknown"))});
   if (state.details.type != FileType::Directory) {
     rows.push_back(
         {i18n::tr("common.size"),
-         state.details.size ? i18n::trp("ui.file-tooltip.count-bytes", static_cast<long>(*state.details.size))
+         state.details.size ? i18n::trp("preview.tooltip.bytes", static_cast<long>(*state.details.size))
                             : i18n::tr("common.unknown")}
     );
   }
-  rows.push_back({i18n::tr("common.modified"), modified(state.details.modifiedSeconds)});
+  rows.push_back(
+      {i18n::tr("common.modified"), formatExactTimestamp(state.details.modifiedSeconds, state.target->timeFormat, true)}
+  );
   if (state.details.linkTarget) {
-    rows.push_back({i18n::tr("ui.file-tooltip.target"), *state.details.linkTarget, TextEllipsize::Middle});
+    rows.push_back({i18n::tr("preview.tooltip.target"), *state.details.linkTarget, TextEllipsize::Middle});
   }
   return rows;
 }
