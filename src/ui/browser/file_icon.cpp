@@ -56,6 +56,9 @@ void luciole::FileIcon::bind(const FileIconSource& source, ColorSpec foreground)
   m_source = source;
   m_sourceHandle.reset();
   m_foreground = foreground;
+  m_isFolder = std::any_of(source.names.begin(), source.names.end(), [](const std::string& name) {
+    return name == "folder" || name == "inode/directory";
+  });
   markLayoutDirty();
 }
 void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foreground) {
@@ -85,6 +88,7 @@ void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foregrou
   }
   m_sourceHandle = entry.icon;
   m_foreground = foreground;
+  m_isFolder = entry.type == luciole::FileType::Directory;
   markLayoutDirty();
 }
 void luciole::FileIcon::setEmblems(bool link, bool readOnly) {
@@ -160,10 +164,15 @@ void luciole::FileIcon::doLayout(Renderer& renderer) {
       m_thumbnailPixels = pixels;
     }
   }
-  const auto asset = m_prepared && m_prepared->pixels            ? m_prepared
+  const auto actual = m_prepared && m_prepared->pixels            ? m_prepared
       : m_thumbnailVisible && m_thumbnail && m_thumbnail->pixels ? m_thumbnail
                                                                  : m_cache.request(m_source, pixels);
-  m_asset = asset;
+  m_asset = actual;
+  // If a folder's patterned artwork is still decoding, draw the shared themed folder icon instead of
+  // leaving the cell empty. When the actual artwork arrives the lease is retargeted in place.
+  const auto asset = actual && actual->pixels
+      ? actual
+      : m_isFolder ? m_cache.request(*luciole::localFolderIcon(), pixels) : actual;
   // While the cell still shows the same item, its current artwork stays up until the replacement can be drawn.
   const bool sameItem = !std::exchange(m_newItem, false);
   if (asset && asset->pixels) {

@@ -53,6 +53,7 @@ namespace luciole {
     std::shared_ptr<const LoadedImageFile> m_requestedPixels;
     bool m_textureSymbolic = false;
     bool m_newItem = true;
+    bool m_isFolder = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     std::shared_ptr<const FileIconImage> m_asset;
     std::shared_ptr<const FileIconImage> m_prepared;
