@@ -286,10 +286,9 @@ namespace {
     // it to decoded frames. Files without a usable cover fall through to the frame loop.
     if (probe.cover) {
       if (auto cover = embeddedCover(source, *probe.cover, probe.coverPacket, side, cancel, output, deadline)) {
-        // Browsing thumbnails decorate covers like sampled frames, so every video in a folder looks alike.
-        return purpose == luciole::ThumbnailPurpose::Thumbnail
-            ? videoFilmstrip(std::move(*cover), side, cancel, output.parent_path(), deadline)
-            : std::move(*cover);
+        // An embedded cover is the file's intended artwork, not a sampled frame; keep it clean. The filmstrip only
+        // marks thumbnails that fall back to a video frame.
+        return std::move(*cover);
       }
     }
     const auto& duration = probe.duration;
