@@ -102,12 +102,11 @@ FilePreviewView::FilePreviewView(
        .flexGrow = 1}
   );
   // Caption size, like the Details values: more lines fit on the page.
-  auto selectableText = std::make_unique<SelectableLabel>();
-  m_text = selectableText.get();
-  m_text->label().setFontSize(Style::fontSizeCaption);
-  m_text->label().setFontFamily("monospace");
-  m_text->label().setMaxLines(400);
-  text->content()->addChild(std::move(selectableText));
+  text->content()->addChild(
+      ui::selectableLabel(
+          {.out = &m_text, .label = {.fontSize = Style::fontSizeCaption, .fontFamily = "monospace", .maxLines = 400}}
+      )
+  );
   text->content()->setAlign(FlexAlign::Stretch);
   m_paletteConn = paletteChanged().connect([this] {
     if (m_highlights) {
