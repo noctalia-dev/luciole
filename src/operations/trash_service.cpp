@@ -175,7 +175,14 @@ struct luciole::TrashService::State {
           result.outcome =
               result.error->kind == FileErrorKind::Cancelled ? TrashOutcome::Cancelled : TrashOutcome::Failed;
           if (result.error->kind == FileErrorKind::Unsupported && !token.cancelled()) {
-            result.deletionCandidate = target.deletionCandidate(token);
+            try {
+              result.deletionCandidate = target.deletionCandidate(token);
+            } catch (const std::exception&) {
+              // An optional deletion offer must not replace the original Trash failure.
+              if (token.cancelled() || currentFileError().kind == FileErrorKind::Cancelled) {
+                result.outcome = TrashOutcome::Cancelled;
+              }
+            }
           }
         }
       } catch (const std::exception&) {
