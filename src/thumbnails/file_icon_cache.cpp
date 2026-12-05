@@ -57,7 +57,8 @@ namespace {
   }
 
   luciole::FileIconImage load(const luciole::FileIconSource& source, int size, const IconColorScheme* scheme) {
-    IconResolver resolver(true);
+    // One resolver per worker thread keeps resolved and missing names across icons; it reloads on theme changes.
+    thread_local IconResolver resolver(true);
     std::vector<std::string> candidates;
     if (const auto icon = desktopIcon(source.desktopFile); !icon.empty()) {
       candidates.push_back(icon);

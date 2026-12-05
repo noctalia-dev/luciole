@@ -3246,7 +3246,13 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
       }
     });
   }
-  auto toolbar = ui::row({.out = &m_toolbar, .align = FlexAlign::Center, .padding = Style::spaceSm}, std::move(clicks));
+  auto toolbar = ui::row(
+      {.out = &m_toolbar,
+       .align = FlexAlign::Center,
+       .paddingV = (kNavigationToolbarHeight - Style::controlHeight) * 0.5F,
+       .paddingH = kWorkspaceInset},
+      std::move(clicks)
+  );
   // In ToolbarItem order; arrangeToolbar() places them in the saved order.
   std::array<std::unique_ptr<Node>, luciole::kToolbarItemCount> items{
       m_sidebar.buildToggle(),
@@ -3611,7 +3617,7 @@ float BrowserPage::dialogWidth(DialogWidth width) const {
 
 popup_chrome::Geometry BrowserPage::dialogGeometry(Flex& content) {
   auto& renderer = (m_popupSurface ? m_popupSurface->renderTarget() : m_surface->renderTarget()).renderer();
-  const float width = dialogWidth(*m_dialogTier);
+  const float width = dialogWidth(m_previewController.quickPreviewExpanded() ? DialogWidth::Large : *m_dialogTier);
   // A width change moves an open dropdown's anchor.
   if (width != content.width()) {
     m_dialogDropdown.closeSelectDropdown();
