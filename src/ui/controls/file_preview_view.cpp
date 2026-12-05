@@ -332,6 +332,7 @@ void FilePreviewView::sync(
       && !entry->symlink
   );
 }
+
 bool FilePreviewView::selectionKey(std::uint32_t sym, std::uint32_t modifiers) {
   return visible() && m_page->visible() && m_text->selectionKey(sym, modifiers);
 }
