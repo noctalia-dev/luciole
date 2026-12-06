@@ -309,7 +309,9 @@ namespace {
   luciole::DocumentTemplate documentTemplate(const fs::path& path) {
     struct stat info{};
     TEST_CHECK(::lstat(path.c_str(), &info) == 0);
-    return {location(path), path.filename().native(), path.filename().native(), luciole::templateRevision(info)};
+    return {
+        location(path), path.filename().native(), path.filename().native(), luciole::templateRevision(info), false, ""
+    };
   }
   void prepareDocument(Pump& pump, luciole::CreateService& service, const fs::path& parent, const fs::path& source) {
     TEST_CHECK(service.prepareTemplate(location(parent), documentTemplate(source)));
