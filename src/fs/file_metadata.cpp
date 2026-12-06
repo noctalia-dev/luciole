@@ -64,6 +64,11 @@ bool luciole::contentTypeIsText(const std::string& contentType) {
           || contentType == "application/x-nix");
 }
 
+std::string luciole::guessContentType(std::string_view name) {
+  const GString type(g_content_type_guess(std::string(name).c_str(), nullptr, 0, nullptr));
+  return type ? std::string(type.get()) : std::string{};
+}
+
 luciole::FileAccess luciole::readFileAccess(GFileInfo* info) {
   return {
       .read = infoBoolean(info, G_FILE_ATTRIBUTE_ACCESS_CAN_READ),

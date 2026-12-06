@@ -1,6 +1,7 @@
 #include "operations/template_catalog.h"
 
 #include "fs/background_job.h"
+#include "fs/file_metadata.h"
 #include "fs/filename.h"
 #include "i18n/i18n.h"
 
@@ -70,7 +71,7 @@ namespace {
         } else if (S_ISREG(info.st_mode)) {
           result.items.push_back(
               {Location::fromPath(path.native()), name, filenameDisplayText(path.lexically_relative(base).native()),
-               templateRevision(info), symlink}
+               templateRevision(info), symlink, guessContentType(name)}
           );
         }
       }

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace luciole {
   enum class FileType : std::uint8_t { Unknown, Regular, Directory, Symlink, Special, Shortcut, Mountable };
@@ -13,6 +14,8 @@ namespace luciole {
   std::string fileTypeDescription(FileType type, bool symlink, InternedText contentType);
   // MIME inheritance includes application-based text formats; image/media renderers take precedence.
   bool contentTypeIsText(const std::string& contentType);
+  // Filename-only GIO MIME guess, without reading contents; empty when GIO cannot guess.
+  std::string guessContentType(std::string_view name);
 
   // Provider-reported access facts, not promises that an operation will succeed.
   // nullopt is unknown; false is a reported negative, not a missing attribute.

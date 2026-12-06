@@ -334,6 +334,7 @@ namespace {
     TEST_CHECK(!listing.error && !listing.truncated && listing.items.size() == 3);
     const auto report = std::ranges::find(listing.items, "Work/report.txt", &luciole::DocumentTemplate::label);
     TEST_CHECK(report != listing.items.end() && report->location == location(root / "Work/report.txt"));
+    TEST_CHECK(report->contentType == "text/plain");
     TEST_CHECK(std::ranges::find(listing.items, raw, &luciole::DocumentTemplate::name) != listing.items.end());
     std::ofstream(root / "added.txt") << "new";
     TEST_CHECK(pump.templates(catalog).items.size() == 4);
