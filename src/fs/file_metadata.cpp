@@ -64,8 +64,8 @@ bool luciole::contentTypeIsText(const std::string& contentType) {
           || contentType == "application/x-nix");
 }
 
-std::string luciole::guessContentType(std::string_view name) {
-  const GString type(g_content_type_guess(std::string(name).c_str(), nullptr, 0, nullptr));
+std::string luciole::guessContentType(const std::string& name) {
+  const GString type(g_content_type_guess(name.c_str(), nullptr, 0, nullptr));
   return type ? std::string(type.get()) : std::string{};
 }
 
