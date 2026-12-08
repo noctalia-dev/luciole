@@ -68,7 +68,7 @@ When names collide, the dialog offers **Replace**, **Skip** and a numbered new n
 
 ## Create items
 
-The folder background menu offers **New Folder** (`Ctrl+Shift+N`) and **New Document**, which has an empty file (`Ctrl+Alt+N`) and the files in your XDG Templates folder. When menu icons are enabled, each template row shows a glyph for its file type, detected from the template name rather than its contents.
+The folder background menu offers **New Folder** (`Ctrl+Shift+N`) and **New Document**, which has an empty file (`Ctrl+Alt+N`) and the files in your XDG Templates folder. When **Icons in Context Menus** is enabled, each template row shows a glyph for its file type, detected from the template name rather than its contents.
 
 Templates can be ordinary files or symbolic links to files, including links installed by Home Manager. A linked template keeps its name in the menu and creates an ordinary file containing the target's contents. Broken links, links to folders and links to special files are omitted.
 
