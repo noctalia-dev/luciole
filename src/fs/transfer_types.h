@@ -8,7 +8,8 @@
 #include <vector>
 
 namespace luciole {
-  // Verified transfer backends; this check never performs remote I/O.
+  // Ordinary source items on supported transfer backends, excluding virtual AFC/device roots.
+  // AFC application Documents roots and the media root are destinations only.
   bool transferLocationSupported(const Location& location);
   // Items on an MTP phone or PTP camera, below the device root. They copy or move into local folders, and onto the
   // same phone.
@@ -32,9 +33,9 @@ namespace luciole {
   enum class TransferAction { Move, Copy, Link };
   enum class TransferOutcome { Moved, Copied, Skipped, Failed, Cancelled, Partial, Linked, Deleted };
   struct TransferResult {
-    TransferResult(
-        Location location, TransferOutcome value = TransferOutcome::Failed, std::optional<FileError> failure = {}
-    )
+    TransferResult(Location location, TransferOutcome value = TransferOutcome::Failed)
+        : source(std::move(location)), outcome(value) {}
+    TransferResult(Location location, TransferOutcome value, std::optional<FileError> failure)
         : source(std::move(location)), outcome(value), error(std::move(failure)) {}
     Location source;
     TransferOutcome outcome = TransferOutcome::Failed;

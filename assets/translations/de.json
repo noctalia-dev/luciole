@@ -1477,8 +1477,10 @@
     "panel": {
       "calculating": "Berechne…",
       "close": "Vorschau schließen",
+      "collapse-text-preview": "Textvorschau ausblenden",
       "contents": "Inhalt",
       "empty": "Element für die Vorschau auswählen",
+      "expand-text-preview": "Textvorschau erweitern",
       "file-size": "Dateigröße",
       "open-with": "Öffnen mit…",
       "partial": "Teilweises Ergebnis",
@@ -2821,7 +2823,10 @@
       "destination-changed": "Der Zielordner hat sich während des Downloads geändert.",
       "destination-contains-source": "Ein Zielordner enthält eine ausgewählte Quelle.",
       "destination-publish-changed": "Der Zielordner hat sich während des Vorgangs geändert.",
+      "device-publication-uncertain": "Das Ziel des Geräts ist möglicherweise unvollständig. Überprüfen Sie {Pfad}, bevor Sie es erneut versuchen.",
       "device-source": "Dateien von Telefonen und Kameras können nur in lokale Ordner kopiert oder verschoben werden.",
+      "device-source-protected": "Dieses Gerät kann nicht von seinem ursprünglichen Standort entfernt werden.",
+      "device-symlink": "Symbolische Verknüpfungen können nicht auf ein MTP-Gerät übertragen werden.",
       "empty-folder-remains": "Ein leerer Ordner verbleibt in {path}",
       "entry-limit": "Das Limit für Übertragungseinträge wurde erreicht.",
       "failed": "Anbieteroperation fehlgeschlagen.",
@@ -3018,7 +3023,9 @@
       "message-one": "Dieses Element wird unwiderruflich gelöscht. Dies kann nicht rückgängig gemacht werden.",
       "title-items": "{count} Element löschen?",
       "title-items-plural": "{count} Elemente löschen?",
-      "title-named": "„{name}“ löschen?"
+      "title-named": "„{name}“ löschen?",
+      "unavailable-many": "Für diese Elemente gibt es keinen Papierkorb. Möchten Sie sie endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden.",
+      "unavailable-one": "Für diesen Eintrag gibt es keinen Papierkorb. Möchten Sie ihn endgültig löschen? Dieser Vorgang kann nicht rückgängig gemacht werden."
     },
     "count": {
       "cancelled": "{count} abgebrochen",

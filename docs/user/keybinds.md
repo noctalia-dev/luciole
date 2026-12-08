@@ -47,7 +47,7 @@ Chords use key names such as `Return`, `Escape`, `Tab`, `space`, `BackSpace`, `D
 | Toggle Sidebar | `F9` | `toggle_sidebar` |
 | Toggle Preview | `F8` | `toggle_preview` |
 | Quick Preview | `space` | `quick_preview` |
-| Open | `Return` | `open` |
+| Open | `Return` / `Alt+Down` | `open` |
 | Administrator Access | `Alt+Shift+Return` | `administrator_access` |
 | Open in New Tab | `Ctrl+Return` | `open_in_new_tab` |
 | Open in New Tab in Background | `Ctrl+Shift+Return` | `open_in_new_tab_background` |
@@ -62,7 +62,7 @@ Chords use key names such as `Return`, `Escape`, `Tab`, `space`, `BackSpace`, `D
 | Copy Path | `Ctrl+Alt+C` | `copy_target_path` |
 | Copy URI | `Ctrl+Alt+U` | `copy_target_uri` |
 | Paste | `Ctrl+V` | `paste` |
-| Move to Trash | `Delete` | `trash` |
+| Move to Trash (or confirmed Delete Permanently if unavailable) | `Delete` | `trash` |
 | Delete Permanently | `Shift+Delete` | `delete_permanently` |
 | Properties | `Alt+Return` | `properties` |
 | Open Terminal | `F4` | `terminal` |
