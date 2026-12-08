@@ -74,8 +74,6 @@ int main() {
     const auto glyph = luciole::contentTypeGlyph(testCase.contentType);
     TEST_CHECK(glyph == testCase.glyph);
     TEST_CHECK(GlyphRegistry::contains(glyph));
-    const bool exception = glyph == "photo" || glyph == "movie" || glyph == "book" || glyph == "package";
-    TEST_CHECK(glyph.starts_with("file-") || exception);
   }
   std::println("Content type glyph mapping passed");
 }

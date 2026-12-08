@@ -82,8 +82,6 @@ namespace luciole {
         {"text/x-sql", "file-type-sql"},
         {"application/pdf", "file-type-pdf"},
         {"application/msword", "file-type-doc"},
-        {"application/vnd.ms-excel", "file-type-xls"},
-        {"application/vnd.ms-powerpoint", "file-type-ppt"},
         {"application/epub+zip", "book"},
         {"application/x-mobipocket-ebook", "book"},
         {"image/png", "file-type-png"},
