@@ -63,7 +63,7 @@ void CreateController::showDocumentMenu(
     entries.push_back(
         {.id = static_cast<int>(index),
          .label = (*items)[index].label,
-         .glyph = std::string(luciole::contentTypeGlyph((*items)[index].contentType))}
+         .glyph = std::string(luciole::contentTypeGlyph((*items)[index].contentType, (*items)[index].genericIconName))}
     );
   }
   if (loading || items->empty() || listing.error) {

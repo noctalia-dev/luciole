@@ -294,7 +294,7 @@ namespace {
     TEST_CHECK(create.prepareTemplate(
         root,
         {Location::fromPath(templatePath.native()), "template.txt", "Template", templateRevision(templateInfo), false,
-         ""}
+         "", ""}
     ));
     pump.until([&] { return !create.busy(); });
     TEST_CHECK(create.canCreate() && create.create("document.txt"));

@@ -67,6 +67,32 @@ namespace {
       {"model/x-unknown", "file-3d"},
       {"", "file-unknown"},
   };
+  struct GenericCase {
+    std::string_view contentType;
+    std::string_view genericIconName;
+    std::string_view glyph;
+  };
+  constexpr GenericCase kGenericCases[] = {
+      {"application/x-compressed-tar", "package-x-generic", "file-zip"},
+      {"application/vnd.efi.iso", "media-optical", "file-zip"},
+      {"text/x-script", "text-x-script", "file-code"},
+      {"application/xhtml+xml", "text-html", "file-type-html"},
+      {"application/x-unknown", "x-office-document", "file-word"},
+      {"application/x-unknown", "x-office-spreadsheet", "file-spreadsheet"},
+      {"application/x-unknown", "x-office-presentation", "file-type-ppt"},
+      {"application/x-unknown", "x-office-drawing", "file-ai"},
+      {"application/x-unknown", "x-office-calendar", "file-time"},
+      {"application/x-unknown", "x-office-address-book", "file-description"},
+      {"application/x-unknown", "application-x-executable", "file-code"},
+      {"application/x-unknown", "text-x-generic", "file-text"},
+      {"application/x-unknown", "model-x-generic", "file-3d"},
+      {"application/vnd.ms-excel.sheet.macroenabled.12", "x-office-spreadsheet", "file-type-xls"},
+      {"image/png", "text-x-generic", "file-type-png"},
+      {"text/x-unknown", "application-x-generic", "file-text"},
+      {"image/x-unknown", "image-x-generic", "photo"},
+      {"application/x-unknown", "application-x-generic", "file-unknown"},
+      {"application/x-unknown", "", "file-unknown"},
+  };
 } // namespace
 
 int main() {
@@ -75,5 +101,12 @@ int main() {
     TEST_CHECK(glyph == testCase.glyph);
     TEST_CHECK(GlyphRegistry::contains(glyph));
   }
+  for (const auto& testCase : kGenericCases) {
+    const auto glyph = luciole::contentTypeGlyph(testCase.contentType, testCase.genericIconName);
+    TEST_CHECK(glyph == testCase.glyph);
+    TEST_CHECK(GlyphRegistry::contains(glyph));
+  }
+  TEST_CHECK(luciole::genericIconGlyph("text-x-script") == "file-code");
+  TEST_CHECK(luciole::genericIconGlyph("application-x-generic").empty());
   std::println("Content type glyph mapping passed");
 }

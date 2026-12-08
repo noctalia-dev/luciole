@@ -134,10 +134,45 @@ namespace luciole {
         {"application/vnd.flatpak.ref", "package"},
         {"application/vnd.flatpak.repo", "package"},
     };
+    struct GenericIconGlyphMapping {
+      std::string_view iconName;
+      std::string_view glyph;
+    };
+    // GIO generic icon names cover unlisted categories; the family prefixes stay as the last fallback.
+    inline constexpr GenericIconGlyphMapping kGenericIconGlyphs[] = {
+        {"text-x-generic", "file-text"},
+        {"text-x-script", "file-code"},
+        {"image-x-generic", "photo"},
+        {"audio-x-generic", "file-music"},
+        {"video-x-generic", "movie"},
+        {"font-x-generic", "file-typography"},
+        {"model-x-generic", "file-3d"},
+        {"text-html", "file-type-html"},
+        {"package-x-generic", "file-zip"},
+        {"x-office-document", "file-word"},
+        {"x-office-spreadsheet", "file-spreadsheet"},
+        {"x-office-presentation", "file-type-ppt"},
+        {"x-office-drawing", "file-ai"},
+        {"x-office-calendar", "file-time"},
+        {"x-office-address-book", "file-description"},
+        {"media-optical", "file-zip"},
+        {"application-x-executable", "file-code"},
+    };
   } // namespace detail
 
-  // Maps a filename-guessed GIO MIME type to a shared glyph. Unknown types use file-unknown.
-  constexpr std::string_view contentTypeGlyph(std::string_view contentType) {
+  // Maps a GIO generic icon name to a shared glyph; empty when the name is not covered.
+  constexpr std::string_view genericIconGlyph(std::string_view genericIconName) {
+    for (const auto& mapping : detail::kGenericIconGlyphs) {
+      if (mapping.iconName == genericIconName) {
+        return mapping.glyph;
+      }
+    }
+    return {};
+  }
+
+  // Exact MIME types and MIME-family rules win; the generic icon name covers unlisted types, and the
+  // family prefixes remain when it is absent. Unknown types use file-unknown.
+  constexpr std::string_view contentTypeGlyph(std::string_view contentType, std::string_view genericIconName) {
     for (const auto& mapping : detail::kContentTypeGlyphs) {
       if (mapping.contentType == contentType) {
         return mapping.glyph;
@@ -176,6 +211,9 @@ namespace luciole {
     if (contentType.starts_with("application/vnd.oasis.opendocument.database")) {
       return "file-database";
     }
+    if (const auto generic = genericIconGlyph(genericIconName); !generic.empty()) {
+      return generic;
+    }
     if (contentType.starts_with("text/")) {
       return "file-text";
     }
@@ -197,5 +235,10 @@ namespace luciole {
       return "file-3d";
     }
     return "file-unknown";
+  }
+
+  // MIME-only variant for callers without a generic icon name.
+  constexpr std::string_view contentTypeGlyph(std::string_view contentType) {
+    return contentTypeGlyph(contentType, {});
   }
 } // namespace luciole
