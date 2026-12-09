@@ -72,6 +72,8 @@ class WorkspaceApplication {
     int tabHoverDirection = 0;
     // A left press on empty tab strip, until it becomes a window move.
     WindowMoveGesture stripMove;
+    // The xdg_toplevel resize edges under the pointer while it rests on the window's resize border, 0 elsewhere.
+    std::uint32_t resizeEdges = 0;
     bool tabDrag = false, resizing = false, closed = false;
     bool decorated = false;
     bool stripVisible = true;
@@ -144,6 +146,9 @@ private:
   bool restoreLastWindow(luciole::WindowId window);
   bool restoreWindow(luciole::WindowId window, const luciole::SavedWindow& saved);
   void saveWindows(std::vector<luciole::SavedWindow> windows);
+  // Tracks the pointer on the resize border of a window Luciole decorates; a left press there resizes the window.
+  // True when it consumed the event.
+  bool resizeBorderPointer(Host& host, BrowserPage& active, const PointerEvent& event);
   // A pending move from an empty tab strip press; true when it consumed the event.
   bool stripMovePointer(Host& host, const PointerEvent& event);
   // Motion and release of a press held on a tab: reorders it, or detaches it into a new window. True when handled.
