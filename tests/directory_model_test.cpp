@@ -740,40 +740,37 @@ namespace {
     TEST_CHECK(
         (luciole::moveDetailsColumn(defaults, Column::Type, 1, {})
          == luciole::DetailsColumnOrder{
-             Column::Size, Column::Type, Column::Modified, Column::Accessed, Column::Created, Column::Owner,
-             Column::Group, Column::Permissions, Column::Location, Column::Items,
-             Column::Size,      Column::Type,        Column::Modified,    Column::Accessed,    Column::Created,
-             Column::Owner,     Column::Group,       Column::Permissions, Column::Location,    Column::Dimensions,
-             Column::Duration,  Column::BitRate,     Column::AudioCodec,  Column::VideoCodec,  Column::DatePhotographed,
-             Column::Width,     Column::Height,      Column::Orientation, Column::Album,       Column::Artist,
-             Column::Genre,     Column::ReleaseYear, Column::Track,       Column::AspectRatio, Column::ColorSpace,
-             Column::FrameRate, Column::PixelFormat
+             Column::Size,        Column::Type,       Column::Modified,    Column::Accessed,
+             Column::Created,     Column::Owner,      Column::Group,       Column::Permissions,
+             Column::Location,    Column::Items,      Column::Dimensions,  Column::Duration,
+             Column::BitRate,     Column::AudioCodec, Column::VideoCodec,  Column::DatePhotographed,
+             Column::Width,       Column::Height,     Column::Orientation, Column::Album,
+             Column::Artist,      Column::Genre,      Column::ReleaseYear, Column::Track,
+             Column::AspectRatio, Column::ColorSpace, Column::FrameRate,   Column::PixelFormat
          })
     );
     TEST_CHECK(
         (luciole::moveDetailsColumn(defaults, Column::Modified, -1, {})
          == luciole::DetailsColumnOrder{
-             Column::Type, Column::Modified, Column::Size, Column::Accessed, Column::Created, Column::Owner,
-             Column::Group, Column::Permissions, Column::Location, Column::Items,
-             Column::Type,      Column::Modified,    Column::Size,        Column::Accessed,    Column::Created,
-             Column::Owner,     Column::Group,       Column::Permissions, Column::Location,    Column::Dimensions,
-             Column::Duration,  Column::BitRate,     Column::AudioCodec,  Column::VideoCodec,  Column::DatePhotographed,
-             Column::Width,     Column::Height,      Column::Orientation, Column::Album,       Column::Artist,
-             Column::Genre,     Column::ReleaseYear, Column::Track,       Column::AspectRatio, Column::ColorSpace,
-             Column::FrameRate, Column::PixelFormat
+             Column::Type,        Column::Modified,   Column::Size,        Column::Accessed,
+             Column::Created,     Column::Owner,      Column::Group,       Column::Permissions,
+             Column::Location,    Column::Items,      Column::Dimensions,  Column::Duration,
+             Column::BitRate,     Column::AudioCodec, Column::VideoCodec,  Column::DatePhotographed,
+             Column::Width,       Column::Height,     Column::Orientation, Column::Album,
+             Column::Artist,      Column::Genre,      Column::ReleaseYear, Column::Track,
+             Column::AspectRatio, Column::ColorSpace, Column::FrameRate,   Column::PixelFormat
          })
     );
     TEST_CHECK(
         (luciole::moveDetailsColumn(defaults, Column::Type, 1, {.size = false})
          == luciole::DetailsColumnOrder{
-             Column::Modified, Column::Size, Column::Type, Column::Accessed, Column::Created, Column::Owner,
-             Column::Group, Column::Permissions, Column::Location, Column::Items,
-             Column::Modified,  Column::Size,        Column::Type,        Column::Accessed,    Column::Created,
-             Column::Owner,     Column::Group,       Column::Permissions, Column::Location,    Column::Dimensions,
-             Column::Duration,  Column::BitRate,     Column::AudioCodec,  Column::VideoCodec,  Column::DatePhotographed,
-             Column::Width,     Column::Height,      Column::Orientation, Column::Album,       Column::Artist,
-             Column::Genre,     Column::ReleaseYear, Column::Track,       Column::AspectRatio, Column::ColorSpace,
-             Column::FrameRate, Column::PixelFormat
+             Column::Modified,    Column::Size,       Column::Type,        Column::Accessed,
+             Column::Created,     Column::Owner,      Column::Group,       Column::Permissions,
+             Column::Location,    Column::Items,      Column::Dimensions,  Column::Duration,
+             Column::BitRate,     Column::AudioCodec, Column::VideoCodec,  Column::DatePhotographed,
+             Column::Width,       Column::Height,     Column::Orientation, Column::Album,
+             Column::Artist,      Column::Genre,      Column::ReleaseYear, Column::Track,
+             Column::AspectRatio, Column::ColorSpace, Column::FrameRate,   Column::PixelFormat
          })
     );
     TEST_CHECK(
@@ -790,27 +787,24 @@ namespace {
     TEST_CHECK(
         (luciole::insertDetailsColumnBefore(defaults, Column::Type, std::nullopt)
          == luciole::DetailsColumnOrder{
-             Column::Size, Column::Modified, Column::Accessed, Column::Created, Column::Owner, Column::Group,
-             Column::Permissions, Column::Location, Column::Items, Column::Type,
-             Column::Size,        Column::Modified,    Column::Accessed,    Column::Created,          Column::Owner,
-             Column::Group,       Column::Permissions, Column::Location,    Column::Dimensions,       Column::Duration,
-             Column::BitRate,     Column::AudioCodec,  Column::VideoCodec,  Column::DatePhotographed, Column::Width,
-             Column::Height,      Column::Orientation, Column::Album,       Column::Artist,           Column::Genre,
-             Column::ReleaseYear, Column::Track,       Column::AspectRatio, Column::ColorSpace,       Column::FrameRate,
-             Column::PixelFormat, Column::Type
+             Column::Size,      Column::Modified,    Column::Accessed,    Column::Created,     Column::Owner,
+             Column::Group,     Column::Permissions, Column::Location,    Column::Items,       Column::Dimensions,
+             Column::Duration,  Column::BitRate,     Column::AudioCodec,  Column::VideoCodec,  Column::DatePhotographed,
+             Column::Width,     Column::Height,      Column::Orientation, Column::Album,       Column::Artist,
+             Column::Genre,     Column::ReleaseYear, Column::Track,       Column::AspectRatio, Column::ColorSpace,
+             Column::FrameRate, Column::PixelFormat, Column::Type
          })
     );
     TEST_CHECK(
         (luciole::insertDetailsColumnBefore(defaults, Column::Modified, Column::Type)
          == luciole::DetailsColumnOrder{
-             Column::Modified, Column::Type, Column::Size, Column::Accessed, Column::Created, Column::Owner,
-             Column::Group, Column::Permissions, Column::Location, Column::Items,
-             Column::Modified,  Column::Type,        Column::Size,        Column::Accessed,    Column::Created,
-             Column::Owner,     Column::Group,       Column::Permissions, Column::Location,    Column::Dimensions,
-             Column::Duration,  Column::BitRate,     Column::AudioCodec,  Column::VideoCodec,  Column::DatePhotographed,
-             Column::Width,     Column::Height,      Column::Orientation, Column::Album,       Column::Artist,
-             Column::Genre,     Column::ReleaseYear, Column::Track,       Column::AspectRatio, Column::ColorSpace,
-             Column::FrameRate, Column::PixelFormat
+             Column::Modified,    Column::Type,       Column::Size,        Column::Accessed,
+             Column::Created,     Column::Owner,      Column::Group,       Column::Permissions,
+             Column::Location,    Column::Items,      Column::Dimensions,  Column::Duration,
+             Column::BitRate,     Column::AudioCodec, Column::VideoCodec,  Column::DatePhotographed,
+             Column::Width,       Column::Height,     Column::Orientation, Column::Album,
+             Column::Artist,      Column::Genre,      Column::ReleaseYear, Column::Track,
+             Column::AspectRatio, Column::ColorSpace, Column::FrameRate,   Column::PixelFormat
          })
     );
     TEST_CHECK(

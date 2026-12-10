@@ -301,8 +301,9 @@ namespace {
 // The list columns' structured view of one bounded ffprobe walk; the preview panel formats the same extraction.
 luciole::EntryMedia luciole::parseMediaFacts(std::string_view data) { return parseMediaProbe(data).facts; }
 
-luciole::MetadataFields
-luciole::probePreviewMetadata(const DirectoryEntry& entry, ThumbnailOptions options, GCancellable* cancel, TimeFormat timeFormat) {
+luciole::MetadataFields luciole::probePreviewMetadata(
+    const DirectoryEntry& entry, ThumbnailOptions options, GCancellable* cancel, TimeFormat timeFormat
+) {
   const auto location = entry.location();
   const auto path = location.nativePath();
   const std::string mime(entry.contentType.value_or(""));

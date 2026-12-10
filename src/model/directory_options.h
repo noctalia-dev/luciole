@@ -66,26 +66,40 @@ namespace luciole {
   using DetailsColumnWidths = std::array<int, kDetailsColumnCount + 1>;
   inline constexpr DetailsColumnWidths kDefaultDetailsColumnWidths{
       0,   152, 118, 156, 156, 156, 128, 128, 112, 260, 96, // name, filesystem columns, items
-      128, 112, 112, 120, 120, 156,                          // dimensions, duration, bit rate, codecs, photo date
-      96,  96,  152,                                         // width, height, orientation
-      148, 132, 120, 96,  80,                                // album, artist, genre, release year, track
-      104, 112, 104, 120                                     // aspect ratio, color space, frame rate, pixel format
+      128, 112, 112, 120, 120, 156,                         // dimensions, duration, bit rate, codecs, photo date
+      96,  96,  152,                                        // width, height, orientation
+      148, 132, 120, 96,  80,                               // album, artist, genre, release year, track
+      104, 112, 104, 120                                    // aspect ratio, color space, frame rate, pixel format
   };
   inline constexpr std::array<std::string_view, kDetailsColumnCount + 1> kDetailsColumnWidthKeys{
-      "name_column_width",         "type_column_width",
-      "size_column_width",         "modified_column_width",
-      "accessed_column_width",     "created_column_width",
-      "owner_column_width",        "group_column_width",
-      "permissions_column_width",  "location_column_width",
-      "items_column_width",        "dimensions_column_width",
-      "duration_column_width",     "bit_rate_column_width",
-      "audio_codec_column_width",  "video_codec_column_width",
-      "date_photographed_column_width", "width_column_width",
-      "height_column_width",       "orientation_column_width",
-      "album_column_width",        "artist_column_width",
-      "genre_column_width",        "release_year_column_width",
-      "track_column_width",        "aspect_ratio_column_width",
-      "color_space_column_width",  "frame_rate_column_width",
+      "name_column_width",
+      "type_column_width",
+      "size_column_width",
+      "modified_column_width",
+      "accessed_column_width",
+      "created_column_width",
+      "owner_column_width",
+      "group_column_width",
+      "permissions_column_width",
+      "location_column_width",
+      "items_column_width",
+      "dimensions_column_width",
+      "duration_column_width",
+      "bit_rate_column_width",
+      "audio_codec_column_width",
+      "video_codec_column_width",
+      "date_photographed_column_width",
+      "width_column_width",
+      "height_column_width",
+      "orientation_column_width",
+      "album_column_width",
+      "artist_column_width",
+      "genre_column_width",
+      "release_year_column_width",
+      "track_column_width",
+      "aspect_ratio_column_width",
+      "color_space_column_width",
+      "frame_rate_column_width",
       "pixel_format_column_width"
   };
   inline int minimumDetailsColumnWidth(std::size_t index) { return index == 0 ? 160 : 64; }
@@ -141,45 +155,49 @@ namespace luciole {
   };
   using DetailsColumnOrder = std::array<DetailsColumn, kDetailsColumnCount>;
   inline constexpr DetailsColumnOrder kDefaultDetailsColumnOrder{
-      DetailsColumn::Type,        DetailsColumn::Size,        DetailsColumn::Modified,
-      DetailsColumn::Accessed,    DetailsColumn::Created,     DetailsColumn::Owner,
-      DetailsColumn::Group,       DetailsColumn::Permissions, DetailsColumn::Location,
-      DetailsColumn::Items,       DetailsColumn::Dimensions,  DetailsColumn::Duration,
-      DetailsColumn::BitRate,     DetailsColumn::AudioCodec,  DetailsColumn::VideoCodec,
-      DetailsColumn::DatePhotographed, DetailsColumn::Width,  DetailsColumn::Height,
-      DetailsColumn::Orientation, DetailsColumn::Album,       DetailsColumn::Artist,
-      DetailsColumn::Genre,       DetailsColumn::ReleaseYear, DetailsColumn::Track,
-      DetailsColumn::AspectRatio, DetailsColumn::ColorSpace,  DetailsColumn::FrameRate,
-      DetailsColumn::PixelFormat
+      DetailsColumn::Type,        DetailsColumn::Size,
+      DetailsColumn::Modified,    DetailsColumn::Accessed,
+      DetailsColumn::Created,     DetailsColumn::Owner,
+      DetailsColumn::Group,       DetailsColumn::Permissions,
+      DetailsColumn::Location,    DetailsColumn::Items,
+      DetailsColumn::Dimensions,  DetailsColumn::Duration,
+      DetailsColumn::BitRate,     DetailsColumn::AudioCodec,
+      DetailsColumn::VideoCodec,  DetailsColumn::DatePhotographed,
+      DetailsColumn::Width,       DetailsColumn::Height,
+      DetailsColumn::Orientation, DetailsColumn::Album,
+      DetailsColumn::Artist,      DetailsColumn::Genre,
+      DetailsColumn::ReleaseYear, DetailsColumn::Track,
+      DetailsColumn::AspectRatio, DetailsColumn::ColorSpace,
+      DetailsColumn::FrameRate,   DetailsColumn::PixelFormat
   };
   inline bool validDetailsColumnOrder(DetailsColumnOrder order) {
     std::ranges::sort(order);
     return order == kDefaultDetailsColumnOrder;
   }
   inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnNames{
-      "type",       "size",         "modified",    "accessed",     "created",
-      "owner",      "group",        "permissions", "location",     "items",
-      "dimensions", "duration",     "bit_rate",    "audio_codec",  "video_codec",
-      "date_photographed", "width",  "height",     "orientation",  "album",
-      "artist",     "genre",        "release_year", "track",       "aspect_ratio",
-      "color_space", "frame_rate",  "pixel_format"
+      "type",         "size",        "modified",     "accessed",
+      "created",      "owner",       "group",        "permissions",
+      "location",     "items",       "dimensions",   "duration",
+      "bit_rate",     "audio_codec", "video_codec",  "date_photographed",
+      "width",        "height",      "orientation",  "album",
+      "artist",       "genre",       "release_year", "track",
+      "aspect_ratio", "color_space", "frame_rate",   "pixel_format"
   };
   inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnLabelKeys{
-      "common.type",         "common.size",        "common.modified",
-      "common.accessed",     "common.created",     "common.owner",
-      "common.group",        "common.permissions", "common.location",
-      "common.dimensions",   "common.duration",    "common.bit-rate",
-      "common.audio-codec",  "common.video-codec", "common.date-photographed",
-      "common.width",        "common.height",      "common.orientation",
-      "common.album",        "common.artist",      "common.genre",
-      "common.release-year", "common.track",       "common.aspect-ratio",
-      "common.color-space",  "common.frame-rate",  "common.pixel-format"
+      "common.type",         "common.size",        "common.modified",     "common.accessed",
+      "common.created",      "common.owner",       "common.group",        "common.permissions",
+      "common.location",     "common.items",       "common.dimensions",   "common.duration",
+      "common.bit-rate",     "common.audio-codec", "common.video-codec",  "common.date-photographed",
+      "common.width",        "common.height",      "common.orientation",  "common.album",
+      "common.artist",       "common.genre",       "common.release-year", "common.track",
+      "common.aspect-ratio", "common.color-space", "common.frame-rate",   "common.pixel-format"
   };
   inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnGlyphs{
-      "category", "scale", "pencil", "eye", "calendar-plus", "user", "users", "lock", "map-pin", "files",
-      "dimensions", "clock", "wave-sine", "music", "movie", "camera",
-      "arrows-horizontal", "arrows-vertical", "rotate", "disc", "microphone",
-      "tag", "calendar-event", "list-numbers", "crop", "palette", "video", "grid-dots"
+      "category",  "scale",   "pencil",     "eye",      "calendar-plus",     "user",
+      "users",     "lock",    "map-pin",    "files",    "dimensions",        "clock",
+      "wave-sine", "music",   "movie",      "camera",   "arrows-horizontal", "arrows-vertical",
+      "rotate",    "disc",    "microphone", "tag",      "calendar-event",    "list-numbers",
+      "crop",      "palette", "video",      "grid-dots"
   };
   inline std::string_view detailsColumnName(DetailsColumn column) {
     const auto index = static_cast<std::size_t>(column);
@@ -352,16 +370,13 @@ namespace luciole {
   };
   enum class Grouping : std::uint8_t { None, Type, Modified };
   inline constexpr std::array<SortField, kDetailsColumnCount> kColumnSortFields{
-      SortField::Type,        SortField::Size,        SortField::Modified,
-      SortField::Accessed,    SortField::Created,     SortField::Owner,
-      SortField::Group,       SortField::Permissions, SortField::Location,
-      SortField::Items,       SortField::Dimensions,  SortField::Duration,
-      SortField::BitRate,     SortField::AudioCodec,  SortField::VideoCodec,
-      SortField::DatePhotographed, SortField::Width,  SortField::Height,
-      SortField::Orientation, SortField::Album,       SortField::Artist,
-      SortField::Genre,       SortField::ReleaseYear, SortField::Track,
-      SortField::AspectRatio, SortField::ColorSpace,  SortField::FrameRate,
-      SortField::PixelFormat
+      SortField::Type,        SortField::Size,       SortField::Modified,    SortField::Accessed,
+      SortField::Created,     SortField::Owner,      SortField::Group,       SortField::Permissions,
+      SortField::Location,    SortField::Items,      SortField::Dimensions,  SortField::Duration,
+      SortField::BitRate,     SortField::AudioCodec, SortField::VideoCodec,  SortField::DatePhotographed,
+      SortField::Width,       SortField::Height,     SortField::Orientation, SortField::Album,
+      SortField::Artist,      SortField::Genre,      SortField::ReleaseYear, SortField::Track,
+      SortField::AspectRatio, SortField::ColorSpace, SortField::FrameRate,   SortField::PixelFormat
   };
   inline SortField detailsColumnSort(DetailsColumn column) {
     return kColumnSortFields[static_cast<std::size_t>(column)];
