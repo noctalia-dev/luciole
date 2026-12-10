@@ -2,6 +2,7 @@
 
 #include "app/file_manager_service.h"
 #include "app/startup_trace.h"
+#include "app/window_resize_border.h"
 #include "browser/location_presentation.h"
 #include "browser/tab_workspace.h"
 #include "clipboard/text_clipboard.h"
@@ -760,6 +761,7 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
   }
   host->pointerX = static_cast<float>(event.sx);
   host->pointerY = static_cast<float>(event.sy);
+  host->resizeEdges = XDG_TOPLEVEL_RESIZE_EDGE_NONE;
   if (event.type == PointerEvent::Type::Leave) {
     cancelTabHoverScroll(*host);
   }
@@ -797,6 +799,10 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
   if (host->dispatcher.pointerCaptured() && std::ranges::contains(host->mounted, host->pointerPage)) {
     cancelTabHoverScroll(*host);
     m_pages.at(host->pointerPage)->pointer(event);
+    return;
+  }
+  if (resizeBorderPointer(*host, active, event)) {
+    cancelTabHoverScroll(*host);
     return;
   }
   const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
@@ -996,8 +1002,11 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
     }
     raw->surface.requestLayout();
   });
-  host->dispatcher.setCursorShapeCallback([this](auto serial, auto shape) {
-    m_connection.extension<luciole::DesktopIntegration>().setCursorShape(serial, shape);
+  host->dispatcher.setCursorShapeCallback([this, raw](auto serial, auto shape) {
+    // The resize border shows its cursor over whatever control lies under it.
+    m_connection.extension<luciole::DesktopIntegration>().setCursorShape(
+        serial, windowResizeCursor(raw->resizeEdges, shape)
+    );
   });
   host->dispatcher.setFocusChangeCallback([this, raw](InputArea*, InputArea* focused) { focusChanged(*raw, focused); });
   const bool choosing = host->chooser != nullptr;
@@ -1451,6 +1460,31 @@ void WorkspaceApplication::saveWindows(std::vector<luciole::SavedWindow> windows
   if (!m_pins.saveWindows(windows)) {
     m_pendingWindows = std::move(windows);
   }
+}
+
+bool WorkspaceApplication::resizeBorderPointer(Host& host, BrowserPage& active, const PointerEvent& event) {
+  // A press held on the tab strip, a tab, the pane divider or the preview's edge keeps the pointer until released.
+  const bool held = host.stripMove.pending() || host.pressedTab || host.resizing || host.previewDragWidth;
+  if (event.type == PointerEvent::Type::Leave
+      || held
+      || host.surface.serverDecorated()
+      || host.surface.maximized()
+      || host.surface.fullscreen()) {
+    return false;
+  }
+  host.resizeEdges = windowResizeEdges(
+      static_cast<float>(event.sx), static_cast<float>(event.sy), static_cast<float>(host.surface.width()),
+      static_cast<float>(host.surface.height())
+  );
+  if (host.resizeEdges == XDG_TOPLEVEL_RESIZE_EDGE_NONE
+      || event.type != PointerEvent::Type::Button
+      || !event.pressed
+      || event.button != BTN_LEFT) {
+    return false;
+  }
+  active.commitInlineRename();
+  host.surface.beginResize(event.serial, host.resizeEdges);
+  return true;
 }
 
 bool WorkspaceApplication::stripMovePointer(Host& host, const PointerEvent& event) {

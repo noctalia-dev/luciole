@@ -1037,19 +1037,6 @@ void BrowserPage::pointer(const PointerEvent& event) {
   if (page && m_locationBar.press(event, x, y)) {
     return;
   }
-  if (page
-      && event.type == PointerEvent::Type::Button
-      && event.pressed
-      && event.button == BTN_LEFT
-      && !m_surface->serverDecorated()
-      && !m_surface->maximized()
-      && !m_surface->fullscreen()) {
-    const auto edges = resizeEdges(x, y);
-    if (edges != XDG_TOPLEVEL_RESIZE_EDGE_NONE) {
-      m_surface->beginResize(event.serial, edges);
-      return;
-    }
-  }
   dispatchPointer(*input, event, x, y);
   if (input == &m_submenus.dispatcher() && event.type != PointerEvent::Type::Leave) {
     m_submenus.pointer();
@@ -2878,22 +2865,6 @@ void BrowserPage::revealPendingTargets() {
       });
     }
   }
-}
-
-std::uint32_t BrowserPage::resizeEdges(float x, float y) const {
-  const bool left = x<6, right = x> static_cast<float>(m_surface->width()) - 6;
-  const bool top = y<6, bottom = y> static_cast<float>(m_surface->height()) - 6;
-  if (top) {
-    return left ? XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT
-        : right ? XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT
-                : XDG_TOPLEVEL_RESIZE_EDGE_TOP;
-  }
-  if (bottom) {
-    return left ? XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT
-        : right ? XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
-                : XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
-  }
-  return left ? XDG_TOPLEVEL_RESIZE_EDGE_LEFT : right ? XDG_TOPLEVEL_RESIZE_EDGE_RIGHT : XDG_TOPLEVEL_RESIZE_EDGE_NONE;
 }
 
 void BrowserPage::prepareFrame(bool, bool layout) {

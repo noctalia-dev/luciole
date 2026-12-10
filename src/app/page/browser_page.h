@@ -343,7 +343,6 @@ private:
   void pointerOverlay(InputDispatcher& input, const PointerEvent& event, float x, float y);
   bool millerPointer(const PointerEvent& event, float x, float y);
   void dispatchPointer(InputDispatcher& input, const PointerEvent& event, float x, float y);
-  std::uint32_t resizeEdges(float x, float y) const;
   bool escapeGesture(const KeyboardEvent& event);
   // Dispatches the first of `actions` whose table shortcut matches the key.
   bool dispatchShortcut(const KeyboardEvent& event, std::initializer_list<Action> actions);
