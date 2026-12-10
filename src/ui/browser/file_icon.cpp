@@ -52,6 +52,7 @@ void luciole::FileIcon::bind(const FileIconSource& source, ColorSpec foreground)
   m_thumbnailSource.reset();
   m_thumbnail.reset();
   m_thumbnailPixels = 0;
+  m_metadataPending = false;
   m_newItem = m_newItem || source != m_source;
   m_source = source;
   m_sourceHandle.reset();
@@ -59,25 +60,39 @@ void luciole::FileIcon::bind(const FileIconSource& source, ColorSpec foreground)
   markLayoutDirty();
 }
 void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foreground) {
-  const bool changed = !m_thumbnailSource
-      || entry.id != m_thumbnailSource->id
-      || entry.location() != m_thumbnailSource->location()
+  const bool sameEntry = m_thumbnailSource
+      && entry.id == m_thumbnailSource->id
+      && entry.location() == m_thumbnailSource->location()
+      && entry.type == m_thumbnailSource->type
+      && entry.symlink == m_thumbnailSource->symlink
+      && entry.linksToDirectory == m_thumbnailSource->linksToDirectory;
+  const bool pendingChanged = std::exchange(m_metadataPending, entry.metadataPending) != entry.metadataPending;
+  // A catalogue rescan temporarily loses facts, not the identity of the bound row. Keep its last artwork, but
+  // wait for fresh facts before requesting a thumbnail again.
+  if (entry.metadataPending && sameEntry && !m_thumbnailSource->metadataPending && !m_thumbnailSource->metadataFailed) {
+    if (pendingChanged || foreground != m_foreground) {
+      m_foreground = foreground;
+      markLayoutDirty();
+    }
+    return;
+  }
+  const bool changed = !sameEntry
+      || entry.metadataPending != m_thumbnailSource->metadataPending
+      || entry.metadataFailed != m_thumbnailSource->metadataFailed
       || entry.etag() != m_thumbnailSource->etag()
       || entry.size != m_thumbnailSource->size
       || entry.modifiedSeconds != m_thumbnailSource->modifiedSeconds
       || entry.contentRevision != m_thumbnailSource->contentRevision
       || entry.identity() != m_thumbnailSource->identity()
-      || entry.type != m_thumbnailSource->type
-      || entry.symlink != m_thumbnailSource->symlink
       || entry.contentType != m_thumbnailSource->contentType;
   const bool sameHandle = entry.icon && entry.icon == m_sourceHandle;
-  if (!changed && (sameHandle || iconSource(entry.icon) == m_source) && foreground == m_foreground) {
+  if (!changed && !pendingChanged && (sameHandle || iconSource(entry.icon) == m_source) && foreground == m_foreground) {
     return;
   }
   if (changed) {
     m_thumbnail.reset();
     m_thumbnailPixels = 0;
-    m_newItem = m_newItem || !m_thumbnailSource || entry.location() != m_thumbnailSource->location();
+    m_newItem = m_newItem || !sameEntry;
     m_thumbnailSource = entry;
   }
   if (!sameHandle) {
@@ -114,6 +129,7 @@ void luciole::FileIcon::releaseFile(Renderer&) {
   m_thumbnailSource.reset();
   m_thumbnail.reset();
   m_thumbnailPixels = 0;
+  m_metadataPending = false;
   m_asset.reset();
   m_texture.reset();
   m_requestedPixels.reset();
@@ -150,11 +166,20 @@ void luciole::FileIcon::doLayout(Renderer& renderer) {
     return;
   }
   const int pixels = static_cast<int>(std::ceil(m_size * renderer.renderScale()));
-  if (m_thumbnails
+  if (m_thumbnails && m_metadataPending) {
+    // Retain only an existing live cache lease. Policy changes, explicit eviction and confirmed source changes
+    // still retire it, and no new decode uses the previous facts while the listing is pending.
+    if (m_thumbnail && !m_thumbnails->touch(m_thumbnail, m_thumbnailVisible)) {
+      m_thumbnail.reset();
+      m_thumbnailPixels = 0;
+    }
+  } else if (
+      m_thumbnails
       && m_thumbnailSource
       && m_thumbnailSource->type == luciole::FileType::Regular
       && !m_thumbnailSource->symlink
-      && m_thumbnailSource->modifiedSeconds) {
+      && m_thumbnailSource->modifiedSeconds
+  ) {
     if (pixels != m_thumbnailPixels || !m_thumbnails->touch(m_thumbnail, m_thumbnailVisible)) {
       m_thumbnail = m_thumbnails->request(*m_thumbnailSource, pixels, m_thumbnailVisible);
       m_thumbnailPixels = pixels;

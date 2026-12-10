@@ -37,6 +37,7 @@ namespace luciole {
     std::optional<DirectoryEntry> m_thumbnailSource;
     std::shared_ptr<const FileIconImage> m_thumbnail;
     int m_thumbnailPixels = 0;
+    bool m_metadataPending = false;
     bool m_thumbnailVisible = true;
     float m_size;
     float m_previewHeight = 0;

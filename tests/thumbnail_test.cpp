@@ -1288,6 +1288,24 @@ namespace {
     ++snapshot.generation;
     service.synchronizeSources(snapshot);
     TEST_CHECK(service.touch(asset, true) && service.request(entry, 128) == asset && asset->pixels);
+    // A refreshed catalogue temporarily publishes the name and kind but no source facts.
+    const luciole::DirectoryEntry pending{
+        .id = entry.id,
+        .place = entry.place,
+        .name = entry.name,
+        .type = entry.type,
+        .metadataPending = true,
+        .size = std::nullopt,
+        .modifiedSeconds = std::nullopt
+    };
+    snapshot.entries = {pending};
+    ++snapshot.generation;
+    service.synchronizeSources(snapshot);
+    TEST_CHECK(service.touch(asset, true) && service.request(entry, 128) == asset && asset->pixels);
+    snapshot.entries = {entry};
+    ++snapshot.generation;
+    service.synchronizeSources(snapshot);
+    TEST_CHECK(service.touch(asset, true) && service.request(entry, 128) == asset && asset->pixels);
     const auto oldMtime = fs::last_write_time(path);
     write(path, alternate);
     fs::last_write_time(path, oldMtime);
@@ -1297,6 +1315,11 @@ namespace {
         && updated.modifiedSeconds == entry.modifiedSeconds
         && updated.contentRevision != entry.contentRevision
     );
+    // A pending publication is not a revision check, even if the file actually changed.
+    snapshot.entries = {pending};
+    ++snapshot.generation;
+    service.synchronizeSources(snapshot);
+    TEST_CHECK(service.touch(asset, true) && asset->pixels);
     snapshot.entries = {updated};
     ++snapshot.generation;
     service.synchronizeSources(snapshot);
@@ -1304,6 +1327,14 @@ namespace {
     auto replacement = service.request(updated, 128);
     pump.until([&] { return replacement->ready; });
     TEST_CHECK(replacement != asset && replacement->pixels && replacement->pixels->rgba[0] == color);
+
+    // The catalogue already knows a replacement's kind before its detailed facts arrive.
+    auto folder = pending;
+    folder.type = luciole::FileType::Directory;
+    snapshot.entries = {folder};
+    ++snapshot.generation;
+    service.synchronizeSources(snapshot);
+    TEST_CHECK(!service.touch(replacement, true) && !replacement->pixels);
   }
   void testService(const Fixture& fixture) {
     Pump pump;

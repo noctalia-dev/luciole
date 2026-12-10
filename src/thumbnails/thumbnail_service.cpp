@@ -732,29 +732,32 @@ void luciole::ThumbnailService::synchronizeSources(const DirectorySnapshot& snap
     current.emplace(item.source.location().uri(), nullptr);
     names.insert(item.source.name);
   }
-  // A location is built on demand, so only entries named like a cached source build theirs.
-  for (const auto& entry : snapshot.entries) {
-    if (!names.contains(entry.name)) {
+  // Only entries named like a cached source need a location or a materialized catalogue placeholder.
+  for (std::size_t i = 0; i < snapshot.entries.size(); ++i) {
+    if (!names.contains(snapshot.entries.brief(i).name)) {
       continue;
     }
-    const auto found = current.find(entry.location().uri());
+    const auto found = current.find(snapshot.entries.location(i).uri());
     if (found != current.end()) {
-      found->second = &entry;
+      found->second = &snapshot.entries[i];
     }
   }
   for (auto it = m_state->cache.begin(); it != m_state->cache.end();) {
     const auto found = current.find(it->second.source.location().uri());
     const auto& before = it->second.source;
     const auto* after = found == current.end() ? nullptr : found->second;
+    // Pending catalogue facts are unknown, not evidence of a revision change. Its name and kind are already
+    // known, so a structural change still retires the image before the detailed facts arrive.
     if (after
-        && (before.size != after->size
-            || before.modifiedSeconds != after->modifiedSeconds
-            || before.etag() != after->etag()
-            || before.identity() != after->identity()
-            || before.contentRevision != after->contentRevision
-            || before.type != after->type
+        && (before.type != after->type
             || before.symlink != after->symlink
-            || before.contentType != after->contentType)) {
+            || (!after->metadataPending
+                && (before.size != after->size
+                    || before.modifiedSeconds != after->modifiedSeconds
+                    || before.etag() != after->etag()
+                    || before.identity() != after->identity()
+                    || before.contentRevision != after->contentRevision
+                    || before.contentType != after->contentType)))) {
       const auto old = it++;
       m_state->erase(old);
     } else {
