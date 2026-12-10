@@ -118,12 +118,11 @@ namespace {
       return order;
     }();
     writer.saveColumnOrder(finalOrder);
-    writer.saveColumnWidths({400, 200, 100, 180, 156, 156, 128, 128, 112, 260, 96,
-                              128, 112, 112, 120, 120, 156, 96,  96,  152, 148,
-                              132, 120, 96,  80,  104, 112, 104, 120});
-     const luciole::DetailsColumnWidths finalWidths{640, 192, 96,  224, 156, 156, 128, 128, 112, 260, 96,
-                                                    136, 120, 120, 128, 128, 164, 104, 104, 160, 152,
-                                                    136, 124, 104, 88,  112, 120, 112, 128};
+    writer.saveColumnWidths({400, 200, 100, 180, 156, 156, 128, 128, 112, 260, 96,  128, 112, 112, 120,
+                             120, 156, 96,  96,  152, 148, 132, 120, 96,  80,  104, 112, 104, 120});
+    const luciole::DetailsColumnWidths finalWidths{640, 192, 96,  224, 156, 156, 128, 128, 112, 260,
+                                                   96,  136, 120, 120, 128, 128, 164, 104, 104, 160,
+                                                   152, 136, 124, 104, 88,  112, 120, 112, 128};
     writer.saveColumnWidths(finalWidths);
     writer.saveInteraction(luciole::ActivationMode::SingleClick, luciole::TypingMode::Search);
     writer.saveInteraction(luciole::ActivationMode::DoubleClick, luciole::TypingMode::Typeahead);

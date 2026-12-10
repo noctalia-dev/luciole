@@ -1114,6 +1114,8 @@ luciole::BrowserAction luciole::sortFieldAction(const luciole::SortField field) 
     return A::SortPermissions;
   case luciole::SortField::Location:
     return A::SortLocation;
+  case luciole::SortField::Items:
+    return A::SortItems;
   case luciole::SortField::Dimensions:
     return A::SortDimensions;
   case luciole::SortField::Duration:
@@ -1176,6 +1178,8 @@ luciole::SortField luciole::sortActionField(const luciole::BrowserAction action)
     return luciole::SortField::Permissions;
   case A::SortLocation:
     return luciole::SortField::Location;
+  case A::SortItems:
+    return luciole::SortField::Items;
   case A::SortDimensions:
     return luciole::SortField::Dimensions;
   case A::SortDuration:

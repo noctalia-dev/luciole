@@ -120,7 +120,7 @@ std::string luciole::entryColumnText(
   case DetailsColumn::VideoCodec:
     return std::string(entry.media ? entry.media->videoCodec.value_or("Unknown") : "Unknown");
   case DetailsColumn::DatePhotographed:
-    return metadataTime(entry.media ? entry.media->photoDateSeconds : std::nullopt);
+    return formatFileTimestamp(entry.media ? entry.media->photoDateSeconds : std::nullopt, dateFormat, timeFormat);
   case DetailsColumn::Orientation:
     return entry.media && entry.media->orientation ? std::string(orientationLabel(*entry.media->orientation))
                                                    : "Unknown";
