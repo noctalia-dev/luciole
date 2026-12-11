@@ -11,21 +11,19 @@ namespace luciole {
     // Tabler file glyphs cover most types; book, movie, package and photo are the deliberate exceptions.
     inline constexpr ContentTypeGlyphMapping kContentTypeGlyphs[] = {
         {"text/plain", "file-type-txt"},
+        {"text/markdown", "file-text"},
         {"text/html", "file-type-html"},
         {"text/css", "file-type-css"},
         {"text/csv", "file-type-csv"},
         {"application/xml", "file-type-xml"},
-        {"application/json", "file-code"},
         {"application/yaml", "file-code"},
         {"application/toml", "file-code"},
         {"text/x-tex", "file-typography"},
         {"text/x-patch", "file-diff"},
-        {"text/calendar", "file-time"},
         {"text/vcard", "file-description"},
         {"message/rfc822", "file-description"},
         {"application/rtf", "file-description"},
         {"application/x-desktop", "file-settings"},
-        {"text/x-shellscript", "file-code"},
         {"text/x-nix", "file-code"},
         {"text/x-makefile", "file-code"},
         {"text/x-cmake", "file-code"},
@@ -38,8 +36,6 @@ namespace luciole {
         {"text/x-java", "file-code"},
         {"text/x-go", "file-code"},
         {"text/x-csharp", "file-code"},
-        {"application/x-ruby", "file-code"},
-        {"application/x-perl", "file-code"},
         {"text/x-lua", "file-code"},
         {"text/javascript", "file-type-js"},
         {"application/ecmascript", "file-type-js"},
@@ -59,28 +55,15 @@ namespace luciole {
         {"application/postscript", "file-ai"},
         {"image/x-eps", "file-ai"},
         {"application/zip", "file-type-zip"},
-        {"application/x-tar", "file-zip"},
-        {"application/gzip", "file-zip"},
-        {"application/x-bzip2", "file-zip"},
-        {"application/x-xz", "file-zip"},
-        {"application/x-lzma", "file-zip"},
-        {"application/x-7z-compressed", "file-zip"},
-        {"application/vnd.rar", "file-zip"},
-        {"application/zstd", "file-zip"},
-        {"application/x-lz4", "file-zip"},
-        {"application/x-lzip", "file-zip"},
-        {"application/x-compress", "file-zip"},
-        {"application/vnd.efi.iso", "file-zip"},
         {"application/vnd.sqlite3", "file-database"},
         {"application/vnd.dbf", "file-database"},
         {"application/x-hdf", "file-database"},
         {"application/x-netcdf", "file-database"},
         {"application/vnd.apache.parquet", "file-database"},
-        {"application/x-x509-ca-cert", "file-certificate"},
         {"application/pkix-cert", "file-certificate"},
         {"application/pgp-keys", "file-certificate"},
         {"application/pgp-signature", "file-certificate"},
-        {"application/pkcs12", "file-certificate"},
+        {"application/x-pkcs12", "file-certificate"},
         {"application/x-pkcs7-certificates", "file-certificate"},
         {"application/x-blender", "file-3d"},
         {"application/vnd.debian.binary-package", "package"},
@@ -94,7 +77,7 @@ namespace luciole {
       std::string_view iconName;
       std::string_view glyph;
     };
-    // GIO generic icon names cover unlisted categories; the family prefixes stay as the last fallback.
+    // GIO generic icon names cover unlisted categories; the media-type prefixes stay as the last fallback.
     inline constexpr GenericIconGlyphMapping kGenericIconGlyphs[] = {
         {"text-x-generic", "file-text"},
         {"text-x-script", "file-code"},
@@ -126,8 +109,8 @@ namespace luciole {
     return {};
   }
 
-  // Exact MIME types and MIME-family rules win; the generic icon name covers unlisted types, and the
-  // family prefixes remain when it is absent. Unknown types use file-unknown.
+  // Exact MIME types, office families and 3D models win, since GIO files those under generic office or image icons;
+  // the generic icon name covers the rest, then media-type prefixes. Unknown types use file-unknown.
   constexpr std::string_view contentTypeGlyph(std::string_view contentType, std::string_view genericIconName) {
     for (const auto& mapping : detail::kContentTypeGlyphs) {
       if (mapping.contentType == contentType) {
@@ -167,6 +150,9 @@ namespace luciole {
     if (contentType.starts_with("application/vnd.oasis.opendocument.database")) {
       return "file-database";
     }
+    if (contentType.starts_with("model/")) {
+      return "file-3d";
+    }
     if (const auto generic = genericIconGlyph(genericIconName); !generic.empty()) {
       return generic;
     }
@@ -187,14 +173,6 @@ namespace luciole {
         || contentType.starts_with("application/x-font-")) {
       return "file-typography";
     }
-    if (contentType.starts_with("model/")) {
-      return "file-3d";
-    }
     return "file-unknown";
-  }
-
-  // MIME-only variant for callers without a generic icon name.
-  constexpr std::string_view contentTypeGlyph(std::string_view contentType) {
-    return contentTypeGlyph(contentType, {});
   }
 } // namespace luciole
