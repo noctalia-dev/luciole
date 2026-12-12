@@ -319,6 +319,8 @@ The 7-Zip listing reader recognizes the initial password prompt with or without 
 
 The [program controller](../../src/app/page/program_controller.h) uses the same execution path as Run as a Program and gates both binary launch and associated-document fallback by captured context, cancellation and page lifetime. Preparation never launches. The existing held revision is validated again before launch. Explicit native execution, captured desktop-launcher confirmation and trusted user Scripts actions retain their existing policies. Selected paths are argv entries, never shell interpolation.
 
+Native programs and scripts use `g_spawn_async` with automatic reaping. On Linux, a direct child that requests a parent-death signal can receive it when the spawning thread exits. Detaching the program lets a GIO worker retire without stopping wrappers such as NixOS `appimage-run`. The launch context supplies the same activation environment as desktop launches.
+
 Desktop confirmation displays the captured name/Exec and launches the captured key file after revalidation. Native execution preserves original pathname/script argv semantics, so it does not eliminate the check-to-exec race against hostile concurrent writers. Scripts are deliberately installed programs, not sandboxed extensions. Menu dismissal cancels the confirmation's captured token, not the new accepted launch token. Fresh activation is scoped to the originating surface; inherited startup tokens are cleared. Handoff success does not mean application readiness or successful exit.
 
 ## Verification
