@@ -461,12 +461,8 @@ void LocationBarController::syncLocationVisibility() {
 }
 
 void LocationBarController::syncSearchVisibility() {
-  if (m_searchArea == nullptr) {
-    return;
-  }
-  const bool focused = m_filterInput != nullptr && m_filterInput->inputArea()->focused();
-  const bool composing = m_filterInput != nullptr && m_filterInput->composing();
-  const bool active = focused || composing || !m_page.browser().searchQuery().empty();
+  const bool active =
+      m_filterInput->inputArea()->focused() || m_filterInput->composing() || !m_page.browser().searchQuery().empty();
   if (!active) {
     m_filterOpen = false;
   }
@@ -476,10 +472,9 @@ void LocationBarController::syncSearchVisibility() {
 }
 
 void LocationBarController::hideUnusedSearch() {
-  if (m_filterInput == nullptr || m_filterInput->composing() || !m_page.browser().searchQuery().empty()) {
+  if (m_filterInput->composing() || !m_page.browser().searchQuery().empty()) {
     return;
   }
-  m_filterOpen = false;
   if (m_filterInput->inputArea()->focused() && m_page.fileList() != nullptr) {
     m_page.dispatcher().setFocus(m_page.fileList()->focusArea());
   }
@@ -900,10 +895,7 @@ void LocationBarController::openFilter(bool selectAll, bool preserveTextInput) {
   if (!m_filterInput->composing() && m_filterInput->value() != m_page.browser().searchQuery()) {
     m_filterInput->setValue(m_page.browser().searchQuery());
   }
-  if (m_searchArea != nullptr) {
-    m_searchArea->setVisible(true);
-    m_searchArea->setParticipatesInLayout(true);
-  }
+  // Focus gain reveals a hidden field through syncSearchVisibility().
   m_page.dispatcher().setFocus(m_filterInput->inputArea(), preserveTextInput);
   if (selectAll) {
     m_filterInput->selectAll();
