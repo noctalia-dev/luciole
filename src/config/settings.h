@@ -43,6 +43,7 @@ namespace luciole {
     bool showCloseButtons = true;
     bool showSidebarButton = true;
     bool showParentButton = true;
+    bool showSearchField = true;
     bool showNewFolderButton = true; // File pickers show it regardless.
     bool showSortButton = true;
     bool showViewSwitch = true;
@@ -127,6 +128,7 @@ namespace luciole {
     ShowCloseButtons,
     ShowSidebarButton,
     ShowParentButton,
+    ShowSearchField,
     ShowNewFolderButton,
     ShowSortButton,
     ShowViewSwitch,
@@ -253,6 +255,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> ShowCloseButtons{Id::ShowCloseButtons};
     static constexpr PreferenceKey<bool> ShowSidebarButton{Id::ShowSidebarButton};
     static constexpr PreferenceKey<bool> ShowParentButton{Id::ShowParentButton};
+    static constexpr PreferenceKey<bool> ShowSearchField{Id::ShowSearchField};
     static constexpr PreferenceKey<bool> ShowNewFolderButton{Id::ShowNewFolderButton};
     static constexpr PreferenceKey<bool> ShowSortButton{Id::ShowSortButton};
     static constexpr PreferenceKey<bool> ShowViewSwitch{Id::ShowViewSwitch};

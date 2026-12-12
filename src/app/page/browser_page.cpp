@@ -2555,6 +2555,9 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     if (before.toolbarOrder != settings.toolbarOrder) {
       arrangeToolbar();
     }
+    if (before.showSearchField && !settings.showSearchField) {
+      m_locationBar.hideUnusedSearch();
+    }
     showToolbarButtons();
   }
   m_browserDirty = true;
@@ -2571,6 +2574,7 @@ void BrowserPage::showToolbarButtons() {
     node->setVisible(show);
     node->setParticipatesInLayout(show);
   }
+  m_locationBar.syncSearchVisibility();
 }
 
 void BrowserPage::syncClockRefresh() {

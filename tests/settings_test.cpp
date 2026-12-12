@@ -1082,6 +1082,7 @@ namespace {
     TEST_CHECK(
         defaults.showSidebarButton
         && defaults.showParentButton
+        && defaults.showSearchField
         && defaults.showNewFolderButton
         && defaults.showSortButton
         && defaults.showViewSwitch
@@ -1089,14 +1090,16 @@ namespace {
     );
     fixture.write(
         "config.toml",
-        "[browser]\nshow_sidebar_button = false\nshow_parent_button = false\nshow_new_folder_button = false\n"
-        "show_sort_button = false\nshow_view_switch = false\noperations_button = \"busy\"\n"
+        "[browser]\nshow_sidebar_button = false\nshow_parent_button = false\nshow_search_field = false\n"
+        "show_new_folder_button = false\nshow_sort_button = false\nshow_view_switch = false\n"
+        "operations_button = \"busy\"\n"
     );
     TEST_CHECK(config.reload());
     const auto& hidden = config.settings().browser;
     TEST_CHECK(
         !hidden.showSidebarButton
         && !hidden.showParentButton
+        && !hidden.showSearchField
         && !hidden.showNewFolderButton
         && !hidden.showSortButton
         && !hidden.showViewSwitch
@@ -1105,6 +1108,7 @@ namespace {
     TEST_CHECK(
         config.saveOverrides(
             std::array{
+                luciole::OverrideEdit{Preference::ShowSearchField, true},
                 luciole::OverrideEdit{Preference::ShowSortButton, true},
                 luciole::OverrideEdit{Preference::OperationsButton, OperationsButton::Never}
             }
@@ -1114,12 +1118,16 @@ namespace {
     const auto loaded = luciole::loadSettings(fixture.paths());
     TEST_CHECK(
         loaded
+        && loaded->browser.showSearchField
         && loaded->browser.showSortButton
         && !loaded->browser.showViewSwitch
         && loaded->browser.operationsButton == OperationsButton::Never
+        && read(fixture.paths().overrides).contains("show_search_field = true")
         && read(fixture.paths().overrides).contains("operations_button = \"never\"")
     );
-    for (const auto* line : {"show_view_switch = 0", "operations_button = \"sometimes\"", "operations_button = 1"}) {
+    for (const auto* line :
+         {"show_search_field = 0", "show_view_switch = 0", "operations_button = \"sometimes\"",
+          "operations_button = 1"}) {
       fixture.write("config.toml", std::string("[browser]\n") + line + "\n");
       TEST_CHECK(!luciole::validateConfigFile(fixture.paths().base).empty());
     }

@@ -110,6 +110,7 @@
       "reset-column-visibility": "Reset Column Visibility",
       "reset-column-width": "Reset Column Width",
       "reset-column-widths": "Reset All Column Widths",
+      "search-field": "Search Field",
       "separator-missing": "This separator is no longer available.",
       "show-all-columns": "Show All Columns",
       "sibling-folders": "Sibling Folders",
@@ -2146,6 +2147,10 @@
       "no-results": "No settings match your search.",
       "placeholder": "Search settings",
       "title": "Settings - Search"
+    },
+    "search-field": {
+      "hint": "Still appears when searching or filtering",
+      "label": "Search Field"
     },
     "section": {
       "appearance": "Appearance",
