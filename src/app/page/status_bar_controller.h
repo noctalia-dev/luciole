@@ -63,6 +63,7 @@ private:
   FileKeyboardController& m_keys;
   std::string m_actionError;
   Timer m_messageTimer;
+  Timer m_chooserLoadingDelay;
   std::uint64_t m_statusContext = 0;
   bool m_contextLoaded = false;
   std::optional<std::uint64_t> m_freeBytes;
