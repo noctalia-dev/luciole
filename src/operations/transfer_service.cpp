@@ -1491,9 +1491,9 @@ bool luciole::TransferService::launch(TransferRequest request, bool retry) {
                   || item.outcome == TransferOutcome::Skipped)
               && std::ranges::all_of(item.children, [&](const auto& child) { return self(self, child); });
         };
-        if (operationHistory
+        if (work.operationHistory
             && std::ranges::all_of(outcomes, [&](const auto& item) { return complete(complete, item); })) {
-          operationHistory->capture(outcomes, copyReceipt, receipt);
+          work.operationHistory->capture(outcomes, copyReceipt, receipt);
           job->outcomes = outcomes;
           return Reply{
               .results = outcomes,

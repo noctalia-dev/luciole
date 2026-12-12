@@ -192,11 +192,15 @@ namespace luciole::transfer {
       work.check();
       source.metadata = work.expected(source.metadata);
       requireUnchanged(source.metadata, info(source.parent.get(), source.name));
-      const bool sameFolder = sameIdentity(statFd(source.parent.get()), statFd(destination));
+      const auto folder = statFd(destination);
+      const bool sameFolder = sameIdentity(statFd(source.parent.get()), folder);
       if (sameFolder
           && action == TransferAction::Move
           && (!work.exactTarget || work.exactTarget->basename() == source.location.basename())) {
         return {sameFolder, true};
+      }
+      if (action != TransferAction::Copy && work.writeback.classify(destination, folder.st_dev).rclone) {
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.staging.rclone-copy-only"));
       }
       if (S_ISDIR(source.metadata.st_mode) && hasAncestor(destination, source.metadata)) {
         throwFileError(FileErrorKind::WouldRecurse, i18n::tr("transfer.staging.into-itself"));
@@ -290,6 +294,44 @@ namespace luciole::transfer {
       return NativeMove::Retry;
     }
 
+    // rclone rejects flagged renames. Never fall back to an ordinary rename or clean up a public name.
+    // Only a collision before the first creation can return to conflict resolution.
+    std::optional<TransferResult>
+    copyToRclone(const Node& node, int destination, const std::string& target, Writeback::Volume& volume, Work& work) {
+      const auto& source = node.source;
+      const auto& binding = *node.destination;
+      TransferResult result{source.location};
+      const auto path = binding.location.child(target);
+      bool published = false;
+      work.metadataIncomplete = false;
+      try {
+        const PacingScope pacing(work, volume);
+        const auto tree = copyTree(source.parent.get(), source.name, destination, target, work, 0, &published);
+        requireUnchanged(source.metadata, tree.metadata);
+        verifyTree(source.parent.get(), tree, work);
+        validateBindings(source, binding);
+        result.outcome = TransferOutcome::Copied;
+        if (work.metadataIncomplete) {
+          result.error = FileError{FileErrorKind::Unsupported, i18n::tr("transfer.staging.xattrs-unsupported")};
+        }
+      } catch (const std::exception&) {
+        auto error = currentFileError();
+        if (!published) {
+          if (error.kind == FileErrorKind::Exists) {
+            return std::nullopt;
+          }
+          throw;
+        }
+        result.outcome = TransferOutcome::Partial;
+        error.message = i18n::tr("transfer.staging.rclone-partial", "path", path.uri(), "error", error.message);
+        result.error = std::move(error);
+      }
+      result.destination = path;
+      // Even a mixed merge must not offer Undo for only the staged part of the job.
+      work.operationHistory = nullptr;
+      return result;
+    }
+
     TransferResult transferItem(Node& node, int destination, TransferAction action, Work& work) {
       auto& source = node.source;
       const auto& binding = *node.destination;
@@ -334,6 +376,19 @@ namespace luciole::transfer {
           }
           volume = &work.writeback.observe(destination, binding.metadata.st_dev);
           validateBindings(source, binding);
+          if (volume->rclone) {
+            if (replace) {
+              return {
+                  source.location, Failed,
+                  FileError{FileErrorKind::Unsupported, i18n::tr("transfer.staging.rclone-replace")}
+              };
+            }
+            if (auto copied = copyToRclone(node, destination, target, *volume, work)) {
+              return std::move(*copied);
+            }
+            forcePrompt = true;
+            continue;
+          }
           if (work.operationHistory) {
             work.operationHistory->beforeTransfer(source.location, binding.location.child(target));
           }
@@ -772,19 +827,24 @@ namespace luciole::transfer {
     }
   }
 
-  PacingScope::PacingScope(Work& work, Stage& stage, Writeback::Volume& volume)
-      : m_work(work), m_stage(stage), m_previousPaceLimit(std::exchange(work.paceLimit, volume.paceLimit)),
+  PacingScope::PacingScope(Work& work, Writeback::Volume& volume)
+      : m_work(work), m_previousPaceLimit(std::exchange(work.paceLimit, volume.paceLimit)),
         m_previousRangeSyncUnsupported(std::exchange(work.rangeSyncUnsupported, &volume.rangeSyncUnsupported)),
         m_previousOps(std::exchange(work.writebackOps, &work.writeback.ops)),
-        m_previousPrepare(std::exchange(work.prepareAsyncStage, [&stage] { stage.prepareAsyncCleanup(); })) {}
+        m_previousPrepare(std::exchange(work.prepareAsyncStage, {})) {}
+
+  PacingScope::PacingScope(Work& work, Stage& stage, Writeback::Volume& volume) : PacingScope(work, volume) {
+    m_stage = &stage;
+    work.prepareAsyncStage = [&stage] { stage.prepareAsyncCleanup(); };
+  }
 
   PacingScope::~PacingScope() {
     m_work.paceLimit = m_previousPaceLimit;
     m_work.rangeSyncUnsupported = m_previousRangeSyncUnsupported;
     m_work.writebackOps = m_previousOps;
     m_work.prepareAsyncStage = std::move(m_previousPrepare);
-    if (auto pending = std::exchange(m_work.abandonedCleanup, {})) {
-      pending->attachStage(m_stage.detachForCleanup());
+    if (auto pending = std::exchange(m_work.abandonedCleanup, {}); pending && m_stage) {
+      pending->attachStage(m_stage->detachForCleanup());
     }
   }
 
