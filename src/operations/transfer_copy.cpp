@@ -201,7 +201,7 @@ namespace luciole::transfer {
 
     void copyFile(
         int from, const std::string& name, int to, const std::string& target, const struct stat& source, CopyWork& work,
-        std::vector<char>& buffer
+        std::vector<char>& buffer, bool* published = nullptr
     ) {
       if (work.nameObserver) {
         work.nameObserver(name);
@@ -209,14 +209,21 @@ namespace luciole::transfer {
       auto input = opened(::openat(from, name.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
       requireUnchanged(source, statFd(input.get()));
       auto output = opened(::openat(to, target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600));
+      if (published) {
+        *published = true;
+      }
       copyData(input.get(), output, source.st_size, work, buffer);
       requireUnchanged(source, statFd(input.get()));
-      if (statFd(output.get()).st_size != source.st_size) {
+      const auto written = statFd(output.get());
+      if (written.st_size != source.st_size) {
         throwFileError(FileErrorKind::Other, i18n::tr("transfer.copy.size-mismatch"));
       }
       preserveMetadata(input.get(), output.get(), source, work);
       if (closeOutput(output, work.writebackOps) != 0) {
         fail("transfer.copy.close-failed");
+      }
+      if (published && !sameIdentity(written, info(to, target))) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.destination-changed"));
       }
       if (work.fileObserver) {
         work.fileObserver();
@@ -257,9 +264,12 @@ namespace luciole::transfer {
       }
     }
 
-    Fd makeFolder(int to, const std::string& target) {
+    Fd makeFolder(int to, const std::string& target, bool* published = nullptr) {
       if (::mkdirat(to, target.c_str(), 0700) != 0) {
         fail("transfer.copy.mkdir-failed");
+      }
+      if (published) {
+        *published = true;
       }
       auto folder = directory(to, target);
       if (!sameMount(to, folder.get())) {
@@ -674,7 +684,10 @@ namespace luciole::transfer {
     }
   } // namespace
 
-  Tree copyTree(int from, const std::string& name, int to, const std::string& target, CopyWork& work, unsigned depth) {
+  Tree copyTree(
+      int from, const std::string& name, int to, const std::string& target, CopyWork& work, unsigned depth,
+      bool* published
+  ) {
     work.check();
     if (depth > 256) {
       throwTooDeep();
@@ -682,19 +695,25 @@ namespace luciole::transfer {
     Tree tree{.name = name, .metadata = info(from, name), .children = {}};
     const auto& source = tree.metadata;
     // Paced destinations (removable media, network mounts) keep one file in flight.
-    if (depth == 0 && S_ISDIR(source.st_mode) && work.paceLimit == 0) {
+    if (depth == 0 && S_ISDIR(source.st_mode) && work.paceLimit == 0 && !published) {
       copyInParallel(from, to, target, tree, work);
     } else if (S_ISREG(source.st_mode)) {
-      copyFile(from, name, to, target, source, work, work.buffer);
+      copyFile(from, name, to, target, source, work, work.buffer, published);
     } else if (S_ISDIR(source.st_mode)) {
       auto input = directory(from, name);
       requireUnchanged(source, statFd(input.get()));
-      auto output = makeFolder(to, target);
+      auto output = makeFolder(to, target, published);
       for (const auto& child : children(input.get())) {
-        tree.children.push_back(copyTree(input.get(), child, output.get(), child, work, depth + 1));
+        tree.children.push_back(copyTree(input.get(), child, output.get(), child, work, depth + 1, published));
       }
       finishFolder(input.get(), output.get(), source, work);
+      if (published && !sameIdentity(statFd(output.get()), info(to, target))) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.destination-changed"));
+      }
     } else if (S_ISLNK(source.st_mode)) {
+      if (published) {
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.staging.rclone-copy-only"));
+      }
       copyLink(from, name, to, target, source, work);
     } else {
       throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.copy.special-file"));

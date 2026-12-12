@@ -293,6 +293,8 @@ namespace {
     g_setenv("NF_EXEC_BINARY_FIXTURE", "1", true);
     const auto argument = Location::fromPath((f.root / "literal ' % 日本語.txt").native());
     const auto launched = f.run(*prepared, {argument}, false, "binary-open-token");
+    // A program that watches its parent must not depend on the lifetime of a launch worker.
+    TEST_CHECK(launched.at("parent") != ::getpid());
     TEST_CHECK(launched["argv"] == Json::array({hex(binary.native()), hex(*argument.nativePath())}));
     TEST_CHECK(launched["cwd"] == hex(*f.cwd.nativePath()) && launched["token"] == "binary-open-token");
     TEST_CHECK(launched["startup"].is_null() && !fs::exists(f.root / "working/CANARY"));
@@ -462,7 +464,7 @@ int main(int argc, char** argv) {
       return text ? Json(text) : Json(nullptr);
     };
     std::ofstream(g_getenv("NF_EXEC_TEST_LOG"), std::ios::app)
-        << Json{{"argv", arguments}, {"cwd", hex(fs::current_path().native())}, {"token", value("XDG_ACTIVATION_TOKEN")}, {"startup", value("DESKTOP_STARTUP_ID")}}
+        << Json{{"argv", arguments}, {"parent", ::getppid()}, {"cwd", hex(fs::current_path().native())}, {"token", value("XDG_ACTIVATION_TOKEN")}, {"startup", value("DESKTOP_STARTUP_ID")}}
                .dump()
         << '\n';
     return 0;
