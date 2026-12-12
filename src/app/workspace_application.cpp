@@ -747,10 +747,11 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
   if (host->tooltip) {
     if (!event.touch && (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)) {
       host->tooltip->resume();
+      host->surface.requestUpdateOnly();
     } else {
       host->tooltip->dismiss();
+      host->surface.requestUpdate();
     }
-    host->surface.requestUpdate();
   }
   host->pointerX = static_cast<float>(event.sx);
   host->pointerY = static_cast<float>(event.sy);
@@ -963,7 +964,7 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
   auto* raw = host.get();
   host->surface.setRenderContext(&m_renderer);
   host->surface.setAnimationManager(&m_animations);
-  host->surface.setPrepareFrameCallback([this, raw](bool, bool) { prepare(*raw); });
+  host->surface.setPrepareFrameCallback([this, raw](bool, bool layout) { prepare(*raw, layout); });
   host->surface.setUpdateCallback([] {});
   host->surface.setFrameCallbacks(
       [] { luciole::startupRendered(); },
@@ -2138,7 +2139,7 @@ void WorkspaceApplication::syncHostVisibility(Host& host) {
   }
 }
 
-void WorkspaceApplication::prepare(Host& host) {
+void WorkspaceApplication::prepare(Host& host, bool layout) {
   if (host.closed
       || !host.surface.isRunning()
       || !m_model.windows().contains(host.id)
@@ -2146,6 +2147,11 @@ void WorkspaceApplication::prepare(Host& host) {
     return;
   }
   UiPhaseScope phase(UiPhase::Layout);
+  // Pointer discovery and tooltip timers need the current scene, not a browser layout pass.
+  if (!layout && host.root) {
+    syncTooltip(host);
+    return;
+  }
   const auto window = m_model.windows().at(host.id);
   if (!window.active) {
     return;
@@ -2155,7 +2161,7 @@ void WorkspaceApplication::prepare(Host& host) {
     host.root->setAnimationManager(&m_animations);
     host.surface.setSceneRoot(host.root.get());
     host.dispatcher.setSceneRoot(host.root.get());
-    auto tooltip = std::make_unique<TooltipPresenter>([&host] { host.surface.requestUpdate(); });
+    auto tooltip = std::make_unique<TooltipPresenter>([&host] { host.surface.requestUpdateOnly(); });
     host.tooltip = tooltip.get();
     host.root->addChild(std::move(tooltip));
     auto divider = std::make_unique<InputArea>();

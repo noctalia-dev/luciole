@@ -178,7 +178,7 @@ private:
   void focusChanged(Host& host, InputArea* focused);
   static bool windowVisible(const Host& host);
   void syncHostVisibility(Host& host);
-  void prepare(Host& host);
+  void prepare(Host& host, bool layout = true);
   // Points SVG icons of a theme that follows the color scheme at the current palette; true when that changed
   // what they draw.
   bool updateIconColorScheme();
