@@ -24,6 +24,8 @@ Actions retain a JobId and revalidate it. Review/Retry route to the job's curren
 
 ## Transfers, conflicts and partial outcomes
 
+[ConflictGate](../../src/operations/conflict_gate.h) exposes only unanswered transfer and restore conflicts. Once the main thread accepts a choice, the conflict disappears from polling immediately, even if the worker has yet to resume. A rejected choice leaves the question pending.
+
 [TransferService](../../src/operations/transfer_service.h) reports per-source effects, cancellation, conflicts and retries. Native copy/publication helpers and [provider_transfer.cpp](../../src/operations/provider_transfer.cpp) implement different capability sets; do not advertise native guarantees for a provider that cannot supply them.
 
 The transfer worker pins each removable destination filesystem before staging. Published items share a checked final `syncfs()`. Replacements flush before releasing the displaced file. Provider moves to native paths flush the publication and revalidate the source before deleting it. A writeback failure makes affected publications partial and excludes them from retry and undo. The terminal flush keeps the job active and disables cancellation. Run `unshare -Urnm build-debug/tests/transfer-service-test --writeback-mounts` to exercise a move across two disposable destination filesystems with a writeback error on one.
