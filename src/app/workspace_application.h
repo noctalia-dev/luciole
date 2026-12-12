@@ -26,6 +26,7 @@ class WorkspaceApplication {
   struct Host {
     luciole::WindowId id;
     luciole::WindowSurface surface;
+    std::string pendingActivationToken;
     std::unique_ptr<Node> root;
     // The root paints the one window background behind every area, so no seam or corner shows through.
     Flex* background = nullptr;
@@ -98,8 +99,7 @@ public:
   SharedTextureCache& imageTextures();
 
   ~WorkspaceApplication();
-  void start(std::optional<luciole::Location> initial);
-  // Another launch of Luciole: one new window with a tab per location, focused with the launch's token.
+  // An initial or forwarded launch opens a tab per location and requests focus with the launch's token.
   void open(const luciole::InstanceRequest& request);
   // FileManager1 request: one new window, one tab per folder; items are selected in their parent.
   void show(const luciole::FileManagerRequest& request);

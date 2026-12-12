@@ -251,17 +251,6 @@ WorkspaceApplication::~WorkspaceApplication() {
   m_pages.clear();
 }
 
-void WorkspaceApplication::start(std::optional<luciole::Location> initial) {
-  const auto id = newWindow();
-  if (!id) {
-    throw std::runtime_error("Cannot create a Luciole window.");
-  }
-  if (!initial && restoreLastWindow(id)) {
-    return;
-  }
-  newTab(id, std::move(initial));
-}
-
 void WorkspaceApplication::open(const luciole::InstanceRequest& request) {
   const auto existing = m_defaults.singleWindow ? browsingWindow() : luciole::WindowId{0};
   if (existing && request.locations.empty()) {
@@ -301,7 +290,12 @@ void WorkspaceApplication::open(const luciole::InstanceRequest& request) {
     );
   }
   select(window, first);
-  m_connection.extension<luciole::DesktopIntegration>().activate(request.activationToken, host.surface.wlSurface());
+  if (existing) {
+    m_connection.extension<luciole::DesktopIntegration>().activate(request.activationToken, host.surface.wlSurface());
+  } else {
+    // The initial empty commit configures the toplevel. Wait for its first buffer before requesting focus.
+    host.pendingActivationToken = request.activationToken;
+  }
 }
 
 void WorkspaceApplication::show(const luciole::FileManagerRequest& request) {
@@ -973,8 +967,13 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
   host->surface.setUpdateCallback([] {});
   host->surface.setFrameCallbacks(
       [] { luciole::startupRendered(); },
-      [this] {
+      [this, raw] {
         luciole::startupFrameDone();
+        if (!raw->pendingActivationToken.empty()) {
+          m_connection.extension<luciole::DesktopIntegration>().activate(
+              std::exchange(raw->pendingActivationToken, {}), raw->surface.wlSurface()
+          );
+        }
         // Device rows follow the first frame instead of delaying it.
         if (!m_drivesStarted) {
           m_drivesStarted = true;
