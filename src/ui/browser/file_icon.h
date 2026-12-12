@@ -6,6 +6,8 @@
 #include "thumbnails/thumbnail_service.h"
 #include "ui/palette.h"
 
+#include <vector>
+
 class ImageNode;
 class RectNode;
 class Flex;
@@ -32,6 +34,10 @@ namespace luciole {
     void doInvalidateGpuResources(Renderer&) override;
 
   private:
+    void clearArtwork();
+    void updateArtwork(const std::shared_ptr<const FileIconImage>& asset, bool sameItem);
+    void layoutCheckerboard(float left, float top, float width, float height, bool visible);
+
     FileIconCache& m_cache;
     ThumbnailService* m_thumbnails = nullptr;
     std::optional<DirectoryEntry> m_thumbnailSource;
@@ -45,13 +51,18 @@ namespace luciole {
     SharedFileIcon m_sourceHandle;
     ColorSpec m_foreground = colorSpecFromRole(ColorRole::OnSurface);
     RectNode* m_shadow = nullptr;
+    RectNode* m_checkerboard = nullptr;
+    std::vector<RectNode*> m_checkerSquares;
     ImageNode* m_image = nullptr;
     Flex* m_linkEmblem = nullptr;
     Flex* m_readOnlyEmblem = nullptr;
     Glyph* m_linkGlyph = nullptr;
     Glyph* m_readOnlyGlyph = nullptr;
     SharedTextureCache::Lease m_texture;
+    SharedTextureCache::Lease m_pendingTexture;
     std::shared_ptr<const LoadedImageFile> m_requestedPixels;
+    bool m_requestedCheckerboard = false;
+    bool m_textureCheckerboard = false;
     bool m_textureSymbolic = false;
     bool m_newItem = true;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
