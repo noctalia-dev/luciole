@@ -28,7 +28,7 @@ namespace {
              "XDG_VIDEOS_DIR=\"$HOME/Missing videos\"\nXDG_PUBLICSHARE_DIR=\"$HOME\"\n"
              "XDG_TEMPLATES_DIR=\"$HOME/Templates\"\nXDG_DOWNLOAD_DIR=\""
           << (root / "outside downloads").native()
-          << "\"\n";
+          << "\"\nXDG_PROJECTS_DIR=\"$HOME/Projects\"\n";
     }
     ~Fixture() { fs::remove_all(root); }
     luciole::Location location(const std::string& name) const {
@@ -220,8 +220,13 @@ namespace {
     pump.ready(service);
     TEST_CHECK(!service.contains(stale.location) && !fs::exists(sharedPath));
     const auto& places = service.userPlaces();
+#if GLIB_CHECK_VERSION(2, 90, 0)
+    constexpr std::size_t expectedPlaces = 8;
+#else
+    constexpr std::size_t expectedPlaces = 7;
+#endif
     TEST_CHECK(
-        places.size() == 7
+        places.size() == expectedPlaces
         && places.front().bookmark.label == "Home"
         && places.back().bookmark.location == luciole::Location::trash()
     );
@@ -230,6 +235,16 @@ namespace {
     TEST_CHECK(std::ranges::any_of(places, [&](const auto& p) {
       return p.bookmark.label == "Downloads" && p.bookmark.location == fixture.location("outside downloads");
     }));
+#if GLIB_CHECK_VERSION(2, 90, 0)
+    const auto projects =
+        std::ranges::find(places, std::string("Projects"), [](const auto& p) { return p.bookmark.label; });
+    TEST_CHECK(projects != places.end() && projects->bookmark.location == fixture.location("home/Projects"));
+    const auto videos =
+        std::ranges::find(places, std::string("Videos"), [](const auto& p) { return p.bookmark.label; });
+    const auto templates =
+        std::ranges::find(places, std::string("Templates"), [](const auto& p) { return p.bookmark.label; });
+    TEST_CHECK(videos != places.end() && templates != places.end() && videos < projects && projects < templates);
+#endif
     TEST_CHECK(service.bookmarks().size() == places.size());
     const auto home = places.front().bookmark;
     const auto downloads =
