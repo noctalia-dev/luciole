@@ -523,6 +523,8 @@ void luciole::PlacesSidebar::showSeparatorIndicator(std::optional<std::size_t> t
 void luciole::PlacesSidebar::addRow(
     const Bookmark& bookmark, const std::string& glyph, std::optional<std::size_t> index
 ) {
+  auto palette = Button::defaultPalette(ButtonVariant::Ghost);
+  palette.pressed = palette.selected.value_or(palette.hover);
   auto button = ui::button(
       {.text = bookmark.label,
        .glyph = glyph,
@@ -530,6 +532,7 @@ void luciole::PlacesSidebar::addRow(
        .controlHeight = luciole::kSideListRowHeight,
        .contentAlign = ButtonContentAlign::Start,
        .variant = ButtonVariant::Ghost,
+       .customPalette = palette,
        .paddingH = luciole::kSideListRowPaddingH,
        .gap = luciole::kSideListRowGap,
        .onClick = [this, location = bookmark.location] {
