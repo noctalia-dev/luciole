@@ -2147,7 +2147,7 @@ void WorkspaceApplication::prepare(Host& host, bool layout) {
     return;
   }
   UiPhaseScope phase(UiPhase::Layout);
-  // Pointer discovery and tooltip timers need the current scene, not a browser layout pass.
+  // Pointer motion and tooltip timers only resync the tooltip; hover changes that affect layout request it themselves.
   if (!layout && host.root) {
     syncTooltip(host);
     return;
