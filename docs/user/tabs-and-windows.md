@@ -47,7 +47,7 @@ With **Single Window** on, or with only one tab, the drop stays in the tab bar. 
 
 The empty part of the tab bar acts as the window's title bar: drag to move the window, double-click to maximize or restore it, right-click for the compositor's window menu. Some compositors offer no menu.
 
-When Luciole draws its own title bar, as it always does on GNOME or with `use_ssd` off, drag the window's edges or corners to resize it. The pointer turns into a resize arrow over them.
+When Luciole draws its own title bar, as it always does on GNOME or with **Settings → Appearance → Use System Title Bar and Borders** off, drag the window's edges or corners to resize it. The pointer turns into a resize arrow over them.
 
 ## Keep everything in one window
 
