@@ -186,7 +186,13 @@ void LocationBarController::buildCompletion(Node& toolbar) {
   auto completion = std::make_unique<ContextMenuControl>();
   m_completionControl = completion.get();
   completion->setOnActivate([this](const ContextMenuControlEntry& entry) {
-    acceptCompletion(static_cast<std::size_t>(entry.id), false);
+    // The previous list can still be visible while a new request or layout is pending.
+    if (!m_completionDirty
+        && !m_completionText.empty()
+        && !m_location->composing()
+        && m_completionContext == m_page.locationBrowser().contextSerial()) {
+      acceptCompletion(static_cast<std::size_t>(entry.id), true);
+    }
   });
   auto completionFrame = ui::column(
       {.out = &m_completionFrame,
@@ -217,6 +223,10 @@ bool LocationBarController::breadcrumbsContain(float x, float y) const {
   return m_breadcrumbScroll->visible() && m_breadcrumbScroll->containsScenePoint(x, y);
 }
 
+bool LocationBarController::completionsContain(float x, float y) const {
+  return m_completionFrame && m_completionFrame->visible() && m_completionFrame->containsScenePoint(x, y);
+}
+
 bool LocationBarController::completeOnTab(std::uint32_t modifiers) {
   return m_editingLocation
       && m_location != nullptr
@@ -232,11 +242,7 @@ void LocationBarController::pointer(const PointerEvent& event, float x, float y)
               && (std::abs(x - m_blankLocationClick->x) > 6.0F || std::abs(y - m_blankLocationClick->y) > 6.0F)))) {
     m_blankLocationClick.reset();
   }
-  if (event.type == PointerEvent::Type::Button
-      && event.pressed
-      && m_editingLocation
-      && m_completionFrame
-      && !m_completionFrame->containsScenePoint(x, y)) {
+  if (event.type == PointerEvent::Type::Button && event.pressed && m_editingLocation && !completionsContain(x, y)) {
     clearCompletions();
   }
 }
@@ -677,7 +683,10 @@ void LocationBarController::layoutCompletions(Renderer& renderer) {
       std::clamp(anchor.x, 8.0F, std::max(8.0F, static_cast<float>(m_page.surface().width()) - width - 8.0F)),
       anchor.y + anchor.height + 4.0F, x, y
   );
-  m_completionControl->setMenuWidth(width);
+  // Setting the width rebuilds the rows, which would lose the pressed row before release.
+  if (m_completionControl->width() != width) {
+    m_completionControl->setMenuWidth(width);
+  }
   m_completionFrame->arrange(renderer, {x, y, width, m_completionControl->preferredHeight()});
 }
 

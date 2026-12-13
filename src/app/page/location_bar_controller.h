@@ -53,6 +53,7 @@ public:
   std::span<const std::pair<luciole::Location, Button*>> breadcrumbs() const;
   // True while the breadcrumbs are shown and contain the scene point.
   bool breadcrumbsContain(float x, float y) const;
+  bool completionsContain(float x, float y) const;
 
   void beginLocationEdit();
   void endLocationEdit(bool focusFiles);

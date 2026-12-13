@@ -714,6 +714,9 @@ void BrowserPage::focusChanged(InputArea* focused) {
 }
 
 bool BrowserPage::completeLocationOnTab(std::uint32_t modifiers) { return m_locationBar.completeOnTab(modifiers); }
+bool BrowserPage::locationSuggestionsContain(float x, float y) const {
+  return !overlay() && m_locationBar.completionsContain(x, y);
+}
 bool BrowserPage::inlineRenameTab(bool reverse) { return m_renameController.tabKey(reverse); }
 void BrowserPage::commitInlineRename() { m_renameController.commitOrCancelInline(); }
 bool BrowserPage::sidebarKey(const KeyboardEvent& event) { return m_sidebar.key(event); }
@@ -1118,6 +1121,10 @@ void BrowserPage::pointer(const PointerEvent& event) {
     } else if (std::erase(m_swallowedInlineButtons, event.button) > 0) {
       return;
     }
+  }
+  if (page && locationSuggestionsContain(x, y) && !m_dragDrop.dragging()) {
+    pointerOverlay(*input, event, x, y);
+    return;
   }
   if (page && sidebarOverlays(x, y) && !m_dragDrop.dragging()) {
     if (event.type == PointerEvent::Type::Button && event.pressed && event.button == BTN_MIDDLE && m_workspaceRequest) {

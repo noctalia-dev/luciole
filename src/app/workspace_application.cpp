@@ -801,7 +801,8 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
     return;
   }
   const auto x = static_cast<float>(event.sx), y = static_cast<float>(event.sy);
-  if (active.sidebarOverlays(x, y)) {
+  // The active toolbar's suggestions can cover the other pane or the split divider.
+  if (active.sidebarOverlays(x, y) || active.locationSuggestionsContain(x, y)) {
     cancelTabHoverScroll(*host);
     host->pointerPage = window.active;
     active.pointer(event);
