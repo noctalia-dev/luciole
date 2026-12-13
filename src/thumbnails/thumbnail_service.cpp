@@ -148,12 +148,16 @@ namespace {
               location.uri(), side, static_cast<std::uint64_t>(before.st_mtim.tv_sec),
               static_cast<std::uint64_t>(before.st_size), sourceStamp, purpose == ThumbnailPurpose::Thumbnail
           )) {
-        const bool oldVideo = mime.starts_with("video/")
+        // Video thumbnails from other applications are usually sampled frames. Accepting one would hide the
+        // embedded cover Luciole prefers, so only reuse Luciole's own current video thumbnail and regenerate
+        // (overwriting the shared entry) otherwise.
+        const bool video = mime.starts_with("video/");
+        const bool ownVideo = video
             && cached->text.contains("Software")
             && cached->text.at("Software") == "Luciole"
-            && (!cached->text.contains("X-Luciole::VideoVersion")
-                || cached->text.at("X-Luciole::VideoVersion") != kVideoThumbnailVersion);
-        if (!oldVideo) {
+            && cached->text.contains("X-Luciole::VideoVersion")
+            && cached->text.at("X-Luciole::VideoVersion") == kVideoThumbnailVersion;
+        if (!video || ownVideo) {
           struct stat after{};
           if (::fstat(file.get(), &after) == 0 && stamp(after) == sourceStamp && !g_cancellable_is_cancelled(cancel)) {
             result.image.pixels = std::make_shared<const LoadedImageFile>(std::move(cached->image));
