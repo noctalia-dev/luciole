@@ -1413,8 +1413,7 @@ namespace {
     visible.reset();
     overscan.clear();
     thumbnails.endFrame();
-    pump.drain();
-    TEST_CHECK(thumbnails.queuedJobs() == 0 && thumbnails.activeJobs() == 0);
+    pump.until([&] { return thumbnails.queuedJobs() == 0 && thumbnails.activeJobs() == 0; });
     const auto uncached = fixture.root / "uncached.png";
     write(uncached, png(picture()));
     entry = source(uncached, pump);
