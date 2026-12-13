@@ -143,6 +143,7 @@ void ArchiveController::extractHere(std::vector<luciole::Location> archives) {
 }
 
 void ArchiveController::browse(const luciole::Location& archive) {
+  m_reentry.reset();
   close();
   m_retiredBrowsers.reserve(m_retiredBrowsers.size() + m_frames.size());
   for (const auto& frame : m_frames | std::views::drop(1)) {
@@ -479,6 +480,8 @@ void ArchiveController::close() {
   m_page.focusFileList();
   auto* view = std::exchange(m_view, nullptr);
   auto removed = m_page.sceneRoot().removeChild(view);
+  // Refreshes the toolbar, whose Forward button can now reopen the archive.
+  m_page.requestSync();
   m_page.surface().requestLayout();
 }
 
@@ -562,6 +565,32 @@ void ArchiveController::sync() {
   }
 }
 
+void ArchiveController::navigateHistory(bool back) {
+  if (!m_view || m_view->navigateHistory(back) || !back) {
+    return;
+  }
+  if (m_frames.size() > 1) {
+    visit(m_frames.size() - 2);
+  } else {
+    m_reentry = Reentry{m_frames.front().source, m_view->position(), m_page.browser().contextSerial()};
+    deferClose();
+  }
+}
+
+bool ArchiveController::canReenter() const {
+  return !m_view && m_reentry && m_reentry->context == m_page.browser().contextSerial();
+}
+
+void ArchiveController::reenter() {
+  if (!canReenter()) {
+    return;
+  }
+  auto reentry = std::move(*m_reentry);
+  browse(reentry.source);
+  m_frames.back().position = std::move(reentry.position);
+  m_restorePosition = true;
+}
+
 bool ArchiveController::key(const KeyboardEvent& event) {
   if (!m_view) {
     return false;
@@ -570,9 +599,9 @@ bool ArchiveController::key(const KeyboardEvent& event) {
     if (!event.repeat && luciole::keybindMatches(luciole::KeybindCommand::Cancel, event.sym, event.modifiers)) {
       deferClose();
     } else if (!event.repeat && luciole::keybindMatches(luciole::KeybindCommand::Back, event.sym, event.modifiers)) {
-      if (m_frames.size() > 1) {
-        visit(m_frames.size() - 2);
-      }
+      navigateHistory(true);
+    } else if (!event.repeat && luciole::keybindMatches(luciole::KeybindCommand::Forward, event.sym, event.modifiers)) {
+      navigateHistory(false);
     } else if (
         !event.repeat && luciole::keybindMatches(luciole::KeybindCommand::FocusNext, event.sym, event.modifiers)
     ) {

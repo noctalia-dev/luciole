@@ -108,6 +108,39 @@ void luciole::PlacesSidebar::releaseLocation(const Location& root) {
   }
 }
 
+void luciole::PlacesSidebar::setPollingActive(bool active) {
+  m_pollingActive = active;
+  if (m_tree) {
+    m_tree->setPollingActive(active);
+  }
+}
+
+void luciole::PlacesSidebar::setUpdatesDeferred(bool deferred) {
+  m_updatesDeferred = deferred;
+  if (m_tree) {
+    m_tree->setUpdatesDeferred(deferred);
+  }
+}
+
+bool luciole::PlacesSidebar::hasUnmonitoredNative() const {
+  return m_tree != nullptr && m_tree->hasUnmonitoredNative();
+}
+
+void luciole::PlacesSidebar::notifyLocationsChanged(
+    const std::function<LocationImpact(const Location&, const DirectorySession&)>& impact, bool visible,
+    bool metadataOnly, bool includeMonitored
+) {
+  if (m_tree) {
+    m_tree->notifyLocationsChanged(impact, visible, metadataOnly, includeMonitored);
+  }
+}
+
+void luciole::PlacesSidebar::refreshIfStale() {
+  if (m_tree) {
+    m_tree->refreshIfStale();
+  }
+}
+
 void luciole::PlacesSidebar::setOpenCallback(std::function<void(const Location&)> callback) {
   m_open = std::move(callback);
 }
@@ -490,6 +523,8 @@ void luciole::PlacesSidebar::showSeparatorIndicator(std::optional<std::size_t> t
 void luciole::PlacesSidebar::addRow(
     const Bookmark& bookmark, const std::string& glyph, std::optional<std::size_t> index
 ) {
+  auto palette = Button::defaultPalette(ButtonVariant::Ghost);
+  palette.pressed = palette.selected.value_or(palette.hover);
   auto button = ui::button(
       {.text = bookmark.label,
        .glyph = glyph,
@@ -497,6 +532,7 @@ void luciole::PlacesSidebar::addRow(
        .controlHeight = luciole::kSideListRowHeight,
        .contentAlign = ButtonContentAlign::Start,
        .variant = ButtonVariant::Ghost,
+       .customPalette = palette,
        .paddingH = luciole::kSideListRowPaddingH,
        .gap = luciole::kSideListRowGap,
        .onClick = [this, location = bookmark.location] {
@@ -649,6 +685,8 @@ void luciole::PlacesSidebar::rebuild() {
           m_changed();
         }
       };
+      tree->setPollingActive(m_pollingActive);
+      tree->setUpdatesDeferred(m_updatesDeferred);
       addChild(std::move(tree));
     }
     // Explicit expansion can activate an idle system automount through DirectorySession.

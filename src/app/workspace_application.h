@@ -26,6 +26,7 @@ class WorkspaceApplication {
   struct Host {
     luciole::WindowId id;
     luciole::WindowSurface surface;
+    std::string pendingActivationToken;
     std::unique_ptr<Node> root;
     // The root paints the one window background behind every area, so no seam or corner shows through.
     Flex* background = nullptr;
@@ -75,6 +76,7 @@ class WorkspaceApplication {
     // The xdg_toplevel resize edges under the pointer while it rests on the window's resize border, 0 elsewhere.
     std::uint32_t resizeEdges = 0;
     bool tabDrag = false, resizing = false, closed = false;
+    bool visibleOnOutput = true;
     bool decorated = false;
     bool stripVisible = true;
     bool tabsHidden = false;
@@ -99,8 +101,7 @@ public:
   SharedTextureCache& imageTextures();
 
   ~WorkspaceApplication();
-  void start(std::optional<luciole::Location> initial);
-  // Another launch of Luciole: one new window with a tab per location, focused with the launch's token.
+  // An initial or forwarded launch opens a tab per location and requests focus with the launch's token.
   void open(const luciole::InstanceRequest& request);
   // FileManager1 request: one new window, one tab per folder; items are selected in their parent.
   void show(const luciole::FileManagerRequest& request);
@@ -180,7 +181,9 @@ private:
   void syncTooltip(Host& host);
   // The window dispatcher's focus moved: the pages hear it and the pane that holds it becomes the active one.
   void focusChanged(Host& host, InputArea* focused);
-  void prepare(Host& host);
+  static bool windowVisible(const Host& host);
+  void syncHostVisibility(Host& host);
+  void prepare(Host& host, bool layout = true);
   // Points SVG icons of a theme that follows the color scheme at the current palette; true when that changed
   // what they draw.
   bool updateIconColorScheme();

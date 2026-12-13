@@ -63,7 +63,7 @@ The **Items** column shows how many items each folder directly holds, counting w
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
 
-Files show icons based on their names while details and thumbnails load, including video icons for recognized video filenames. Files without a recognized type show a generic file icon. The icon can change when Luciole reads the actual file type; theme artwork also loads asynchronously.
+Files show icons based on their names while details and thumbnails load, including video icons for recognized video filenames. Files without a recognized type show a generic file icon. The icon can change when Luciole reads the actual file type; theme artwork also loads asynchronously. In large folders, already displayed icons and thumbnails stay visible while unchanged entries' details reload.
 
 ## Select items
 
@@ -98,7 +98,7 @@ File dates default to ISO 24-hour (`2026-12-03 19:34`). **Settings → Views →
 
 ## Show custom folder icons
 
-Luciole shows the icon set by a folder's `metadata::custom-icon-name` or `metadata::custom-icon` attribute (an image's `file://` URI), or by the `Icon=` key in its `.directory` file (a themed icon name or an absolute image path). Changes appear after the next listing, for example `F5`. Local NTFS volumes mounted with `ntfs-3g` support these custom icons too. Network filesystems keep plain icons.
+Luciole shows the icon set by a folder's `metadata::custom-icon-name` or `metadata::custom-icon` attribute (an image's `file://` URI), or by the `Icon=` key in its `.directory` file (a themed icon name or an absolute image path). Icons changed through Properties update open views immediately; external changes to `.directory` or attributes appear after the next listing, for example `F5`. Local NTFS volumes mounted with `ntfs-3g` support these custom icons too. Network filesystems keep plain icons.
 
 Links show their target's icon with a link emblem.
 

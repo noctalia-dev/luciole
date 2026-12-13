@@ -252,17 +252,6 @@ WorkspaceApplication::~WorkspaceApplication() {
   m_pages.clear();
 }
 
-void WorkspaceApplication::start(std::optional<luciole::Location> initial) {
-  const auto id = newWindow();
-  if (!id) {
-    throw std::runtime_error("Cannot create a Luciole window.");
-  }
-  if (!initial && restoreLastWindow(id)) {
-    return;
-  }
-  newTab(id, std::move(initial));
-}
-
 void WorkspaceApplication::open(const luciole::InstanceRequest& request) {
   const auto existing = m_defaults.singleWindow ? browsingWindow() : luciole::WindowId{0};
   if (existing && request.locations.empty()) {
@@ -302,7 +291,12 @@ void WorkspaceApplication::open(const luciole::InstanceRequest& request) {
     );
   }
   select(window, first);
-  m_connection.extension<luciole::DesktopIntegration>().activate(request.activationToken, host.surface.wlSurface());
+  if (existing) {
+    m_connection.extension<luciole::DesktopIntegration>().activate(request.activationToken, host.surface.wlSurface());
+  } else {
+    // The initial empty commit configures the toplevel. Wait for its first buffer before requesting focus.
+    host.pendingActivationToken = request.activationToken;
+  }
 }
 
 void WorkspaceApplication::show(const luciole::FileManagerRequest& request) {
@@ -754,10 +748,11 @@ void WorkspaceApplication::pointer(const PointerEvent& event) {
   if (host->tooltip) {
     if (!event.touch && (event.type == PointerEvent::Type::Enter || event.type == PointerEvent::Type::Motion)) {
       host->tooltip->resume();
+      host->surface.requestUpdateOnly();
     } else {
       host->tooltip->dismiss();
+      host->surface.requestUpdate();
     }
-    host->surface.requestUpdate();
   }
   host->pointerX = static_cast<float>(event.sx);
   host->pointerY = static_cast<float>(event.sy);
@@ -975,12 +970,17 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
   auto* raw = host.get();
   host->surface.setRenderContext(&m_renderer);
   host->surface.setAnimationManager(&m_animations);
-  host->surface.setPrepareFrameCallback([this, raw](bool, bool) { prepare(*raw); });
+  host->surface.setPrepareFrameCallback([this, raw](bool, bool layout) { prepare(*raw, layout); });
   host->surface.setUpdateCallback([] {});
   host->surface.setFrameCallbacks(
       [] { luciole::startupRendered(); },
-      [this] {
+      [this, raw] {
         luciole::startupFrameDone();
+        if (!raw->pendingActivationToken.empty()) {
+          m_connection.extension<luciole::DesktopIntegration>().activate(
+              std::exchange(raw->pendingActivationToken, {}), raw->surface.wlSurface()
+          );
+        }
         // Device rows follow the first frame instead of delaying it.
         if (!m_drivesStarted) {
           m_drivesStarted = true;
@@ -1000,7 +1000,12 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
         page->configurationChanged();
       }
     }
+    syncHostVisibility(*raw);
     raw->surface.requestLayout();
+  });
+  host->surface.setOutputChangedCallback([this, raw](wl_output* output) {
+    raw->visibleOnOutput = output != nullptr;
+    syncHostVisibility(*raw);
   });
   host->dispatcher.setCursorShapeCallback([this, raw](auto serial, auto shape) {
     // The resize border shows its cursor over whatever control lies under it.
@@ -1274,6 +1279,9 @@ void WorkspaceApplication::execute(
     }
     break;
   }
+  case WorkspaceCommand::CloseWindow:
+    host.surface.close();
+    return;
   case WorkspaceCommand::Detach:
   case WorkspaceCommand::MoveWindow: {
     luciole::WindowId destinationWindow = 0;
@@ -2148,7 +2156,24 @@ void WorkspaceApplication::focusChanged(Host& host, InputArea* focused) {
   }
 }
 
-void WorkspaceApplication::prepare(Host& host) {
+bool WorkspaceApplication::windowVisible(const Host& host) {
+  return !host.closed && host.surface.isRunning() && !host.surface.suspended() && host.visibleOnOutput;
+}
+
+void WorkspaceApplication::syncHostVisibility(Host& host) {
+  const bool visible = windowVisible(host);
+  const auto window = m_model.windows().find(host.id);
+  auto* page =
+      window != m_model.windows().end() && window->second.active ? m_pages.at(window->second.active).get() : nullptr;
+  for (auto tab : host.mounted) {
+    m_pages.at(tab)->windowVisibilityChanged(visible);
+  }
+  if (page && !std::ranges::contains(host.mounted, window->second.active)) {
+    page->windowVisibilityChanged(visible);
+  }
+}
+
+void WorkspaceApplication::prepare(Host& host, bool layout) {
   if (host.closed
       || !host.surface.isRunning()
       || !m_model.windows().contains(host.id)
@@ -2156,6 +2181,11 @@ void WorkspaceApplication::prepare(Host& host) {
     return;
   }
   UiPhaseScope phase(UiPhase::Layout);
+  // Pointer motion and tooltip timers only resync the tooltip; hover changes that affect layout request it themselves.
+  if (!layout && host.root) {
+    syncTooltip(host);
+    return;
+  }
   const auto window = m_model.windows().at(host.id);
   if (!window.active) {
     return;
@@ -2165,7 +2195,7 @@ void WorkspaceApplication::prepare(Host& host) {
     host.root->setAnimationManager(&m_animations);
     host.surface.setSceneRoot(host.root.get());
     host.dispatcher.setSceneRoot(host.root.get());
-    auto tooltip = std::make_unique<TooltipPresenter>([&host] { host.surface.requestUpdate(); });
+    auto tooltip = std::make_unique<TooltipPresenter>([&host] { host.surface.requestUpdateOnly(); });
     host.tooltip = tooltip.get();
     host.root->addChild(std::move(tooltip));
     auto divider = std::make_unique<InputArea>();
@@ -2284,6 +2314,7 @@ void WorkspaceApplication::prepare(Host& host) {
     page.root()->setParticipatesInLayout(false);
     page.root()->setZIndex(tab == window.active ? 10 : 0);
   }
+  syncHostVisibility(host);
   const bool dragging = std::ranges::any_of(host.mounted, [this](auto tab) { return m_pages.at(tab)->dragging(); });
   for (const auto& [tab, button] : host.buttons) {
     const bool selected =

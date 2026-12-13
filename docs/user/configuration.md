@@ -85,6 +85,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `show_close_buttons` | `true` | Show close buttons on tabs, dialogs, panes, the preview and archives. Window controls, `Escape` and Close/Cancel still work when hidden |
 | `show_sidebar_button` | `true` | Show the sidebar button in the toolbar; the main menu and its shortcut still toggle the sidebar |
 | `show_parent_button` | `true` | Show the parent folder button in the toolbar; `Alt+Up` and the breadcrumbs still go up |
+| `show_search_field` | `true` | Keep the search/filter field visible in the toolbar; when hidden, `Ctrl+F`, Search Files and direct typing still reveal it while active |
 | `show_new_folder_button` | `true` | Show the New Folder button in the toolbar; file pickers always show it, and `Ctrl+Shift+N` and the folder background menu still create folders |
 | `show_sort_button` | `true` | Show the sort button in the toolbar; the main menu and the folder background menu still sort |
 | `show_view_switch` | `true` | Show the Grid/List/Columns switch in the toolbar; the main menu and `Ctrl+1`/`2`/`3` still switch views |
@@ -170,7 +171,7 @@ Name accepts `0` for automatic sizing or an integer from `160` through `16384`. 
 
 `"local"` skips network shares and FUSE mounts without a local disk, such as rclone, sshfs and gocryptfs. To get thumbnails on mounted shares such as `/mnt/media`, choose **Settings → Thumbnails → Show Thumbnails → All Locations**. Locations without a filesystem path stay cache-only; Luciole never downloads whole remote files for thumbnails.
 
-The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. A video with an embedded cover image, such as one downloaded with `yt-dlp --embed-thumbnail`, shows that cover instead of a frame from the video. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
+The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. A video with an embedded cover image, such as one downloaded with `yt-dlp --embed-thumbnail`, shows that cover instead of a frame from the video. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Transparent areas in file thumbnails show a checkerboard. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
 
 ## Language
 

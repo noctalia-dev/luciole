@@ -26,6 +26,8 @@ Preserve PrepareFrame → Update → Layout → Render.
 
 Callbacks schedule the required phase. They do not synchronously rebuild a scene from an arbitrary worker or input callback. Virtual cells release work when hidden, retired or rebound; bounded pooling must not retain every file in a large directory.
 
+Pointer motion and tooltip timers request update-only preparation; full scene layout runs only when requested. Tooltip synchronization still discovers targets and processes timers and metadata, but skips layout when the visible tooltip's content, bounds and rendering metrics are unchanged and its layout is clean.
+
 Properties swaps its editor ScrollView for a virtualized permission-results list inside an application-owned body. When measuring the popup's natural height, that body measures the editor even while results are visible: the virtual list itself has no natural height. Ordinary flex arrangement gives the visible list the remaining space above the summary and actions, and the shared dialog cap keeps it within the window. Remeasuring at the current width preserves this behavior through resizing without a fixed minimum height or nested scrolling.
 
 [Nautilus's Properties implementation](https://github.com/GNOME/nautilus/blob/main/src/nautilus-properties.c) likewise measures natural height at the dialog width before updating its size. This is a source comparison of sizing, not a live application check or a matching results workflow. Luciole's editor and results share their height deliberately.
@@ -66,7 +68,11 @@ Video generation first probes duration, the main video codec and the file's embe
 
 [FileIcon](../../src/ui/browser/file_icon.h) holds shared-library prepared-image leases. Immutable RGBA and source/revision/size identities enter [SharedTextureCache](../../lib/render/core/shared_texture_cache.h). Dispatch owns GPU upload and switching; identical prepared requests share residency within an EGL group. Do not reinstate per-cell texture uploads or a second Luciole GPU cache.
 
+The thumbnail worker checks alpha once when it decodes a browser thumbnail or reads one from cache. Only browser thumbnails use `FileIconImage::hasTransparency`. Preview requests skip this scan. Transparent cells share one checkerboard texture per palette and clip it to the fitted image bounds. The backdrop follows the active texture until its replacement and any required checkerboard are ready.
+
 Layout requests physical pixels, including display scale. Grid thumbnails cannot replace the larger preview request. Keep an already ready image visible until a higher-resolution replacement uploads, preserve aspect ratio, and retain source dimensions separately from decoded/output dimensions. Source revisions must invalidate same-size edits without flushing unrelated images.
+
+Large directory catalogue placeholders report names and kinds before their detailed facts are available. A still-bound row with the same ID, location and kind keeps its last resolved icon and live thumbnail lease across a pending publication; it does not request a new thumbnail using the old facts. Cache synchronization treats pending revisions as unknown, while confirmed kind or revision changes still retire cached images. These rules retain presentation only: selection and file operations continue to use the current model and its metadata readiness.
 
 Preview and Properties share [asynchronous metadata](../../src/thumbnails/preview_metadata.h). The preview presents essential content facts; Properties can expose technical and permission information. Selecting a single folder starts the shared [folder totals service](../../src/fs/folder_totals.h) once for that selection: the preview shows its size and its file and folder counts, a new selection supersedes the running walk, and a running walk never marks the page busy. Properties keeps the explicit inspection card with its Stop button and detailed partial-result notes.
 

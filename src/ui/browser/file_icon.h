@@ -32,11 +32,20 @@ namespace luciole {
     void doInvalidateGpuResources(Renderer&) override;
 
   private:
+    void clearArtwork();
+    void clearCheckerboard();
+    void updateCheckerboard();
+    SharedTextureCache::Lease
+    acquireTexture(const PreparedTextureRequest& request, const std::shared_ptr<const LoadedImageFile>& pixels);
+    void updateArtwork(const std::shared_ptr<const FileIconImage>& asset, bool sameItem);
+    void layoutCheckerboard(float left, float top, float width, float height, bool visible);
+
     FileIconCache& m_cache;
     ThumbnailService* m_thumbnails = nullptr;
     std::optional<DirectoryEntry> m_thumbnailSource;
     std::shared_ptr<const FileIconImage> m_thumbnail;
     int m_thumbnailPixels = 0;
+    bool m_metadataPending = false;
     bool m_thumbnailVisible = true;
     float m_size;
     float m_previewHeight = 0;
@@ -44,13 +53,20 @@ namespace luciole {
     SharedFileIcon m_sourceHandle;
     ColorSpec m_foreground = colorSpecFromRole(ColorRole::OnSurface);
     RectNode* m_shadow = nullptr;
+    Node* m_checkerClip = nullptr;
+    ImageNode* m_checkerboard = nullptr;
+    SharedTextureCache::Lease m_checkerTexture;
+    std::shared_ptr<const LoadedImageFile> m_checkerPixels;
     ImageNode* m_image = nullptr;
     Flex* m_linkEmblem = nullptr;
     Flex* m_readOnlyEmblem = nullptr;
     Glyph* m_linkGlyph = nullptr;
     Glyph* m_readOnlyGlyph = nullptr;
     SharedTextureCache::Lease m_texture;
+    SharedTextureCache::Lease m_pendingTexture;
     std::shared_ptr<const LoadedImageFile> m_requestedPixels;
+    bool m_requestedCheckerboard = false;
+    bool m_textureCheckerboard = false;
     bool m_textureSymbolic = false;
     bool m_newItem = true;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
