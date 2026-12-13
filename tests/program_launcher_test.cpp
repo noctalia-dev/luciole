@@ -34,7 +34,8 @@ namespace {
     std::vector<Json> result;
     std::ifstream file(log);
     std::string line;
-    while (std::getline(file, line)) {
+    // The child may still be writing the last record. Wait for its terminating newline.
+    while (std::getline(file, line) && !file.eof()) {
       result.push_back(Json::parse(line));
     }
     return result;
