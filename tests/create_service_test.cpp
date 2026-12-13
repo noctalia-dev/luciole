@@ -3,6 +3,7 @@
 #include "fs/gio_interop.h"
 #include "operations/create_service.h"
 #include "test_check.h"
+#include "timestamp_fixture.h"
 
 #include <algorithm>
 #include <array>
@@ -683,6 +684,7 @@ namespace {
       const auto receipt = service.snapshot().receipt;
       if (scenario == 0) {
         std::ofstream(created / "keep") << "new data";
+        test::backdate(created);
       } else if (scenario == 1) {
         std::ofstream(created) << "edited data";
       } else if (scenario == 2) {
@@ -733,16 +735,15 @@ namespace {
     TEST_CHECK(fs::is_empty(fixture.root / "output"));
     pump.replay(service);
     TEST_CHECK(service.snapshot().status == S::Succeeded && contents(fixture.root / "output/created.txt") == data);
-    struct stat before{};
-    TEST_CHECK(::stat((fixture.root / "output/created.txt").c_str(), &before) == 0);
-    std::ofstream(fixture.root / "output/created.txt") << std::string(data.size(), 'x');
-    const struct timespec times[] = {before.st_atim, before.st_mtim};
-    TEST_CHECK(::utimensat(AT_FDCWD, (fixture.root / "output/created.txt").c_str(), times, 0) == 0);
+    const auto created = fixture.root / "output/created.txt";
+    const auto before = test::fileStamp(created);
+    std::ofstream(created) << std::string(data.size(), 'x');
+    test::restoreTimesAfterEdit(created, before);
     pump.replay(service);
     TEST_CHECK(
         service.snapshot().status == S::Error && service.snapshot().error->kind == luciole::FileErrorKind::Changed
     );
-    TEST_CHECK(contents(fixture.root / "output/created.txt") == std::string(data.size(), 'x'));
+    TEST_CHECK(contents(created) == std::string(data.size(), 'x'));
   }
 
   void imageHistory(Pump& pump) {

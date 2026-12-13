@@ -13,6 +13,7 @@
 #include "operations/transfer_service.h"
 #include "operations/transfer_staging.h"
 #include "test_check.h"
+#include "timestamp_fixture.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1665,11 +1666,9 @@ namespace {
         }
       } else if (scenario <= 1) {
         const auto path = scenario == 0 ? f.destination("a") : f.destination("tree/sub/inside");
-        struct stat stamp{};
-        TEST_CHECK(::stat(path.c_str(), &stamp) == 0);
+        const auto stamp = test::fileStamp(path);
         write(path, scenario == 0 ? "B" : "modified");
-        const struct timespec times[]{stamp.st_atim, stamp.st_mtim};
-        TEST_CHECK(::utimensat(AT_FDCWD, path.c_str(), times, 0) == 0);
+        test::restoreTimesAfterEdit(path, stamp);
       } else if (scenario == 2) {
         write(f.destination("tree/sub/new"), "new data");
       } else if (scenario == 3) {
@@ -2911,8 +2910,7 @@ namespace {
           TEST_CHECK(::lstat((f.root / "alias").c_str(), &original) == 0);
           if (change == 0) {
             write(f.root / "alias", "new");
-            const struct timespec times[]{original.st_atim, original.st_mtim};
-            TEST_CHECK(::utimensat(AT_FDCWD, (f.root / "alias").c_str(), times, 0) == 0);
+            test::restoreTimesAfterEdit(f.root / "alias", original);
           } else if (change == 1) {
             fs::create_hard_link(f.root / "alias", f.root / "extra");
           } else if (change == 2) {
@@ -3280,8 +3278,7 @@ namespace {
         if (change == 0) {
           const auto stamp = luciole::transfer::info(AT_FDCWD, (tree / "sub/keep").native());
           write(tree / "sub/keep", "corrupted");
-          const struct timespec times[]{stamp.st_atim, stamp.st_mtim};
-          TEST_CHECK(::utimensat(AT_FDCWD, (tree / "sub/keep").c_str(), times, 0) == 0);
+          test::restoreTimesAfterEdit(tree / "sub/keep", stamp);
         } else if (change == 1) {
           write(tree / "sub/extra", "user addition");
         } else if (change == 2) {
@@ -4026,6 +4023,7 @@ namespace {
         const auto root = f.destination("tree");
         if (change == 0) {
           write(root / "sub/keep", "user edit");
+          test::backdate(root / "sub/keep");
         } else if (change == 1) {
           write(root / "sub/extra", "user addition");
         } else if (change == 2) {
@@ -4220,11 +4218,9 @@ namespace {
       if (scenario == 0) {
         fs::create_symlink("missing", f.source("b"));
       } else if (scenario == 1) {
-        struct stat stamp{};
-        TEST_CHECK(::stat(f.destination("b").c_str(), &stamp) == 0);
+        const auto stamp = test::fileStamp(f.destination("b"));
         write(f.destination("b"), "X");
-        const struct timespec times[]{stamp.st_atim, stamp.st_mtim};
-        TEST_CHECK(::utimensat(AT_FDCWD, f.destination("b").c_str(), times, 0) == 0);
+        test::restoreTimesAfterEdit(f.destination("b"), stamp);
       } else if (scenario == 2) {
         fs::rename(f.destination("b"), f.destination("held"));
         write(f.destination("b"), "foreign");

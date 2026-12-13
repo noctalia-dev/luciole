@@ -13,6 +13,7 @@
 #include "thumbnails/thumbnail_service.h"
 #include "thumbnails/thumbnail_store.h"
 #include "thumbnails/thumbnail_worker.h"
+#include "timestamp_fixture.h"
 
 #include <algorithm>
 #include <chrono>
@@ -583,11 +584,18 @@ namespace {
     );
     const auto one = store.root() / "normal" / luciole::ThumbnailStore::filename(first);
     const auto budget = fs::file_size(one) + 32;
+    // Pruning includes other applications' thumbnails across all size classes.
+    for (const auto& entry : fs::recursive_directory_iterator(store.root())) {
+      if (entry.is_regular_file() && entry.path().extension() == ".png") {
+        test::backdate(entry.path());
+      }
+    }
     store.write(make(second, "source-two"), 128, budget, cancel.get());
     const auto two = store.root() / "normal" / luciole::ThumbnailStore::filename(second);
     TEST_CHECK(!fs::exists(one) && fs::exists(two) && fs::file_size(two) <= budget);
     // Same budget again: the size estimate must still trigger a rescan and prune when the write would exceed it.
     const auto third = luciole::Location::fromPath("/tmp/cache-three.png").uri();
+    test::backdate(two);
     store.write(make(third, "source-three"), 128, budget, cancel.get());
     const auto three = store.root() / "normal" / luciole::ThumbnailStore::filename(third);
     TEST_CHECK(!fs::exists(two) && fs::exists(three));
@@ -1306,9 +1314,9 @@ namespace {
     ++snapshot.generation;
     service.synchronizeSources(snapshot);
     TEST_CHECK(service.touch(asset, true) && service.request(entry, 128) == asset && asset->pixels);
-    const auto oldMtime = fs::last_write_time(path);
+    const auto before = test::fileStamp(path);
     write(path, alternate);
-    fs::last_write_time(path, oldMtime);
+    test::restoreTimesAfterEdit(path, before);
     auto updated = source(path, pump);
     TEST_CHECK(
         updated.size == entry.size
@@ -1361,11 +1369,11 @@ namespace {
     asset = thumbnails.request(entry, 48);
     TEST_CHECK(asset && asset->ready && asset->pixels);
     TEST_CHECK(thumbnails.prepared(entry) == asset && thumbnails.queuedJobs() == 0);
-    const auto stampBefore = fs::last_write_time(path);
+    const auto stampBefore = test::fileStamp(path);
     auto replacement = picture();
     std::ranges::fill(replacement.rgba, 255);
     write(path, png(replacement));
-    fs::last_write_time(path, stampBefore);
+    test::restoreTimesAfterEdit(path, stampBefore);
     entry = source(path, pump);
     asset = thumbnails.request(entry, 48);
     pump.until([&] { return asset->ready; });
