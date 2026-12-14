@@ -488,8 +488,15 @@ void luciole::DirectoryModel::rebuildProjection(bool resort) {
            numeric ? sortNumber(entry.id, m_snapshot.entries.known(source)) : std::nullopt}
       );
     }
+    // Sidebar roots keep their source order. Only sort their children, since equal volume labels
+    // have no URI to break a tie until the volumes are mounted.
+    auto sortable = std::ranges::subrange(items);
+    if (m_preserveRootOrder) {
+      sortable =
+          std::ranges::partition(items, [this](const SortItem& item) { return !m_treeParents.contains(item.id); });
+    }
     std::vector<std::string> tieUris(m_snapshot.entries.size());
-    std::ranges::sort(items, [this, &tieUris](const SortItem& left, const SortItem& right) {
+    std::ranges::sort(sortable, [this, &tieUris](const SortItem& left, const SortItem& right) {
       return less(left, right, tieUris);
     });
     m_sortedSources.clear();

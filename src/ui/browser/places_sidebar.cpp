@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <gio/gio.h>
+#include <span>
 #include <string>
 
 namespace {
@@ -661,6 +662,16 @@ void luciole::PlacesSidebar::rebuild() {
           m_open(location);
         }
       };
+      tree->openDrive = [this](const std::string& key) {
+        if (m_driveOpen) {
+          m_driveOpen(key);
+        }
+      };
+      tree->driveContext = [this](const std::string& key, float x, float y) {
+        if (m_driveContext) {
+          m_driveContext(key, x, y);
+        }
+      };
       tree->context = [this](const Bookmark& bookmark, float x, float y) {
         if (const auto* drive = driveAt(bookmark.location)) {
           if (m_driveContext) {
@@ -689,13 +700,9 @@ void luciole::PlacesSidebar::rebuild() {
       tree->setUpdatesDeferred(m_updatesDeferred);
       addChild(std::move(tree));
     }
-    // Explicit expansion can activate an idle system automount through DirectorySession.
-    std::vector<Drive> drives;
+    std::span<const Drive> drives;
     if (m_showDrives) {
-      std::ranges::copy_if(m_drives.drives(), std::back_inserter(drives), [this](const Drive& drive) {
-        const auto& target = drive.activation ? drive.activation : drive.root;
-        return target && !m_pins.contains(*target);
-      });
+      drives = m_drives.drives();
     }
     m_tree->setRoots(m_pins, drives, m_showRecent, m_showNetwork, m_trashFull);
     m_tree->sync(m_current, m_showHidden);

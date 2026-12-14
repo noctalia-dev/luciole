@@ -3,6 +3,7 @@
 #include "fs/drive_monitor.h"
 #include "fs/gio_interop.h"
 #include "fs/system_mounts.h"
+#include "render/scene/input_area.h"
 #include "test_check.h"
 #include "ui/browser/places_sidebar.h"
 #include "ui/controls/label.h"
@@ -16,6 +17,7 @@
 #include <print>
 #include <string>
 #include <vector>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
   namespace fs = std::filesystem;
@@ -584,16 +586,15 @@ namespace {
     TEST_CHECK(collectDriveOrder() == expectedDriveOrder);
     TEST_CHECK(sidebarLabels(sidebar) == expectedSidebarLabels);
 
-    // Tree mode reflects the newly mounted entries in the same section order.
+    // The tree keeps every drive in the same slot across mount changes.
+    const std::vector<std::string> treeLabels{"Folders",  "Home",       "Trash",     "File System", "Games",
+                                              "Arch ISO", "Backup.zip", "USB Drive", "SD Card",     "Phone",
+                                              "Network",  "TV",         "Archive",   "Cloud",       "Filmes"};
     sidebar.setTreeEnabled(true);
-    TEST_CHECK(
-        sidebarLabels(sidebar)
-        == std::vector<std::string>(
-            {"Folders", "Home", "Trash", "File System", "Arch ISO", "Backup.zip", "USB Drive", "SD Card", "Phone",
-             "Network", "Archive", "Filmes"}
-        )
-    );
-    sidebar.setTreeEnabled(false);
+    TEST_CHECK(sidebarLabels(sidebar) == treeLabels);
+    const auto sdRoot = luciole::Location::fromUri(sdUri);
+    const auto sdRect = sidebar.folderRect(sdRoot);
+    TEST_CHECK(sdRect);
 
     std::vector<luciole::GioPtr<GMount>> removedMounts;
     for (auto* volume : {loopIso.get(), sdCard.get(), networkNfs.get()}) {
@@ -609,6 +610,13 @@ namespace {
     TEST_CHECK(!drives.find("volume:uuid-sd")->root.has_value());
     TEST_CHECK(!drives.find("volume:nas.local:/export/archive")->root.has_value());
     TEST_CHECK(collectDriveOrder() == expectedDriveOrder);
+    TEST_CHECK(sidebarLabels(sidebar) == treeLabels);
+    const auto x = sdRect->x + sdRect->width / 2;
+    const auto y = sdRect->y + sdRect->height / 2;
+    TEST_CHECK(!sidebar.folderRect(sdRoot));
+    TEST_CHECK(!sidebar.folderAt(x, y));
+    TEST_CHECK(!sidebar.dropSlot(x, y));
+    sidebar.setTreeEnabled(false);
     TEST_CHECK(sidebarLabels(sidebar) == expectedSidebarLabels);
 
     // Show Drives hides Drives, Removable, and remote shares; Remote still shows Network while Show Network is on.
@@ -627,15 +635,10 @@ namespace {
         )
     );
 
-    // Tree mode lists mounted drives and configured system automounts under Folders in the same group order.
+    // Tree mode has the same visibility controls as the flat sidebar.
     sidebar.setShowNetwork(true);
     sidebar.setTreeEnabled(true);
-    TEST_CHECK(
-        sidebarLabels(sidebar)
-        == std::vector<std::string>(
-            {"Folders", "Home", "Trash", "File System", "Backup.zip", "USB Drive", "Phone", "Network", "Filmes"}
-        )
-    );
+    TEST_CHECK(sidebarLabels(sidebar) == treeLabels);
     sidebar.setShowDrives(false);
     TEST_CHECK(sidebarLabels(sidebar) == std::vector<std::string>({"Folders", "Home", "Trash", "Network"}));
     sidebar.setShowNetwork(false);
@@ -644,7 +647,8 @@ namespace {
     TEST_CHECK(
         sidebarLabels(sidebar)
         == std::vector<std::string>(
-            {"Folders", "Home", "Trash", "File System", "Backup.zip", "USB Drive", "Phone", "Filmes"}
+            {"Folders", "Home", "Trash", "File System", "Games", "Arch ISO", "Backup.zip", "USB Drive", "SD Card",
+             "Phone", "TV", "Archive", "Cloud", "Filmes"}
         )
     );
 
@@ -709,6 +713,34 @@ namespace {
     currentVolumes = {isoCopyA.get(), isoCopyB.get()};
     g_signal_emit_by_name(activeMonitor, "volume-added", isoCopyA.get());
     TEST_CHECK(drives.find("volume:/dev/loop2") != nullptr && drives.find("volume:/dev/loop3") != nullptr);
+    std::vector<std::string> opened, menus;
+    sidebar.setDriveOpenCallback([&](const std::string& key) { opened.push_back(key); });
+    sidebar.setDriveContextCallback([&](const std::string& key, float, float) { menus.push_back(key); });
+    sidebar.invalidate();
+    TEST_CHECK(
+        sidebarLabels(sidebar) == std::vector<std::string>({"Folders", "Home", "Trash", "File System", "Copy", "Copy"})
+    );
+    auto* tree = sidebar.focusArea(homePin.location);
+    TEST_CHECK(tree);
+    tree->dispatchKey(XKB_KEY_End, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Right, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Menu, 0, 0, true);
+    TEST_CHECK(opened.empty());
+    TEST_CHECK(menus == std::vector<std::string>({"volume:/dev/loop3"}));
+    tree->dispatchKey(XKB_KEY_Return, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Up, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Return, 0, 0, true);
+    TEST_CHECK(opened == std::vector<std::string>({"volume:/dev/loop3", "volume:/dev/loop2"}));
+
+    // A drive mounted at an existing pin leaves the pin as the only row for that location.
+    setVolumeMount(isoCopyA.get(), homePin.location.uri().c_str());
+    const luciole::GioPtr<GMount> pinnedMount(g_volume_get_mount(isoCopyA.get()));
+    g_signal_emit_by_name(activeMonitor, "mount-added", pinnedMount.get());
+    sidebar.invalidate();
+    TEST_CHECK(sidebarLabels(sidebar) == std::vector<std::string>({"Folders", "Home", "Trash", "File System", "Copy"}));
+    tree->dispatchKey(XKB_KEY_End, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Return, 0, 0, true);
+    TEST_CHECK(opened.size() == 3 && opened.back() == "volume:/dev/loop3");
   }
 } // namespace
 
