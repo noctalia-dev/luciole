@@ -2,6 +2,7 @@
 #include "event_loop/glib_poll_source.h"
 #include "fs/drive_monitor.h"
 #include "fs/gio_interop.h"
+#include "fs/location_mount.h"
 #include "fs/system_mounts.h"
 #include "render/scene/input_area.h"
 #include "test_check.h"
@@ -74,6 +75,7 @@ namespace {
     char* activationUri;
     GDrive* drive;
     GMount* mount;
+    unsigned mountRequests;
   };
   struct MockVolumeClass {
     GObjectClass parent;
@@ -177,6 +179,14 @@ namespace {
   }
 
   void volumeInterface(GVolumeIface* iface) {
+    iface->mount_fn = +[](GVolume* source, GMountMountFlags, GMountOperation*, GCancellable* token,
+                          GAsyncReadyCallback callback, gpointer data) {
+      ++reinterpret_cast<MockVolume*>(source)->mountRequests;
+      const luciole::GioPtr<GTask> task(g_task_new(source, token, callback, data));
+      g_task_return_new_error(task.get(), G_IO_ERROR, G_IO_ERROR_CANCELLED, "Cancelled by fixture");
+    };
+    iface->mount_finish =
+        +[](GVolume*, GAsyncResult* result, GError** error) { return g_task_propagate_boolean(G_TASK(result), error); };
     iface->get_name = +[](GVolume* v) { return g_strdup(reinterpret_cast<MockVolume*>(v)->name); };
     iface->get_identifier = +[](GVolume* source, const char* kind) -> char* {
       const auto* volume = reinterpret_cast<MockVolume*>(source);
@@ -741,6 +751,51 @@ namespace {
     tree->dispatchKey(XKB_KEY_End, 0, 0, true);
     tree->dispatchKey(XKB_KEY_Return, 0, 0, true);
     TEST_CHECK(opened.size() == 3 && opened.back() == "volume:/dev/loop3");
+
+    // A provider can report the same UUID without a block device. The new volume may even appear first.
+    const auto alpha = makeVolume({.name = "Alpha", .id = "shared", .drive = mediaDrive.get()});
+    const auto bravo = makeVolume({.name = "Bravo", .id = "shared", .drive = mediaDrive.get()});
+    currentVolumes = {alpha.get()};
+    g_signal_emit_by_name(activeMonitor, "volume-added", alpha.get());
+    const auto alphaKey = drives.drives().back().key;
+    currentVolumes = {bravo.get(), alpha.get()};
+    g_signal_emit_by_name(activeMonitor, "volume-added", bravo.get());
+    sidebar.invalidate();
+    const std::vector<std::string> both{"Folders", "Home", "Trash", "File System", "Alpha", "Bravo"};
+    TEST_CHECK(sidebarLabels(sidebar) == both);
+    const auto bravoKey = drives.drives().back().key;
+    TEST_CHECK(alphaKey != bravoKey);
+    std::ranges::reverse(currentVolumes);
+    g_signal_emit_by_name(activeMonitor, "volume-changed", alpha.get());
+    sidebar.invalidate();
+    TEST_CHECK(sidebarLabels(sidebar) == both);
+
+    luciole::LocationMount request;
+    bool done = false;
+    sidebar.setDriveOpenCallback([&](const std::string& key) {
+      done = false;
+      drives.mount(key, request, [&](const auto&) { done = true; });
+    });
+    tree->dispatchKey(XKB_KEY_End, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Return, 0, 0, true);
+    waitUntil([&] { return done; });
+    TEST_CHECK(reinterpret_cast<MockVolume*>(bravo.get())->mountRequests == 1);
+    TEST_CHECK(reinterpret_cast<MockVolume*>(alpha.get())->mountRequests == 0);
+    tree->dispatchKey(XKB_KEY_Up, 0, 0, true);
+    tree->dispatchKey(XKB_KEY_Return, 0, 0, true);
+    waitUntil([&] { return done; });
+    TEST_CHECK(reinterpret_cast<MockVolume*>(alpha.get())->mountRequests == 1);
+
+    currentVolumes = {bravo.get()};
+    g_signal_emit_by_name(activeMonitor, "volume-removed", alpha.get());
+    g_signal_emit_by_name(activeMonitor, "volume-changed", bravo.get());
+    TEST_CHECK(!drives.find(alphaKey));
+    TEST_CHECK(drives.drives().back().key == bravoKey);
+
+    // A block device reported later must still match the corresponding system mount.
+    reinterpret_cast<MockVolume*>(bravo.get())->unixDevice = g_strdup("/dev/sdb1");
+    g_signal_emit_by_name(activeMonitor, "volume-changed", bravo.get());
+    TEST_CHECK(drives.drives().back().key == "volume:/dev/sdb1");
   }
 } // namespace
 
