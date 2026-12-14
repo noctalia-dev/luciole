@@ -2782,7 +2782,7 @@ esac
       if (failure == 0) {
         bad.resize(bad.size() - 1);
       } else if (failure == 1) {
-        bad[8] ^= 1;
+        bad[8] ^= 1; // Start header CRC, ignored by some libarchive versions.
       } else if (failure == 2) {
         bad[32] ^= 1;
       } else if (failure == 3) {
@@ -2801,6 +2801,12 @@ esac
       write(source, bad);
       luciole::ArchiveService service(limits);
       const auto destination = fixture.root / ("sevenzip-rejected-" + std::to_string(failure));
+      if (failure == 1 || failure == 7) {
+        TEST_CHECK(service.inspect(location(source)));
+        wait(service, pump);
+        TEST_CHECK(service.error() && service.error()->kind == luciole::FileErrorKind::InvalidArgument);
+        TEST_CHECK(!service.catalog() && !service.passwordRequest());
+      }
       TEST_CHECK(service.extract(location(source), location(destination)));
       wait(service, pump);
       if (!service.error()) {
@@ -3555,6 +3561,7 @@ int main(int argc, char** argv) {
     TEST_CHECK(child && g_subprocess_wait_check(child.get(), nullptr, nullptr));
     const luciole::GioPtr<GSubprocessLauncher> launcher(g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE));
     g_subprocess_launcher_setenv(launcher.get(), "PATH", "/luciole-no-helper-tools", TRUE);
+    g_subprocess_launcher_unsetenv(launcher.get(), "LUCIOLE_7Z");
     luciole::GioPtr<GSubprocess> native(
         g_subprocess_launcher_spawn(launcher.get(), nullptr, "/proc/self/exe", "--compressed-without-tools", nullptr)
     );

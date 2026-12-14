@@ -11,7 +11,10 @@
 #include <archive_entry.h>
 #include <array>
 #include <cerrno>
+#include <cstring>
+#include <endian.h>
 #include <fcntl.h>
+#include <lzma.h>
 #include <map>
 #include <set>
 #include <unistd.h>
@@ -20,6 +23,24 @@ namespace {
   using namespace luciole;
   using namespace luciole::archive_work;
   namespace fs = std::filesystem;
+
+  // Older libarchive readers accept a bad 7z start-header CRC. Check the first block
+  // before libarchive can use the next header's offset, size and checksum.
+  void validateSevenZipStart(std::string_view block) {
+    if (!block.starts_with("7z\xBC\xAF\x27\x1C")) {
+      return;
+    }
+    if (block.size() >= 32) {
+      std::uint32_t stored = 0;
+      std::memcpy(&stored, block.data() + 8, sizeof(stored));
+      const auto* start = reinterpret_cast<const std::uint8_t*>(block.data() + 12);
+      if (lzma_crc32(start, 20, 0) == le32toh(stored)) {
+        return;
+      }
+    }
+    throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.sevenzip.header-invalid"));
+  }
+
   struct Reader {
     Work& work;
     const Passwords* keys;
@@ -30,6 +51,7 @@ namespace {
     std::optional<std::string> single = compressedFileName(Location::fromPath(filename));
     std::unique_ptr<struct archive, decltype(&archive_read_free)> value{archive_read_new(), &archive_read_free};
     std::array<char, 65536> buffer{};
+    bool checkSevenZipStart = false;
     std::optional<std::vector<SevenZipMember>> sevenzip;
     std::string sevenzipType = "7z";
     std::size_t memberPosition = 0;
@@ -76,6 +98,7 @@ namespace {
         if (!input.split()) {
           requireArchive(archive_read_support_format_tar(value.get()), value.get(), work);
           requireArchive(archive_read_support_format_7zip(value.get()), value.get(), work);
+          checkSevenZipStart = true;
         }
       }
       requireArchive(archive_read_support_filter_none(value.get()), value.get(), work);
@@ -137,6 +160,10 @@ namespace {
                 try {
                   reader.work.check();
                   const auto count = reader.xz ? reader.xz->read(reader.buffer) : reader.input.read(reader.buffer);
+                  if (reader.checkSevenZipStart) {
+                    validateSevenZipStart({reader.buffer.data(), count});
+                    reader.checkSevenZipStart = false;
+                  }
                   *block = reader.buffer.data();
                   return count;
                 } catch (...) {

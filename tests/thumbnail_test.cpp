@@ -360,9 +360,17 @@ namespace {
     put32(ico, 14, static_cast<std::uint32_t>(pngData.size()));
     put32(ico, 18, 22);
     ico.insert(ico.end(), pngData.begin(), pngData.end());
-    decoded = luciole::decodeRasterImage(ico, 128, 1000000, cancel.get());
-    TEST_CHECK(decoded && decoded->rgba == picture().rgba);
-    // Verify both PNG-backed and 32-bit DIB icon transparency.
+    // Some ICO loaders only support DIB images. Check PNG support independently of Luciole.
+    {
+      const GioPtr<GInputStream> stream(g_memory_input_stream_new_from_data(ico.data(), ico.size(), nullptr));
+      const GioPtr<GdkPixbuf> pngIcon(gdk_pixbuf_new_from_stream(stream.get(), nullptr, nullptr));
+      decoded = luciole::decodeRasterImage(ico, 128, 1000000, cancel.get());
+      TEST_CHECK(decoded.has_value() == static_cast<bool>(pngIcon));
+      if (decoded) {
+        TEST_CHECK(decoded->rgba == picture().rgba);
+      }
+    }
+    // Always verify 32-bit DIB icon transparency.
     ico.resize(22);
     ico[6] = 2;
     ico[7] = 1;
