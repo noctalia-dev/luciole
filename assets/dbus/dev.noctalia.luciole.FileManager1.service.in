@@ -1,3 +1,3 @@
 [D-BUS Service]
-Name=org.freedesktop.FileManager1
+Name=dev.noctalia.luciole.FileManager1
 Exec=@bindir@/luciole --file-manager-service
