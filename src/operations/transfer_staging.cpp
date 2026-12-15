@@ -355,10 +355,19 @@ namespace luciole::transfer {
     ) {
       return copyExclusively(node, target, "transfer.staging.partial-copy", [&](bool& published, const Location& path) {
         linkStagedCopy(stage.fd(), destination, target, tree, work, published);
-        if (work.operationHistory) {
+        auto* history = work.operationHistory;
+        if (!history && work.prepareCopy) {
+          // Retaining a copy for Undo needs the same no-replace rename this mount just refused.
+          if (!work.linkedCopyHistory) {
+            work.linkedCopyHistory.emplace(TransferAction::Copy, work.token, work.history);
+          }
+          history = &*work.linkedCopyHistory;
+          ++work.linkedCopies;
+        }
+        if (history) {
           // Folders have new inodes. Never let Undo adopt unrelated files added during publication.
-          const auto proof = work.operationHistory->prepareNative(node.source.location, path, destination, target);
-          work.operationHistory->published(proof, false, [&](Tree& actual) { return matchesLinkedCopy(tree, actual); });
+          const auto proof = history->prepareNative(node.source.location, path, destination, target);
+          history->published(proof, false, [&](Tree& actual) { return matchesLinkedCopy(tree, actual); });
         }
       });
     }
@@ -449,6 +458,8 @@ namespace luciole::transfer {
           }
           if (work.operationHistory) {
             work.operationHistory->beforeTransfer(source.location, binding.location.child(target));
+          } else if (work.linkedCopyHistory) {
+            work.linkedCopyHistory->beforeTransfer(source.location, binding.location.child(target));
           }
           if (action != TransferAction::Move) {
             break;

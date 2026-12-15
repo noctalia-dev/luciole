@@ -291,6 +291,7 @@ namespace {
 struct luciole::OperationHistory::Publication {
   Location source, destination;
   Proof proof;
+  std::size_t nativeEntries = 0;
 };
 
 struct luciole::OperationHistory::State {
@@ -483,10 +484,14 @@ std::shared_ptr<luciole::OperationHistory::Publication> luciole::OperationHistor
       m_state->bind(*source.parent());
     }
     m_state->bind(*destination.parent());
-    auto proof = nativeProof(parent, name, m_state->budget.entries, 0, m_state->token, recursive);
+    // A conflict or linked copy can discard this staging proof. Charge only the published tree.
+    auto remaining = m_state->budget.entries;
+    auto proof = nativeProof(parent, name, remaining, 0, m_state->token, recursive);
     // Keep revision facts without holding an open descriptor to the file payload.
     remember(proof, *m_state->revisions);
-    return std::make_shared<Publication>(Publication{source, destination, std::move(proof)});
+    return std::make_shared<Publication>(
+        Publication{source, destination, std::move(proof), m_state->budget.entries - remaining}
+    );
   } catch (const FileErrorException&) {
     m_state->disable();
     return {};
@@ -526,6 +531,11 @@ void luciole::OperationHistory::published(
     return;
   }
   try {
+    if (publication->nativeEntries > m_state->budget.entries) {
+      m_state->disable();
+      return;
+    }
+    m_state->budget.entries -= publication->nativeEntries;
     auto proof = publication->proof;
     proof.name = *publication->destination.basename();
     if (auto* native = std::get_if<struct stat>(&proof.facts)) {

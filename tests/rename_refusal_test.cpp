@@ -109,6 +109,33 @@ namespace {
     TEST_CHECK(fs::is_empty(destination));
   }
 
+  void testLinkedCopyHistory(Pump& pump, const luciole::transfer::WritebackOps& ops, bool application) {
+    Fixture f;
+    const auto source = f.root / "folder";
+    const auto destination = f.root / "destination";
+    fs::create_directories(source / "nested");
+    fs::create_directory(destination);
+    std::ofstream(source / "nested/data") << "payload";
+    std::ofstream(f.root / "efi.zip") << "archive";
+    luciole::TransferService transfer(ops);
+    if (application) {
+      transfer.useOperationHistory();
+      // One publication fits the 16,384-entry budget. Counting staging too would exhaust it.
+      for (int i = 0; i < 8192; ++i) {
+        std::ofstream(source / std::to_string(i)).close();
+      }
+    }
+    TEST_CHECK(transfer.start(
+        {{location(f.root / "efi.zip"), location(source)}, location(destination), luciole::TransferAction::Copy}
+    ));
+    pump.until([&] { return !transfer.busy(); });
+    TEST_CHECK(read(destination / "efi.zip") == "archive" && read(destination / "folder/nested/data") == "payload");
+    TEST_CHECK(transfer.copyReceipt() && transfer.replayCopy(transfer.copyReceipt()));
+    pump.until([&] { return !transfer.busy(); });
+    TEST_CHECK(fs::is_empty(destination) && transfer.copyReceipt());
+    TEST_CHECK(read(f.root / "efi.zip") == "archive" && read(source / "nested/data") == "payload");
+  }
+
   void testFuseBlockCopy(Pump& pump) {
     Fixture f;
     const auto source = f.root / "efi.zip";
@@ -122,6 +149,8 @@ namespace {
     }};
     testTransfer(pump, luciole::TransferAction::Copy, true, ops);
     testTransfer(pump, luciole::TransferAction::Move, false, ops);
+    testLinkedCopyHistory(pump, ops, false);
+    testLinkedCopyHistory(pump, ops, true);
     luciole::TransferService transfer(ops);
     transfer.useOperationHistory();
     const auto copy = [&](const fs::path& input) {
