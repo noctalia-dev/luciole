@@ -17,7 +17,7 @@
 #include <vector>
 
 // Staged publication of transfer items: each item is copied into a private folder
-// beside its destination, verified, and only then renamed into place. Merges recurse
+// beside its destination, verified, and only then published. Merges recurse
 // into per-child commits.
 namespace luciole {
   class CopyEffect;

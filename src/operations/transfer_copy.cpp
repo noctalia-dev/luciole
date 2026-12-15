@@ -722,6 +722,59 @@ namespace luciole::transfer {
     return tree;
   }
 
+  namespace {
+    void linkEntry(
+        int from, const std::string& name, int to, const std::string& target, Tree& tree, CopyWork& work,
+        bool& published
+    ) {
+      work.check();
+      const auto staged = info(from, name);
+      if ((staged.st_mode & S_IFMT) != (tree.metadata.st_mode & S_IFMT)
+          || (S_ISREG(staged.st_mode) && staged.st_size != tree.metadata.st_size)) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.destination-changed"));
+      }
+      if (S_ISDIR(staged.st_mode)) {
+        auto input = directory(from, name);
+        if (!sameMount(from, input.get())) {
+          throwFileError(FileErrorKind::Changed, i18n::tr("transfer.pacing.private-crossed-fs"));
+        }
+        requireUnchanged(staged, statFd(input.get()));
+        auto output = makeFolder(to, target, &published);
+        // A read-only folder still needs to release the private names of its files.
+        if ((staged.st_mode & S_IWUSR) == 0 && ::fchmod(input.get(), 0700) != 0) {
+          fail("transfer.copy.clean-temp-folder");
+        }
+        for (auto& child : tree.children) {
+          linkEntry(input.get(), child.name, output.get(), child.name, child, work, published);
+        }
+        preserveMetadata(input.get(), output.get(), staged, work);
+        tree.metadata = statFd(output.get());
+        requireUnchanged(tree.metadata, info(to, target));
+        return;
+      }
+      // Link the completed private copy, never the source. linkat cannot overwrite an intervening arrival.
+      if (::linkat(from, name.c_str(), to, target.c_str(), 0) != 0) {
+        fail("transfer.staging.place-failed");
+      }
+      published = true;
+      if (::unlinkat(from, name.c_str(), 0) != 0) {
+        fail("transfer.copy.clean-temp-item");
+      }
+      tree.metadata = info(to, target);
+      if (!sameRenamedRevision(staged, tree.metadata)) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.destination-changed"));
+      }
+      work.note(tree.metadata);
+    }
+  } // namespace
+
+  void
+  linkStagedCopy(int stage, int destination, const std::string& target, Tree& tree, CopyWork& work, bool& published) {
+    linkEntry(stage, "item", destination, target, tree, work, published);
+    tree.name = target;
+    verifyTree(destination, tree, work);
+  }
+
   void verifyTree(int parent, const Tree& tree, CopyWork& work) {
     work.check();
     requireUnchanged(work.expected(tree.metadata), info(parent, tree.name));

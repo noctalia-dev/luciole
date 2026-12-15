@@ -106,6 +106,9 @@ namespace luciole::transfer {
       int from, const std::string& name, int to, const std::string& target, CopyWork& work, unsigned depth,
       bool* published = nullptr
   );
+  // Publish a verified copy one exclusive name at a time. The tree then describes the created entries.
+  void
+  linkStagedCopy(int stage, int destination, const std::string& target, Tree& tree, CopyWork& work, bool& published);
   void verifyTree(int parent, const Tree& tree, CopyWork& work);
   void removeSource(int parent, const Tree& tree, CopyWork& work);
   void removeTemporary(int parent, const std::string& name, CopyWork& work);

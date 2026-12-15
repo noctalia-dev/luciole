@@ -3,15 +3,19 @@
 #include "operations/create_service.h"
 #include "operations/rename_service.h"
 #include "operations/transfer_service.h"
+#include "operations/transfer_writeback.h"
 #include "test_check.h"
 
 #include <chrono>
 #include <cstdlib>
+#include <fcntl.h>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <print>
 #include <string>
+#include <sys/stat.h>
 #include <vector>
 
 namespace {
@@ -75,7 +79,9 @@ namespace {
     TEST_CHECK(read(f.root / "item") == "original" && !fs::exists(f.root / "renamed"));
   }
 
-  void testTransfer(Pump& pump, luciole::TransferAction action, bool replace) {
+  void testTransfer(
+      Pump& pump, luciole::TransferAction action, bool replace, const luciole::transfer::WritebackOps& ops = {}
+  ) {
     Fixture f;
     const auto source = f.root / "item";
     const auto destination = f.root / "destination";
@@ -85,7 +91,7 @@ namespace {
     if (replace) {
       std::ofstream(target) << "previous";
     }
-    luciole::TransferService transfer;
+    luciole::TransferService transfer(ops);
     TEST_CHECK(transfer.start({{location(source)}, location(destination), action}));
     if (replace) {
       pump.until([&] { return transfer.conflict() || !transfer.busy(); });
@@ -101,6 +107,67 @@ namespace {
       fs::remove(target);
     }
     TEST_CHECK(fs::is_empty(destination));
+  }
+
+  void testFuseBlockCopy(Pump& pump) {
+    Fixture f;
+    const auto source = f.root / "efi.zip";
+    const auto destination = f.root / "destination";
+    fs::create_directory(destination);
+    std::ofstream(source) << "incoming";
+    struct statx mount{};
+    TEST_CHECK(::statx(AT_FDCWD, destination.c_str(), AT_STATX_DONT_SYNC, STATX_MNT_ID, &mount) == 0);
+    luciole::transfer::WritebackOps ops{.mountinfo = [&] {
+      return std::format("{} 1 7:0 / /media/DATA rw - fuseblk /dev/loop0 rw\n", mount.stx_mnt_id);
+    }};
+    testTransfer(pump, luciole::TransferAction::Copy, true, ops);
+    testTransfer(pump, luciole::TransferAction::Move, false, ops);
+    luciole::TransferService transfer(ops);
+    transfer.useOperationHistory();
+    const auto copy = [&](const fs::path& input) {
+      TEST_CHECK(transfer.start({{location(input)}, location(destination), luciole::TransferAction::Copy}));
+      pump.until([&] { return !transfer.busy(); });
+      TEST_CHECK(transfer.results().front().outcome == luciole::TransferOutcome::Copied);
+      TEST_CHECK(!transfer.results().front().error && transfer.copyReceipt());
+    };
+    const auto undo = [&] {
+      TEST_CHECK(transfer.replayCopy(transfer.copyReceipt()));
+      pump.until([&] { return !transfer.busy(); });
+      TEST_CHECK(fs::is_empty(destination));
+    };
+    copy(source);
+    const auto target = destination / "efi.zip";
+    TEST_CHECK(read(target) == "incoming" && !fs::equivalent(source, target) && fs::hard_link_count(target) == 1);
+    undo();
+    const auto folder = f.root / "folder";
+    fs::create_directories(folder / "nested/empty");
+    std::ofstream(folder / "nested/data") << "payload";
+    copy(folder);
+    TEST_CHECK(read(destination / "folder/nested/data") == "payload");
+    TEST_CHECK(fs::is_empty(destination / "folder/nested/empty"));
+    undo();
+    copy(folder);
+    const auto added = destination / "folder/nested/added";
+    std::ofstream(added) << "external";
+    TEST_CHECK(transfer.replayCopy(transfer.copyReceipt()));
+    pump.until([&] { return !transfer.busy(); });
+    TEST_CHECK(transfer.results().front().error && transfer.historyRetired());
+    TEST_CHECK(read(added) == "external" && read(destination / "folder/nested/data") == "payload");
+
+    // Another writer claims the name while Luciole is still staging the file.
+    ops.closeFd = [&](luciole::Fd& file) {
+      std::ofstream(target) << "other writer";
+      return file.close();
+    };
+    luciole::TransferService racing(ops);
+    TEST_CHECK(racing.start({{location(source)}, location(destination), luciole::TransferAction::Copy}));
+    pump.until([&] { return racing.conflict() || !racing.busy(); });
+    const auto conflict = racing.conflict();
+    TEST_CHECK(conflict && racing.resolve(conflict->id, luciole::TransferConflictChoice::KeepBoth));
+    pump.until([&] { return !racing.busy(); });
+    TEST_CHECK(racing.results().front().outcome == luciole::TransferOutcome::Copied);
+    TEST_CHECK(read(target) == "other writer" && read(destination / "efi (1).zip") == "incoming");
+    TEST_CHECK(read(source) == "incoming");
   }
 
   void testPrivateFileCreation() {
@@ -119,6 +186,7 @@ int main() {
   try {
     Pump pump;
     testCreateAndRename(pump);
+    testFuseBlockCopy(pump);
     for (const auto action : {luciole::TransferAction::Copy, luciole::TransferAction::Move}) {
       testTransfer(pump, action, false);
       testTransfer(pump, action, true);

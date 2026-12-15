@@ -58,6 +58,7 @@ namespace luciole::transfer {
     std::function<void(TransferFlush)> phase;
     // Identify the destination without pinning it or surfacing pending failures before conflict resolution.
     Volume& classify(int directory, dev_t device);
+    bool isFuseBlock(int directory);
     // Keep the earliest open file description so syncfs can report errors incurred during staging.
     Volume& observe(int directory, dev_t device, bool requireSync = false);
     void pin(Volume& volume, int directory);
