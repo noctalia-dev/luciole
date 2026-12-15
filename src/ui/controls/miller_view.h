@@ -38,6 +38,7 @@ public:
   TextInputClient* textInputClient = nullptr;
   luciole::BrowsePresentation presentation;
   int iconSize = 0; // 0 keeps the density's size.
+  bool showFileTooltips = true;
   luciole::ActivationMode activationMode = luciole::ActivationMode::DoubleClick;
 
 private:

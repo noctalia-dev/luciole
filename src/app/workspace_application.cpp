@@ -88,6 +88,7 @@ WorkspaceApplication::WorkspaceApplication(
       m_preferences(luciole::ConfigPaths::fromEnvironment()), m_pins(luciole::StateStore::pathFromEnvironment()),
       m_folderViews(luciole::FolderViewStore::pathFromEnvironment(), m_defaults.rememberFolderViews) {
   m_preferences.setChangedCallback([this](const std::string& error) {
+    const bool hadFileTooltips = m_defaults.showFileTooltips;
     if (m_preferences.settings()) {
       m_defaults = m_preferences.settings()->browser;
       luciole::setActiveKeybinds(m_defaults.keybinds);
@@ -110,6 +111,9 @@ WorkspaceApplication::WorkspaceApplication(
     // Unchanged windows ignore the request; changed ones rebuild their strips when the compositor answers.
     for (auto& [id, host] : m_hosts) {
       (void)id;
+      if (hadFileTooltips != m_defaults.showFileTooltips && host->tooltip) {
+        host->tooltip->dismiss();
+      }
       host->surface.setUseSSD(m_defaults.useSSD);
       syncWindowTitle(*host);
     }
@@ -2129,10 +2133,12 @@ void WorkspaceApplication::syncTooltip(Host& host) {
     return;
   }
   std::optional<luciole::FileTooltipTarget> file;
-  for (auto tab : host.mounted) {
-    file = m_pages.at(tab)->fileTooltipAt(host.pointerX, host.pointerY);
-    if (file) {
-      break;
+  if (m_defaults.showFileTooltips) {
+    for (auto tab : host.mounted) {
+      file = m_pages.at(tab)->fileTooltipAt(host.pointerX, host.pointerY);
+      if (file) {
+        break;
+      }
     }
   }
   host.tooltip->sync(

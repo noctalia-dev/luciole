@@ -35,6 +35,7 @@ namespace luciole {
     bool rememberFolderViews = false; // Sort and view mode changes apply to the current folder only.
     bool showHidden = false;
     bool showBackups = true;
+    bool showFileTooltips = true;
     bool alwaysShowTabBar = true;
     bool centerTabs = false;
     bool alwaysShowStatusBar = false;
@@ -159,6 +160,7 @@ namespace luciole {
     ShowModifiedCaption,
     ShowEmblems,
     SelectionGutters,
+    ShowFileTooltips,
     SidebarWidth,
     ShowSidebar,
     SidebarTree,
@@ -286,6 +288,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> ShowModifiedCaption{Id::ShowModifiedCaption};
     static constexpr PreferenceKey<bool> ShowEmblems{Id::ShowEmblems};
     static constexpr PreferenceKey<bool> SelectionGutters{Id::SelectionGutters};
+    static constexpr PreferenceKey<bool> ShowFileTooltips{Id::ShowFileTooltips};
     static constexpr PreferenceKey<int> SidebarWidth{Id::SidebarWidth};
     static constexpr PreferenceKey<bool> ShowSidebar{Id::ShowSidebar};
     static constexpr PreferenceKey<bool> SidebarTree{Id::SidebarTree};

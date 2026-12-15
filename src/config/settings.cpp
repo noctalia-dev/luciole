@@ -445,6 +445,7 @@ namespace {
       ),
       describe(P::ShowEmblems, "show_emblems", [](S& s) -> auto& { return s.presentation.showEmblems; }),
       describe(P::SelectionGutters, "selection_gutters", [](S& s) -> auto& { return s.presentation.selectionGutters; }),
+      describe(P::ShowFileTooltips, "show_file_tooltips", [](S& s) -> auto& { return s.showFileTooltips; }),
       describe(
           P::SidebarWidth, "sidebar_width", [](S& s) -> auto& { return s.sidebarWidth; },
           {between<luciole::kMinSidebarWidth, luciole::kMaxSidebarWidth>,

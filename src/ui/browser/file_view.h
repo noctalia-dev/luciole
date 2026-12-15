@@ -50,6 +50,7 @@ namespace luciole {
       m_presentation = presentation;
       m_readOnly = readOnly;
     }
+    void setFileTooltipsEnabled(bool enabled) { m_showFileTooltips = enabled; }
     void setGridIconSize(float size) { m_gridIconSize = size; }
     // List and Columns rows; 0 keeps the view's default size.
     void setRowIconSize(int size) { m_rowIconSize = size; }
@@ -95,6 +96,7 @@ namespace luciole {
     std::function<void()> m_cancelDrag;
     BrowsePresentation m_presentation;
     std::optional<bool> m_readOnly;
+    bool m_showFileTooltips = true;
     bool m_folderSizes = false;
     float m_gridIconSize = static_cast<float>(kDefaultGridIconSize);
     int m_rowIconSize = 0;

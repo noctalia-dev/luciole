@@ -451,6 +451,9 @@ void luciole::FileViewAdapter::bindDecoration(Node& decoration, const VirtualGri
 }
 
 std::string luciole::FileViewAdapter::itemTooltip(std::size_t index) const {
+  if (!m_showFileTooltips) {
+    return {};
+  }
   const auto& model = m_browser.model();
   if (m_mode == ViewMode::Grid || index >= model.rows().size()) {
     return {};

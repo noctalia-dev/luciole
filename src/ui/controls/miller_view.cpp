@@ -329,6 +329,7 @@ void MillerView::synchronize() {
     const auto& model = column.browser->model();
     const auto& snapshot = model.snapshot();
     view.adapter->setPresentation(presentation, snapshot.metadata.filesystem.readOnly);
+    view.adapter->setFileTooltipsEnabled(showFileTooltips);
     view.adapter->setRowIconSize(iconSize);
     const bool context = (column.browser->searchRecursive() && !column.browser->searchQuery().empty())
         || (snapshot.location && (snapshot.location->isTrash() || snapshot.location->isRecent()));

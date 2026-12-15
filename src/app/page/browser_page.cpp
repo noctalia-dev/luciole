@@ -2927,6 +2927,7 @@ void BrowserPage::syncBrowser() {
   m_listAdapter.setRowIconSize(m_listIconSize);
   for (auto* adapter : {&m_listAdapter, &m_gridAdapter}) {
     adapter->setPresentation(m_savedSettings.presentation, snapshot.metadata.filesystem.readOnly);
+    adapter->setFileTooltipsEnabled(m_savedSettings.showFileTooltips);
   }
   const bool gridMode = m_viewMode == luciole::ViewMode::Grid;
   const auto metrics = luciole::gridMetrics(gridIconSize(), m_savedSettings.presentation, false);
@@ -3102,6 +3103,7 @@ void BrowserPage::prepareFrame(bool, bool layout) {
     m_millerView->activationMode = m_activationMode;
     m_millerView->presentation = m_savedSettings.presentation;
     m_millerView->iconSize = m_millerIconSize;
+    m_millerView->showFileTooltips = m_savedSettings.showFileTooltips;
     m_millerView->synchronize();
     if (auto* grid = m_millerView->focusedView()) {
       m_list = grid;

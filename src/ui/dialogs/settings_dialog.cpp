@@ -368,6 +368,7 @@ void SettingsDialog::addViewsPage() {
   addBool(
       P::SelectionGutters, i18n::tr("settings.selection-gutters.label"), i18n::tr("settings.selection-gutters.hint")
   );
+  addBool(P::ShowFileTooltips, i18n::tr("settings.file-tooltips.label"), i18n::tr("settings.file-tooltips.hint"));
   card(i18n::tr("settings.card.dates-times"));
   addChoice(
       P::DateFormat, i18n::tr("settings.date-format.label"),
