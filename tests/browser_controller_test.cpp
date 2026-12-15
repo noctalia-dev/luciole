@@ -1,3 +1,4 @@
+#include "browser/action_registry.h"
 #include "browser/browser_controller.h"
 #include "browser/entry_details.h"
 #include "browser/location_presentation.h"
@@ -1120,7 +1121,7 @@ namespace {
     fs::create_directory(fixture.path / "remote-ish");
     Pump pump;
     int probeCalls = 0;
-    BrowserController browser({}, false, true, [&](const std::string&) {
+    BrowserController browser({}, false, true, {}, [&](const std::string&) {
       ++probeCalls;
       return true;
     });
@@ -1292,7 +1293,50 @@ namespace {
     browser.setFolderSizeEnabled(false);
     TEST_CHECK(items(childId) == 10);
   }
+  void testTreeMediaFacts() {
+    Fixture fixture;
+    std::ofstream(fixture.path / "root.png") << "root";
+    std::ofstream(fixture.path / "child" / "child.png") << "child";
+    Pump pump;
+    BrowserController browser({}, false, true, [](const std::string&, const std::string&, GCancellable*) {
+      return luciole::EntryMedia{.width = 1920U};
+    });
+    browser.setExpandableFolders(true);
+    browser.open(Location::fromPath(fixture.path.native()));
+    pump.ready(browser);
+    TEST_CHECK(browser.toggleFolder(id(browser, "child")));
+    pump.until([&] {
+      return std::ranges::any_of(browser.model().snapshot().entries, [](const auto& entry) {
+        return entry.name == "child.png";
+      });
+    });
+    const auto rootPhoto = id(browser, "root.png");
+    const auto childPhoto = id(browser, "child.png");
+    browser.model().requestDetails(rootPhoto, luciole::EntryDetails::Media);
+    browser.model().setSort({.field = luciole::SortField::Dimensions});
+    pump.until([&] {
+      const auto* root = browser.model().entry(rootPhoto);
+      const auto* child = browser.model().entry(childPhoto);
+      return root
+          && child
+          && (root->queriedDetails & luciole::EntryDetails::Media) != 0
+          && (child->queriedDetails & luciole::EntryDetails::Media) != 0;
+    });
+    TEST_CHECK(browser.model().entry(rootPhoto)->media->width.value() == 1920U);
+    TEST_CHECK(browser.model().entry(childPhoto)->media->width.value() == 1920U);
+  }
 
+  void testSortActionMapping() {
+    TEST_CHECK(
+        luciole::sortActionField(luciole::sortFieldAction(luciole::SortField::Name)) == luciole::SortField::Name
+    );
+    for (const auto field : luciole::kColumnSortFields) {
+      const auto action = luciole::sortFieldAction(field);
+      TEST_CHECK(luciole::sortActionField(action) == field);
+      const auto& definition = luciole::ActionRegistry::definition(action);
+      TEST_CHECK(definition.action == action && !definition.labelKey.empty() && !definition.glyph.empty());
+    }
+  }
 } // namespace
 
 int main() {
@@ -1307,6 +1351,7 @@ int main() {
     testRecursiveSearch();
     testBackupPolicyAndSearch();
     testSearchLifetimeAndPartialFailure();
+    testSortActionMapping();
     testFolderSizes();
     testFolderSizeNetworkRefusal();
     testFolderSizeSort();
@@ -1314,6 +1359,7 @@ int main() {
     testLocationPresentation();
     testHistoryState();
     testDemandMetadataAndBulkFallback();
+    testTreeMediaFacts();
     testCurrentFolderFilter();
     testDebouncedSearch();
     testSearchCompositionAndTimeoutLifetime();
