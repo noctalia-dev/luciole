@@ -28,6 +28,8 @@ On NTFS-3G, use **Keep Both** or **Skip** when a file already exists. You can al
 
 Undo and Redo check the contents of copied NTFS-3G folders. Changes to the filesystem's directory index size alone do not invalidate history. Edits to files or folder contents still do.
 
+On some FUSE mounts, Luciole needs hard links to copy a folder without overwriting existing files. Luciole checks for support before creating the destination folder. If the check fails, choose another destination or a mount that supports hard links.
+
 To copy paths as text, use **Copy Location**: **Path** (`Ctrl+Alt+C`) or **URI** (`Ctrl+Alt+U`). Several items are separated by newlines. To change these shortcuts, see [keybinds](keybinds.md).
 
 ## Administrator access

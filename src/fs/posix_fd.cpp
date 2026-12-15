@@ -86,7 +86,7 @@ struct stat luciole::statUnlinked(int parent, int pinned, const struct stat& bef
     // Some FUSE drivers discard an O_PATH handle with its last name; NFS drops removed folders.
     const bool removed = (nfs && errno == ESTALE && S_ISDIR(before.st_mode))
         || (filesystem.f_type == FUSE_SUPER_MAGIC
-            && errno == ENOENT
+            && (errno == ENOENT || errno == ESTALE)
             && (S_ISDIR(before.st_mode) || before.st_nlink == 1));
     if (!removed) {
       throwErrno(errno);

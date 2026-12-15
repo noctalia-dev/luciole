@@ -350,9 +350,33 @@ namespace luciole::transfer {
       return std::ranges::equal(created.children, proof.children, matchesLinkedCopy);
     }
 
+    bool needsLinks(const Tree& tree) {
+      return !S_ISDIR(tree.metadata.st_mode) || std::ranges::any_of(tree.children, needsLinks);
+    }
+
+    // Some fuseblk mounts reject hard links. Check in private before creating the first public folder.
+    void checkFolderLinks(int stage) {
+      auto probe = opened(::openat(stage, "link-source", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600));
+      if (probe.close() != 0) {
+        fail("transfer.copy.close-failed");
+      }
+      if (::linkat(stage, "link-source", stage, "link-target", 0) != 0) {
+        if (errno == EPERM || errno == EOPNOTSUPP || errno == ENOSYS) {
+          throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.staging.links-unsupported"));
+        }
+        fail("transfer.staging.place-failed");
+      }
+      if (::unlinkat(stage, "link-target", 0) != 0 || ::unlinkat(stage, "link-source", 0) != 0) {
+        fail("transfer.copy.clean-temp-item");
+      }
+    }
+
     std::optional<TransferResult> placeLinkedCopy(
         const Node& node, int destination, const std::string& target, const Stage& stage, Tree& tree, Work& work
     ) {
+      if (S_ISDIR(tree.metadata.st_mode) && needsLinks(tree)) {
+        checkFolderLinks(stage.fd());
+      }
       return copyExclusively(node, target, "transfer.staging.partial-copy", [&](bool& published, const Location& path) {
         linkStagedCopy(stage.fd(), destination, target, tree, work, published);
         auto* history = work.operationHistory;

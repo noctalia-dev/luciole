@@ -6,6 +6,8 @@
 #include "operations/transfer_writeback.h"
 #include "test_check.h"
 
+#include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <fcntl.h>
@@ -16,7 +18,24 @@
 #include <print>
 #include <string>
 #include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <vector>
+
+namespace {
+  std::atomic<int> linkError{0};
+}
+
+// Model a fuseblk driver that also refuses hard links, independently of renameat2 support.
+extern "C" int linkat(int fromfd, const char* from, int tofd, const char* to, int flags) noexcept(
+    noexcept(::linkat(fromfd, from, tofd, to, flags))
+) {
+  if (const int error = linkError.load()) {
+    errno = error;
+    return -1;
+  }
+  return static_cast<int>(::syscall(SYS_linkat, fromfd, from, tofd, to, flags));
+}
 
 namespace {
   namespace fs = std::filesystem;
@@ -136,6 +155,31 @@ namespace {
     TEST_CHECK(read(f.root / "efi.zip") == "archive" && read(source / "nested/data") == "payload");
   }
 
+  void testRefusedFolderLinks(Pump& pump, const luciole::transfer::WritebackOps& ops) {
+    Fixture f;
+    const auto source = f.root / "folder";
+    fs::create_directories(source / "nested/empty");
+    std::ofstream(source / "nested/data") << "payload";
+    for (const int error : {EPERM, EOPNOTSUPP}) {
+      const auto destination = f.root / std::to_string(error);
+      fs::create_directory(destination);
+      luciole::TransferService transfer(ops);
+      linkError = error;
+      TEST_CHECK(transfer.start({{location(source)}, location(destination), luciole::TransferAction::Copy}));
+      pump.until([&] { return !transfer.busy(); });
+      linkError = 0;
+      const auto& result = transfer.results().front();
+      TEST_CHECK(result.outcome == luciole::TransferOutcome::Failed && result.retryable);
+      TEST_CHECK(result.error && result.error->kind == luciole::FileErrorKind::Unsupported);
+      TEST_CHECK(!result.destination && !transfer.copyReceipt() && fs::is_empty(destination));
+      TEST_CHECK(read(source / "nested/data") == "payload");
+      TEST_CHECK(transfer.retryFailed());
+      pump.until([&] { return !transfer.busy(); });
+      TEST_CHECK(transfer.results().front().outcome == luciole::TransferOutcome::Copied);
+      TEST_CHECK(read(destination / "folder/nested/data") == "payload");
+    }
+  }
+
   void testFuseBlockCopy(Pump& pump) {
     Fixture f;
     const auto source = f.root / "efi.zip";
@@ -149,6 +193,7 @@ namespace {
     }};
     testTransfer(pump, luciole::TransferAction::Copy, true, ops);
     testTransfer(pump, luciole::TransferAction::Move, false, ops);
+    testRefusedFolderLinks(pump, ops);
     testLinkedCopyHistory(pump, ops, false);
     testLinkedCopyHistory(pump, ops, true);
     luciole::TransferService transfer(ops);
