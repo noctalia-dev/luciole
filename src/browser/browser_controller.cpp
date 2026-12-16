@@ -3,6 +3,7 @@
 #include "browser/directory_tree.h"
 #include "browser/folder_views.h"
 #include "browser/location_presentation.h"
+#include "fs/archive_type.h"
 #include "fs/file_query.h"
 #include "i18n/i18n.h"
 
@@ -148,7 +149,7 @@ luciole::BrowserController::~BrowserController() {
   m_lifetime.reset();
   m_mount.reset();
   m_duplicateToken.cancel();
-  m_typedTextToken.cancel();
+  m_locationToken.cancel();
   cancelSearchTimeout();
   cancelFolderSort();
   m_activation->resolved = {};
@@ -175,7 +176,7 @@ void luciole::BrowserController::advanceContext() {
   cancelSearchTimeout();
   cancelFolderSort();
   m_contextSerial = ++nextContext;
-  m_typedTextToken.cancel();
+  m_locationToken.cancel();
   m_activation->token.cancel();
   m_activation->token = CancelToken{};
 }
@@ -343,6 +344,35 @@ bool luciole::BrowserController::openText(const std::string& text) {
   return true;
 }
 
+void luciole::BrowserController::openLaunchLocation(
+    const Location& location, std::function<void(const Location&)> browse
+) {
+  if (!location.isNative()) {
+    open(location);
+    return;
+  }
+  std::exchange(m_locationToken, CancelToken{}).cancel();
+  const auto token = m_locationToken;
+  runJob<bool>(
+      token, [location, token] { return isArchiveFile(location, token); },
+      [this, lifetime = std::weak_ptr(m_lifetime), token, location,
+       browse = std::move(browse)](JobResult<bool> archive) {
+        if (lifetime.expired() || token.cancelled()) {
+          return;
+        }
+        const auto parent = archive.value_or(false) ? location.parent() : std::nullopt;
+        if (!parent) {
+          open(location);
+          return;
+        }
+        open(*parent);
+        if (!lifetime.expired()) {
+          browse(location);
+        }
+      }
+  );
+}
+
 bool luciole::BrowserController::openTypedText(
     const std::string& text, std::function<void(const Location&)> revealFile
 ) {
@@ -350,9 +380,8 @@ bool luciole::BrowserController::openTypedText(
   if (!location) {
     return false;
   }
-  m_typedTextToken.cancel();
-  m_typedTextToken = CancelToken{};
-  const auto token = m_typedTextToken;
+  std::exchange(m_locationToken, CancelToken{}).cancel();
+  const auto token = m_locationToken;
   const std::weak_ptr<int> lifetime = m_lifetime;
   // Anything but a file, including a missing path, opens as before so the folder load reports it.
   queryFileType(

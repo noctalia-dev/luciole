@@ -125,15 +125,16 @@ private:
   luciole::WindowId createNativeWindow(std::unique_ptr<FileChooserSession> chooser = nullptr);
   // The window external opens reuse in single-window mode: the focused one, else the first live browser window.
   luciole::WindowId browsingWindow() const;
+  enum class PageSource { Folder, Launch };
   luciole::TabId newTab(
-      luciole::WindowId window, std::optional<luciole::Location> location, luciole::TabId duplicate = 0,
-      bool activate = true
+      luciole::WindowId window, std::optional<luciole::Location> location, PageSource source = PageSource::Folder,
+      luciole::TabId duplicate = 0, bool activate = true
   );
   luciole::TabId
   newPane(luciole::WindowId window, std::optional<luciole::Location> location, luciole::TabId duplicate = 0);
   luciole::TabId createPage(
       luciole::WindowId window, luciole::TabId id, std::optional<luciole::Location> location, luciole::TabId duplicate,
-      luciole::TabId previous
+      luciole::TabId previous, PageSource source
   );
   void select(luciole::WindowId window, luciole::TabId tab);
   void defer(
