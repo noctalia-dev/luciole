@@ -166,6 +166,9 @@ bool OperationJob::running() const {
 }
 
 bool OperationJob::pending() const {
+  if (m_queued) {
+    return true;
+  }
   switch (kind()) {
   case JobKind::Trash: {
     const auto& trash = service<luciole::TrashService>();
@@ -179,6 +182,9 @@ bool OperationJob::pending() const {
 }
 
 bool OperationJob::cancellable() const {
+  if (m_queued) {
+    return true;
+  }
   switch (kind()) {
   case JobKind::BatchRename:
     return service<luciole::BatchRenameService>().applying();
@@ -200,6 +206,16 @@ bool OperationJob::cancellable() const {
 }
 
 void OperationJob::cancel() {
+  if (m_queued && !m_started) {
+    // Never started: drop from dispatch consideration without touching the service. The queue pump
+    // re-fires the idle callback if it was registered after this cancel; exchange keeps it once-only.
+    m_queued = false;
+    m_cancelledQueued = true;
+    if (auto idle = std::exchange(m_idle, {})) {
+      idle(*this);
+    }
+    return;
+  }
   std::visit([](auto& service) { service->cancel(); }, m_service);
 }
 
@@ -294,6 +310,76 @@ std::shared_ptr<OperationJob> OperationHub::add(luciole::TabId page, OperationJo
   return job;
 }
 
+void OperationHub::enqueueQueued(const std::shared_ptr<OperationJob>& job) {
+  job->m_queued = true;
+  if (!m_activeQueued && m_queue.empty() && !m_dispatching && !m_shuttingDown) {
+    if (!dispatchQueued(job)) {
+      failQueuedStart(*job);
+      pumpQueue();
+    }
+    return;
+  }
+  m_queue.push_back(job);
+  notify(m_routing.owner(job->id()), *job);
+  notifyActivity();
+}
+
+// Marks the job active before the starter runs: it re-enters changed() synchronously.
+bool OperationHub::dispatchQueued(const std::shared_ptr<OperationJob>& job) {
+  job->m_started = true;
+  job->m_queued = false;
+  m_activeQueued = job;
+  m_dispatching = true;
+  const bool ok = job->m_starter && job->m_starter();
+  m_dispatching = false;
+  return ok;
+}
+
+void OperationHub::finishQueued(OperationJob& job) {
+  if (m_activeQueued && m_activeQueued.get() == &job) {
+    m_activeQueued.reset();
+  }
+}
+
+void OperationHub::failQueuedStart(OperationJob& job) {
+  job.m_startFailed = true;
+  finishQueued(job);
+  if (auto idle = std::exchange(job.m_idle, {})) {
+    idle(job);
+  }
+  notify(m_routing.owner(job.id()), job);
+  notifyActivity();
+}
+
+void OperationHub::pumpQueue() {
+  if (m_activeQueued || m_dispatching || m_shuttingDown) {
+    return;
+  }
+  while (!m_queue.empty()) {
+    auto job = m_queue.front();
+    m_queue.pop_front();
+    // Cancelled while queued, or a page-scoped job whose page left: never start it.
+    const auto origin = m_routing.origin(job->id());
+    const bool pageGone =
+        !m_routing.following(job->id()) && (m_routing.owner(job->id()) == 0 || (origin && !attached(origin->page)));
+    if (job->m_cancelledQueued || pageGone) {
+      job->m_queued = false;
+      job->m_cancelledQueued = true;
+      if (auto idle = std::exchange(job->m_idle, {})) {
+        idle(*job);
+      }
+      notify(m_routing.owner(job->id()), *job);
+      notifyActivity();
+      continue;
+    }
+    if (!dispatchQueued(job)) {
+      failQueuedStart(*job);
+      continue;
+    }
+    break;
+  }
+}
+
 void OperationHub::changed(OperationJob& job) {
   if (!job.m_mutationStarted && mutating(job)) {
     job.m_mutationStarted = true;
@@ -374,6 +460,10 @@ void OperationHub::changed(OperationJob& job) {
       notifyLocationsChanged(locations, job.kind() == JobKind::Permission);
     }
   }
+  if (finished && m_activeQueued && m_activeQueued.get() == &job && !m_dispatching) {
+    finishQueued(job);
+    pumpQueue();
+  }
 }
 
 void OperationHub::notify(luciole::TabId page, OperationJob& job) {
@@ -398,6 +488,16 @@ bool OperationHub::retained(const OperationJob& job) const {
 }
 
 void OperationHub::update(std::optional<luciole::WindowId> preferred) {
+  // Backstop for an active queued job that ended without a finished transition reaching changed().
+  if (m_activeQueued
+      && !m_dispatching
+      && m_activeQueued->ran()
+      && !m_activeQueued->running()
+      && !m_activeQueued->pending()) {
+    auto job = m_activeQueued;
+    finishQueued(*job);
+    pumpQueue();
+  }
   for (auto& error : luciole::CopyReceipt::takeCleanupErrors()) {
     luciole::JobActivity activity;
     activity.id = ++m_next;
@@ -584,6 +684,15 @@ void OperationHub::shutdown(std::chrono::milliseconds cleanupTimeout) {
   // Release before draining: a receipt kept until hub destruction would postpone its retained-file cleanup past it.
   m_copyReceipt.reset();
   m_moveReceipt.reset();
+  m_shuttingDown = true;
+  for (auto& job : m_queue) {
+    job->m_queued = false;
+    job->m_cancelledQueued = true;
+    if (auto idle = std::exchange(job->m_idle, {})) {
+      idle(*job);
+    }
+  }
+  m_queue.clear();
   for (auto& [id, job] : m_jobs) {
     (void)id;
     if (job->kind() == JobKind::Archive) {

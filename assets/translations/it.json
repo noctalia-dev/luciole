@@ -2566,8 +2566,7 @@
   "transfer": {
     "busy": {
       "creation": "Un'altra creazione è ancora in corso.",
-      "extraction": "Un'altra richiesta di estrazione è ancora in corso.",
-      "transfer": "Un altro trasferimento di file è ancora in corso."
+      "extraction": "Un'altra richiesta di estrazione è ancora in corso."
     },
     "clipboard": {
       "duplicate-sources": "Il payload del file contiene origini duplicate.",
@@ -2727,7 +2726,6 @@
       "phone-target": "È possibile copiare su un telefono solo i file di questo computer o dello stesso telefono.",
       "prepare-destination": "Impossibile preparare la destinazione.",
       "request-extraction": "Impossibile richiedere l'estrazione: {error}",
-      "trash-move-start": "Impossibile avviare lo spostamento degli elementi fuori dal Cestino.",
       "trash-source": "Sposta gli elementi direttamente dal Cestino in una cartella locale.",
       "unsupported-location": "I trasferimenti di file supportano cartelle locali e montate SFTP, SMB o WebDAV al di fuori del Cestino."
     },
@@ -2995,8 +2993,7 @@
   "trash": {
     "busy": {
       "deletion": "Un'altra eliminazione sta ancora completando.",
-      "operation": "È in corso il completamento di un'altra operazione sui file.",
-      "trash": "È in corso il completamento di un'altra operazione sul cestino."
+      "operation": "È in corso il completamento di un'altra operazione sui file."
     },
     "confirm": {
       "delete": "Elimina",

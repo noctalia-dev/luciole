@@ -2582,8 +2582,7 @@
   "transfer": {
     "busy": {
       "creation": "다른 생성 작업이 아직 완료되지 않았습니다.",
-      "extraction": "다른 압축 해제 요청이 아직 완료되지 않았습니다.",
-      "transfer": "다른 파일 전송이 아직 완료되지 않았습니다."
+      "extraction": "다른 압축 해제 요청이 아직 완료되지 않았습니다."
     },
     "clipboard": {
       "duplicate-sources": "파일 페이로드에 중복된 원본이 포함되어 있습니다.",
@@ -2743,7 +2742,6 @@
       "phone-target": "이 컴퓨터나 동일한 휴대폰의 파일만 휴대폰에 복사할 수 있습니다.",
       "prepare-destination": "대상을 준비하지 못했습니다.",
       "request-extraction": "압축 해제를 요청할 수 없습니다: {error}",
-      "trash-move-start": "휴지통에서 항목을 이동하기 시작할 수 없습니다.",
       "trash-source": "휴지통에서 로컬 폴더로 항목을 직접 이동하세요.",
       "unsupported-location": "파일 전송은 휴지통 외부에 있는 로컬 및 마운트된 SFTP, SMB, WebDAV 폴더를 지원합니다."
     },
@@ -3014,8 +3012,7 @@
   "trash": {
     "busy": {
       "deletion": "다른 삭제 작업이 아직 진행 중입니다.",
-      "operation": "다른 파일 작업이 아직 진행 중입니다.",
-      "trash": "다른 휴지통 작업이 아직 진행 중입니다."
+      "operation": "다른 파일 작업이 아직 진행 중입니다."
     },
     "confirm": {
       "delete": "삭제",

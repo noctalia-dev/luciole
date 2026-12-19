@@ -2582,8 +2582,7 @@
   "transfer": {
     "busy": {
       "creation": "Une autre création est encore en cours.",
-      "extraction": "Une autre demande d'extraction est encore en cours de finalisation.",
-      "transfer": "Un autre transfert de fichier est encore en cours de finalisation."
+      "extraction": "Une autre demande d'extraction est encore en cours de finalisation."
     },
     "clipboard": {
       "duplicate-sources": "La charge utile du fichier contient des sources en double.",
@@ -2743,7 +2742,6 @@
       "phone-target": "Seuls les fichiers de cet ordinateur ou du même téléphone peuvent être copiés sur un téléphone.",
       "prepare-destination": "Impossible de préparer la destination.",
       "request-extraction": "Impossible de demander l'extraction : {error}",
-      "trash-move-start": "Impossible de commencer à déplacer les éléments de la corbeille.",
       "trash-source": "Déplacer les éléments directement de la corbeille vers un dossier local.",
       "unsupported-location": "Les transferts de fichiers prennent en charge les dossiers locaux et montés en SFTP, SMB ou WebDAV en dehors de la corbeille."
     },
@@ -3011,8 +3009,7 @@
   "trash": {
     "busy": {
       "deletion": "Une autre suppression est encore en cours.",
-      "operation": "Une autre opération sur les fichiers est en cours de finalisation.",
-      "trash": "Une autre opération de corbeille est encore en cours."
+      "operation": "Une autre opération sur les fichiers est en cours de finalisation."
     },
     "confirm": {
       "delete": "Supprimer",

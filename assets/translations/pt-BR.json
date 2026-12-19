@@ -2591,8 +2591,7 @@
   "transfer": {
     "busy": {
       "creation": "Outra criação ainda está finalizando.",
-      "extraction": "Outra requisição de extração ainda está finalizando.",
-      "transfer": "Outra transferência de arquivo ainda está finalizando."
+      "extraction": "Outra requisição de extração ainda está finalizando."
     },
     "clipboard": {
       "duplicate-sources": "A carga útil do arquivo contém origens duplicadas.",
@@ -2754,7 +2753,6 @@
       "phone-target": "Apenas arquivos deste computador ou do mesmo telefone podem ser copiados para um telefone.",
       "prepare-destination": "Não foi possível preparar o destino.",
       "request-extraction": "Não foi possível solicitar a extração: {error}",
-      "trash-move-start": "Não foi possível iniciar a movimentação dos itens para fora da Lixeira.",
       "trash-source": "Mova os itens diretamente da Lixeira para uma pasta local.",
       "unsupported-location": "File transfers support local folders and folders mounted via SFTP, SMB or WebDAV, excluding the Recycle Bin."
     },
@@ -3029,8 +3027,7 @@
   "trash": {
     "busy": {
       "deletion": "Outro processo de exclusão ainda está finalizando.",
-      "operation": "Outra operação de arquivo ainda está finalizando.",
-      "trash": "Outra operação da Lixeira ainda está finalizando."
+      "operation": "Outra operação de arquivo ainda está finalizando."
     },
     "confirm": {
       "delete": "Excluir",

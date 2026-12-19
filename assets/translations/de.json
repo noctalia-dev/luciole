@@ -2584,8 +2584,7 @@
   "transfer": {
     "busy": {
       "creation": "Ein anderer Erstellungsvorgang wird noch abgeschlossen.",
-      "extraction": "Eine andere Entpackungsanfrage wird noch abgeschlossen.",
-      "transfer": "Eine andere Dateiübertragung wird noch abgeschlossen."
+      "extraction": "Eine andere Entpackungsanfrage wird noch abgeschlossen."
     },
     "clipboard": {
       "duplicate-sources": "Die Dateinutzlast enthält doppelte Quellen.",
@@ -2747,7 +2746,6 @@
       "phone-target": "Es können nur Dateien von diesem Computer oder demselben Telefon auf ein Telefon kopiert werden.",
       "prepare-destination": "Das Ziel konnte nicht vorbereitet werden.",
       "request-extraction": "Das Entpacken konnte nicht angefordert werden: {error}",
-      "trash-move-start": "Das Verschieben der Elemente aus dem Papierkorb konnte nicht gestartet werden.",
       "trash-source": "Elemente direkt aus dem Papierkorb in einen lokalen Ordner verschieben.",
       "unsupported-location": "Für Dateiübertragungen sind unterstützte lokale Speicherorte, Geräte oder eingebundene Remote-Speicherorte außerhalb des Papierkorbs erforderlich."
     },
@@ -3019,8 +3017,7 @@
   "trash": {
     "busy": {
       "deletion": "Ein anderer Löschvorgang läuft noch.",
-      "operation": "Eine andere Dateioperation läuft noch.",
-      "trash": "Ein anderer Papierkorbvorgang läuft noch."
+      "operation": "Eine andere Dateioperation läuft noch."
     },
     "confirm": {
       "delete": "Löschen",

@@ -2582,8 +2582,7 @@
   "transfer": {
     "busy": {
       "creation": "別の作成処理がまだ完了していません。",
-      "extraction": "別の展開処理がまだ完了していません。",
-      "transfer": "別のファイル転送がまだ完了していません。"
+      "extraction": "別の展開処理がまだ完了していません。"
     },
     "clipboard": {
       "duplicate-sources": "ファイルのペイロードに重複するソースが含まれています。",
@@ -2743,7 +2742,6 @@
       "phone-target": "このコンピューターまたは同じスマートフォン上のファイルのみ、スマートフォンへコピーできます。",
       "prepare-destination": "移行先を準備できませんでした。",
       "request-extraction": "展開を要求できませんでした: {error}",
-      "trash-move-start": "ゴミ箱からアイテムの移動を開始できませんでした。",
       "trash-source": "ゴミ箱からローカルフォルダーへ直接アイテムを移動します。",
       "unsupported-location": "ファイル転送は、ゴミ箱外のローカルおよびマウントされたSFTP、SMB、WebDAVフォルダーをサポートしています。"
     },
@@ -3011,8 +3009,7 @@
   "trash": {
     "busy": {
       "deletion": "別の削除処理がまだ完了していません。",
-      "operation": "別のファイル操作がまだ完了していません。",
-      "trash": "別のゴミ箱操作がまだ完了していません。"
+      "operation": "別のファイル操作がまだ完了していません。"
     },
     "confirm": {
       "delete": "削除",

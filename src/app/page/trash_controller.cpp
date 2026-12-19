@@ -52,7 +52,6 @@ std::optional<luciole::JobId> TrashController::trashLocations(std::vector<luciol
   if (sources.empty()
       || sources.size() > 4096
       || m_page.choosing()
-      || m_page.operationsBusy()
       || !std::ranges::all_of(sources, [](const luciole::Location& loc) {
            return loc.nativePath().has_value() && !loc.isTrash() && !loc.isRecent() && loc.parent().has_value();
          })) {
@@ -60,11 +59,14 @@ std::optional<luciole::JobId> TrashController::trashLocations(std::vector<luciol
     return std::nullopt;
   }
   m_page.cancelDrag();
-  const auto job = m_page.jobs().create<luciole::TrashService>();
-  if (!job->service<luciole::TrashService>().prepare(std::move(sources))) {
-    m_page.actionError(i18n::tr("trash.busy.trash"));
-    return std::nullopt;
-  }
+  const auto item = queuedItemLabel(sources);
+  const auto job = m_page.jobs().createQueued<luciole::TrashService>(
+      JobScope::Follow, [sources = std::move(sources)](luciole::TrashService& service) mutable {
+        return service.prepare(std::move(sources));
+      }
+  );
+  job->setQueuedTitle(i18n::tr("jobs.kind.move-to-trash"));
+  job->setQueuedItem(item);
   m_trashOrigins.emplace(job->id(), m_page.browser().model().snapshot().location);
   return job->id();
 }

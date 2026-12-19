@@ -128,9 +128,6 @@ void TransferController::paste(
     if (!pending || !m_page.visible() || !m_page.requestCurrent(request, scope)) {
       return;
     }
-    if (m_page.operationsBusy()) {
-      return;
-    }
     const bool cut = selection->payload.cut;
     if (cut && !m_page.clipboard().claimMove(selection->revision)) {
       return;
@@ -169,9 +166,6 @@ void TransferController::pasteImage(
       m_page.actionError(i18n::tr("transfer.error.clipboard-image"));
       return;
     }
-    if (m_page.operationsBusy()) {
-      return;
-    }
     m_create.openImagePaste(std::move(*image), std::move(destination));
   });
 }
@@ -199,10 +193,19 @@ void TransferController::transfer(
 }
 
 std::shared_ptr<OperationJob> TransferController::start(luciole::TransferRequest request) {
-  auto job = m_page.jobs().create<luciole::TransferService>();
-  if (!job->service<luciole::TransferService>().start(std::move(request))) {
-    return nullptr;
-  }
+  const auto action = request.action;
+  const auto item = queuedItemLabel(request.sources);
+  auto job = m_page.jobs().createQueued<luciole::TransferService>(
+      JobScope::Follow, [request = std::move(request)](luciole::TransferService& service) mutable {
+        return service.start(std::move(request));
+      }
+  );
+  job->setQueuedTitle(
+      action == luciole::TransferAction::Copy       ? i18n::tr("jobs.kind.copy")
+          : action == luciole::TransferAction::Move ? i18n::tr("jobs.kind.move")
+                                                    : i18n::tr("jobs.kind.create-links")
+  );
+  job->setQueuedItem(item);
   return job;
 }
 
@@ -215,7 +218,7 @@ void TransferController::finishMove(OperationJob& job, luciole::ClipboardFiles s
 void TransferController::extractDrop(
     luciole::ExtractionOffer offer, const luciole::Location& destination, luciole::DropCompletion finish
 ) {
-  if (m_page.operationsBusy() || !m_page.visible() || m_page.popupSurface()) {
+  if (!m_page.visible() || m_page.popupSurface()) {
     finish(false);
     return;
   }
@@ -260,19 +263,21 @@ void TransferController::receiveDrop(
 void TransferController::trashDrop(
     luciole::FilePayload payload, const luciole::DropOptions& options, luciole::DropCompletion finish
 ) {
-  if (m_page.operationsBusy()
-      || options.action != luciole::DragAction::Move
+  if (options.action != luciole::DragAction::Move
       || !options.canMove
       || !options.select
       || !options.select(luciole::TransferAction::Move)) {
     finish(false);
     return;
   }
-  const auto job = m_page.jobs().create<luciole::TrashService>();
-  if (!job->service<luciole::TrashService>().prepare(std::move(payload.locations))) {
-    finish(false);
-    return;
-  }
+  const auto item = queuedItemLabel(payload.locations);
+  const auto job = m_page.jobs().createQueued<luciole::TrashService>(
+      JobScope::Follow, [sources = std::move(payload.locations)](luciole::TrashService& service) mutable {
+        return service.prepare(std::move(sources));
+      }
+  );
+  job->setQueuedTitle(i18n::tr("jobs.kind.move-to-trash"));
+  job->setQueuedItem(item);
   // whenFinished waits through preparation; only a drop whose every item reached Trash acknowledges success, and
   // source removal belongs to the Trash backend.
   job->whenFinished([finish = std::move(finish)](OperationJob& done) {
@@ -321,11 +326,12 @@ void TransferController::extractedDrop(
   }
   const auto& source = payload.locations.front();
   const auto target = destination.child(luciole::archiveFolderName(source));
-  const auto job = m_page.jobs().create<luciole::ArchiveService>();
-  if (!job->service<luciole::ArchiveService>().extract(source, target, {}, nullptr)) {
-    finish(false);
-    return;
-  }
+  const auto job = m_page.jobs().createQueued<luciole::ArchiveService>(
+      JobScope::Follow,
+      [source, target](luciole::ArchiveService& service) { return service.extract(source, target, {}, nullptr); }
+  );
+  job->setQueuedTitle(i18n::tr("jobs.kind.extract"));
+  job->setQueuedItem(queuedItemLabel({source}));
   job->whenIdle([finish = std::move(finish)](OperationJob& done) {
     const auto& archives = done.service<luciole::ArchiveService>();
     finish(!archives.error().has_value() && !archives.results().empty());
@@ -340,7 +346,6 @@ void TransferController::moveIntoNewFolder(
       || !options.canMove
       || !destination.isNative()
       || !m_page.visible()
-      || m_page.operationsBusy()
       || !m_page.popupAvailable()) {
     finish(false);
     return;
@@ -474,7 +479,6 @@ void TransferController::syncNewFolder() {
   }
   if (pending->context != m_page.browser().contextSerial()
       || !m_page.visible()
-      || m_page.operationsBusy()
       || !snapshot.destination
       || !pending->options.select
       || !pending->options.select(luciole::TransferAction::Move)) {
@@ -505,11 +509,7 @@ void TransferController::chooseDrop(
     luciole::FilePayload payload, const luciole::Location& destination, luciole::DropOptions options,
     luciole::DropCompletion finish
 ) {
-  if (payload.locations.empty()
-      || !m_page.visible()
-      || m_page.popupSurface()
-      || m_page.operationsBusy()
-      || !m_page.popupAvailable()) {
+  if (payload.locations.empty() || !m_page.visible() || m_page.popupSurface() || !m_page.popupAvailable()) {
     finish(false);
     return;
   }
@@ -548,7 +548,7 @@ void TransferController::chooseDrop(
       return;
     }
     if (id == kDropExtract) {
-      if (!m_page.visible() || m_page.operationsBusy() || context != m_page.browser().contextSerial()) {
+      if (!m_page.visible() || context != m_page.browser().contextSerial()) {
         pending->cancel();
         return;
       }
@@ -557,7 +557,7 @@ void TransferController::chooseDrop(
       return;
     }
     if (id == kDropNewFolder) {
-      if (!m_page.visible() || m_page.operationsBusy() || context != m_page.browser().contextSerial()) {
+      if (!m_page.visible() || context != m_page.browser().contextSerial()) {
         pending->cancel();
         return;
       }
@@ -571,7 +571,6 @@ void TransferController::chooseDrop(
         : id == kDropMove               ? luciole::TransferAction::Move
                                         : luciole::TransferAction::Link;
     if (!m_page.visible()
-        || m_page.operationsBusy()
         || context != m_page.browser().contextSerial()
         || !pending->options.select
         || !pending->options.select(action)) {
@@ -912,11 +911,15 @@ std::shared_ptr<OperationJob> TransferController::startPayloadTransfer(
       m_page.actionError(i18n::tr("transfer.error.trash-source"));
       return nullptr;
     }
-    auto job = m_page.jobs().create<luciole::RestoreService>();
-    if (!job->service<luciole::RestoreService>().move(std::move(payload.locations), destination)) {
-      m_page.actionError(i18n::tr("transfer.error.trash-move-start"));
-      return nullptr;
-    }
+    const auto item = queuedItemLabel(payload.locations);
+    auto job = m_page.jobs().createQueued<luciole::RestoreService>(
+        JobScope::Follow,
+        [sources = std::move(payload.locations), destination](luciole::RestoreService& service) mutable {
+          return service.move(std::move(sources), destination);
+        }
+    );
+    job->setQueuedTitle(i18n::tr("jobs.kind.move-out-trash"));
+    job->setQueuedItem(item);
     m_page.setActionMessage({});
     return job;
   }
@@ -928,11 +931,7 @@ std::shared_ptr<OperationJob> TransferController::startPayloadTransfer(
     return nullptr;
   }
   m_page.setActionMessage({});
-  auto job = start({std::move(payload.locations), destination, action});
-  if (!job) {
-    m_page.actionError(i18n::tr("transfer.busy.transfer"));
-  }
-  return job;
+  return start({std::move(payload.locations), destination, action});
 }
 
 void TransferController::updateOperationProgress() {

@@ -2584,8 +2584,7 @@
   "transfer": {
     "busy": {
       "creation": "另一项创建操作尚未完成。",
-      "extraction": "另一项解压请求尚未完成。",
-      "transfer": "另一项文件传输操作尚未完成。"
+      "extraction": "另一项解压请求尚未完成。"
     },
     "clipboard": {
       "duplicate-sources": "剪贴板文件数据中存在重复的源项目。",
@@ -2747,7 +2746,6 @@
       "phone-target": "仅可将此计算机或同一手机中的文件复制到该手机。",
       "prepare-destination": "无法准备目标位置。",
       "request-extraction": "无法请求解压：{error}",
-      "trash-move-start": "无法开始将项目移出回收站。",
       "trash-source": "请直接将回收站中的项目移至本地文件夹。",
       "unsupported-location": "文件传输仅限于回收站以外受支持的本地、设备或已挂载的远程位置。"
     },
@@ -3019,8 +3017,7 @@
   "trash": {
     "busy": {
       "deletion": "另一项删除操作尚未完成。",
-      "operation": "另一项文件操作尚未完成。",
-      "trash": "另一项回收站操作尚未完成。"
+      "operation": "另一项文件操作尚未完成。"
     },
     "confirm": {
       "delete": "删除",

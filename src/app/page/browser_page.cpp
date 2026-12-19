@@ -650,12 +650,7 @@ const std::vector<luciole::Bookmark>* BrowserPage::draggedFolders() const { retu
 luciole::FileDropTarget BrowserPage::externalDrop(float x, float y, const std::vector<luciole::Bookmark>* pins) {
   m_dragDrop.clearExternalDrop();
   // A file picker returns files to its caller; it never receives transfers.
-  if (!m_visible
-      || choosing()
-      || overlay()
-      || popup()
-      || m_renameController.editingFile()
-      || actionContext().operationsBusy) {
+  if (!m_visible || choosing() || overlay() || popup() || m_renameController.editingFile()) {
     syncPolling();
     return {};
   }

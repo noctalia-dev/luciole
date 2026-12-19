@@ -340,7 +340,6 @@ luciole::FileDropTarget DragDropController::externalDestination(const luciole::L
   if (!m_page.visible()
       || m_page.overlay()
       || m_page.popupSurface() != nullptr
-      || m_page.operationsBusy()
       || (fromTrash
           && (!destination.isNative() || (m_connection.keyboardModifiers() & (KeyMod::Ctrl | KeyMod::Alt)) != 0))
       || (destination == luciole::Location::trash()
@@ -360,8 +359,7 @@ luciole::FileDropTarget DragDropController::externalDestination(const luciole::L
             if (lifetime.expired()
                 || context != m_page.browser().contextSerial()
                 || !m_page.visible()
-                || m_page.overlay()
-                || m_page.operationsBusy()) {
+                || m_page.overlay()) {
               finish(false);
               return;
             }
@@ -373,8 +371,7 @@ luciole::FileDropTarget DragDropController::externalDestination(const luciole::L
                   if (lifetime.expired()
                       || context != m_page.browser().contextSerial()
                       || !m_page.visible()
-                      || m_page.overlay()
-                      || m_page.operationsBusy()) {
+                      || m_page.overlay()) {
                     finish(false);
                     return;
                   }
@@ -428,7 +425,7 @@ bool DragDropController::dragCurrent() const {
   if (m_drag->sourcePin) {
     return m_pins.editable() && m_pins.contains(*m_drag->sourcePin);
   }
-  return !m_page.jobs().busy() && std::ranges::all_of(m_drag->entries, [this](const auto& target) {
+  return std::ranges::all_of(m_drag->entries, [this](const auto& target) {
     const auto* entry = m_page.browser().model().entry(target.id);
     return entry != nullptr
         && entry->location() == target.location
@@ -614,7 +611,7 @@ std::optional<luciole::PinSlot> DragDropController::pinDropSlot() const {
 }
 
 void DragDropController::startFileDrag(const std::vector<luciole::EntryId>& ids) {
-  if (ids.empty() || m_page.jobs().busy() || m_page.choosing()) {
+  if (ids.empty() || m_page.choosing()) {
     return;
   }
   Drag drag;
@@ -714,7 +711,7 @@ bool DragDropController::startDeferredDrag(
     luciole::DeferredFileDrag request, const luciole::FileIconSource& icon, float iconSize,
     std::function<void(bool)> retired
 ) {
-  if (m_drag || m_page.jobs().busy() || m_page.choosing() || !m_fileDragSerial) {
+  if (m_drag || m_page.choosing() || !m_fileDragSerial) {
     return false;
   }
   const auto artwork =

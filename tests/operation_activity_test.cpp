@@ -79,8 +79,13 @@ namespace {
   };
   struct Owner final : OperationHub::Owner {
     unsigned changes = 0;
+    std::vector<std::string> finishedSources;
     void jobChanged(OperationJob&) override {}
-    void transfersFinished(const std::vector<luciole::TransferResult>&) override {}
+    void transfersFinished(const std::vector<luciole::TransferResult>& results) override {
+      for (const auto& result : results) {
+        finishedSources.push_back(result.source.displayName().value_or(""));
+      }
+    }
     void activityChanged() override { ++changes; }
   };
   struct Workspace {
@@ -1340,6 +1345,133 @@ namespace {
     TEST_CHECK(!workspace.hub.cancelActivity(999999));
     TEST_CHECK(!workspace.hub.activityReport(999999));
   }
+  void queuedSerialDispatch(Pump& pump) {
+    const auto queuedTransfer = [](Workspace& workspace, std::vector<luciole::Location> sources,
+                                   luciole::Location destination, JobScope scope = JobScope::Follow) {
+      const auto item = queuedItemLabel(sources);
+      auto job = workspace.hub.createQueued<luciole::TransferService>(
+          workspace.page, scope,
+          [request = luciole::TransferRequest{
+               std::move(sources), std::move(destination), luciole::TransferAction::Copy
+           }](luciole::TransferService& service) mutable { return service.start(std::move(request)); }
+      );
+      job->setQueuedItem(item);
+      return job;
+    };
+    // A first job parked on its conflict gate blocks the serial slot deterministically.
+    const auto parkedFirst = [&](Pump& pump, Fixture& fixture, Workspace& workspace, const std::string& name) {
+      fixture.write(name);
+      fixture.write("destination/" + name);
+      auto job = queuedTransfer(workspace, {fixture.at(name)}, fixture.at("destination"));
+      TEST_CHECK(job->started() && !job->queued());
+      pump.until([&] { return job->service<luciole::TransferService>().conflict().has_value(); });
+      return job;
+    };
+    const auto resolveSkip = [](OperationJob& job) {
+      auto& service = job.service<luciole::TransferService>();
+      TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Skip));
+    };
+
+    // FIFO: B waits queued behind parked A, then runs only after A finishes.
+    {
+      Fixture fixture;
+      fixture.write("beta");
+      Workspace workspace;
+      auto a = parkedFirst(pump, fixture, workspace, "alpha");
+      auto b = queuedTransfer(workspace, {fixture.at("beta")}, fixture.at("destination"));
+      TEST_CHECK(b->queued() && !b->started());
+      TEST_CHECK(!fs::exists(fixture.root / "destination/beta"));
+      const auto activities = workspace.hub.activities();
+      TEST_CHECK(std::ranges::any_of(activities, [](const luciole::JobActivity& item) {
+        return item.summary == "beta" && item.statusRight == "Queued" && !item.finished && item.canCancel;
+      }));
+      resolveSkip(*a);
+      pump.until([&] {
+        return b->started()
+            && !b->service<luciole::TransferService>().busy()
+            && !a->service<luciole::TransferService>().busy();
+      });
+      TEST_CHECK(fs::exists(fixture.root / "destination/beta"));
+      TEST_CHECK(workspace.owner.finishedSources.size() >= 2);
+      TEST_CHECK(workspace.owner.finishedSources[0] == "alpha" && workspace.owner.finishedSources[1] == "beta");
+    }
+
+    // Cancel while queued: never starts, idle fires exactly once, the job behind still runs.
+    {
+      Fixture fixture;
+      fixture.write("delta");
+      fixture.write("epsilon");
+      Workspace workspace;
+      auto a = parkedFirst(pump, fixture, workspace, "gamma");
+      auto b = queuedTransfer(workspace, {fixture.at("delta")}, fixture.at("destination"));
+      auto c = queuedTransfer(workspace, {fixture.at("epsilon")}, fixture.at("destination"));
+      unsigned idleCalls = 0;
+      b->whenIdle([&](OperationJob&) { ++idleCalls; });
+      TEST_CHECK(workspace.hub.cancelActivity(b->id()));
+      TEST_CHECK(idleCalls == 1 && !b->queued() && !b->pending());
+      resolveSkip(*a);
+      pump.until([&] {
+        return c->started()
+            && !c->service<luciole::TransferService>().busy()
+            && !a->service<luciole::TransferService>().busy();
+      });
+      TEST_CHECK(!b->started() && idleCalls == 1);
+      TEST_CHECK(!fs::exists(fixture.root / "destination/delta"));
+      TEST_CHECK(fs::exists(fixture.root / "destination/epsilon"));
+    }
+
+    // Starter failure: the queue does not stall on a job whose start returns false.
+    {
+      Fixture fixture;
+      fixture.write("iota");
+      Workspace workspace;
+      auto a = parkedFirst(pump, fixture, workspace, "theta");
+      auto bad = workspace.hub.createQueued<luciole::TransferService>(
+          workspace.page, JobScope::Follow,
+          [destination = fixture.at("destination")](luciole::TransferService& service) {
+            return service.start({{}, destination, luciole::TransferAction::Copy});
+          }
+      );
+      auto c = queuedTransfer(workspace, {fixture.at("iota")}, fixture.at("destination"));
+      unsigned idleCalls = 0;
+      bad->whenIdle([&](OperationJob&) { ++idleCalls; });
+      resolveSkip(*a);
+      pump.until([&] {
+        return c->started()
+            && !c->service<luciole::TransferService>().busy()
+            && !a->service<luciole::TransferService>().busy();
+      });
+      TEST_CHECK(bad->started() && !bad->pending() && idleCalls == 1);
+      TEST_CHECK(fs::exists(fixture.root / "destination/iota"));
+    }
+
+    // Page scope: a page-scoped queued job whose page leaves never starts; the Follow job behind it runs.
+    {
+      Fixture fixture;
+      fixture.write("zeta");
+      fixture.write("eta");
+      Workspace workspace;
+      const auto other = workspace.model.addTab(workspace.window);
+      auto a = parkedFirst(pump, fixture, workspace, "kappa");
+      auto pageJob = queuedTransfer(workspace, {fixture.at("zeta")}, fixture.at("destination"), JobScope::Page);
+      auto behind = queuedTransfer(workspace, {fixture.at("eta")}, fixture.at("destination"));
+      unsigned idleCalls = 0;
+      pageJob->whenIdle([&](OperationJob&) { ++idleCalls; });
+      TEST_CHECK(workspace.model.close(workspace.page));
+      workspace.hub.detach(workspace.page);
+      workspace.hub.update(workspace.window);
+      TEST_CHECK(workspace.hub.owner(*behind) == other);
+      resolveSkip(*a);
+      pump.until([&] {
+        return behind->started()
+            && !behind->service<luciole::TransferService>().busy()
+            && !a->service<luciole::TransferService>().busy();
+      });
+      TEST_CHECK(!pageJob->started() && idleCalls == 1);
+      TEST_CHECK(!fs::exists(fixture.root / "destination/zeta"));
+      TEST_CHECK(fs::exists(fixture.root / "destination/eta"));
+    }
+  }
   void historyAndInspection(Pump& pump) {
     Fixture fixture;
     Workspace workspace;
@@ -1842,6 +1974,7 @@ int main(int argc, char** argv) {
   trashMoveNotifications(pump, false);
   transferLifecycle(pump);
   conflictCancelAndRehome(pump);
+  queuedSerialDispatch(pump);
   historyAndInspection(pump);
   cancelledArchive(pump);
   meteredArchiveActivity(pump);

@@ -103,6 +103,8 @@ Choose **Regex** to replace every match of an ECMAScript regular expression. In 
 
 The toolbar **File Operations** button shows a busy glyph while jobs run, with a thin bar along its bottom edge while every running job's progress is known; its tooltip names the job or counts the active ones. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole inline: progress bar and percentage, bytes transferred, transfer speed, file counts, remaining time, current item, pending decisions and results. Copy and move jobs measure their sources first across local folders, phones and cameras, mounted network shares and remote locations, falling back to a lower bound if a large remote tree hits the scan limit. A move that stays on the same drive renames the folder instead of copying it, and jobs with no byte payload (such as creating links) track item progress once multiple items complete or omit the bar for a single item. Extract and Compress jobs measure against the archive listing and the source files, showing byte and entry totals whenever they are knowable, see [archives](archives.md).
 
+Starting a copy, move, trash, restore or extraction while another one runs is no longer refused: the new job waits in a queue behind the running one and starts on its own when the running job finishes. Its row shows **Queued** and the queued item names, and **Cancel** on a queued row removes it without starting it.
+
 Running rows show their actions as icons; hover one for its name.
 
 - **Cancel** stops remaining work; finished effects remain. Closing the popover does not cancel.

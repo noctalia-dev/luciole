@@ -2584,8 +2584,7 @@
   "transfer": {
     "busy": {
       "creation": "En annan skapandeoperation håller fortfarande på att slutföras.",
-      "extraction": "En annan begäran om uppackning håller fortfarande på att slutföras.",
-      "transfer": "En annan filöverföring håller fortfarande på att slutföras."
+      "extraction": "En annan begäran om uppackning håller fortfarande på att slutföras."
     },
     "clipboard": {
       "duplicate-sources": "Fildata innehåller duplicerade källor.",
@@ -2747,7 +2746,6 @@
       "phone-target": "Endast filer från den här datorn eller samma telefon kan kopieras till telefonen.",
       "prepare-destination": "Kunde inte förbereda målet.",
       "request-extraction": "Kunde inte begära uppackning: {error}",
-      "trash-move-start": "Kunde inte börja flytta objekten ut ur papperskorgen.",
       "trash-source": "Flytta objekt direkt från papperskorgen till en lokal mapp.",
       "unsupported-location": "Filöverföringar kräver platser som stöds utanför papperskorgen, lokalt, på en enhet eller på en monterad fjärrplats."
     },
@@ -3019,8 +3017,7 @@
   "trash": {
     "busy": {
       "deletion": "En annan borttagning håller fortfarande på att slutföras.",
-      "operation": "En annan filoperation håller fortfarande på att slutföras.",
-      "trash": "En annan papperskorgsåtgärd håller fortfarande på att slutföras."
+      "operation": "En annan filoperation håller fortfarande på att slutföras."
     },
     "confirm": {
       "delete": "Ta bort",

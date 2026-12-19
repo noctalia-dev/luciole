@@ -2591,8 +2591,7 @@
   "transfer": {
     "busy": {
       "creation": "Jiné vytváření se stále dokončuje.",
-      "extraction": "Jiný požadavek na rozbalení se stále dokončuje.",
-      "transfer": "Jiný přenos souborů se stále dokončuje."
+      "extraction": "Jiný požadavek na rozbalení se stále dokončuje."
     },
     "clipboard": {
       "duplicate-sources": "Datová část souboru obsahuje duplicitní zdroje.",
@@ -2754,7 +2753,6 @@
       "phone-target": "Do telefonu lze kopírovat pouze soubory z tohoto počítače nebo ze stejného telefonu.",
       "prepare-destination": "Nepodařilo se připravit cíl.",
       "request-extraction": "Nepodařilo se vyžádat rozbalení: {error}",
-      "trash-move-start": "Nepodařilo se zahájit přesouvání položek z koše.",
       "trash-source": "Přesuňte položky přímo z koše do místní složky.",
       "unsupported-location": "Přenosy souborů vyžadují podporovaná místní umístění, zařízení nebo připojená vzdálená umístění mimo Koš."
     },
@@ -3029,8 +3027,7 @@
   "trash": {
     "busy": {
       "deletion": "Jiné mazání se stále dokončuje.",
-      "operation": "Jiná operace se soubory se stále dokončuje.",
-      "trash": "Jiná operace s košem se stále dokončuje."
+      "operation": "Jiná operace se soubory se stále dokončuje."
     },
     "confirm": {
       "delete": "Smazat",

@@ -72,6 +72,15 @@ public:
   bool activityStarted() const { return m_activityStarted; }
   // Running, or prepared and waiting to start; a page disables actions that start a job meanwhile.
   bool pending() const;
+  // Waiting in the hub queue behind the active queued-class job; the service has not started yet.
+  bool queued() const { return m_queued; }
+  bool started() const { return m_started; }
+  // Row title while queued, when the service cannot name the work before it starts.
+  void setQueuedTitle(std::string title) { m_queuedTitle = std::move(title); }
+  const std::string& queuedTitle() const { return m_queuedTitle; }
+  // Item name shown on the queued row, captured at enqueue before the starter takes ownership.
+  void setQueuedItem(std::string item) { m_queuedItem = std::move(item); }
+  const std::string& queuedItem() const { return m_queuedItem; }
   // The operation can currently be stopped through the activity controls.
   bool cancellable() const;
   void cancel();
@@ -85,8 +94,15 @@ public:
   bool resolve(std::uint64_t id, luciole::TransferConflictChoice choice, bool applyToAll = false);
   // True the first time it is called after a run ends: the owner reports each outcome once.
   bool takeResult() { return !std::exchange(m_resultTaken, true); }
-  // Runs `callback` once the current run ends, or when the hub goes away first.
-  void whenIdle(std::function<void(OperationJob&)> callback) { m_idle = std::move(callback); }
+  // Runs `callback` once the current run ends, or when the hub goes away first. A job whose run already
+  // ended (including a queued starter that failed before the caller could register) fires it now.
+  void whenIdle(std::function<void(OperationJob&)> callback) {
+    if ((m_started || m_ran) && !m_running && !pending()) {
+      callback(*this);
+      return;
+    }
+    m_idle = std::move(callback);
+  }
   // Runs after preparation and mutation finish, or on hub teardown to release external drop offers.
   void whenFinished(std::function<void(OperationJob&)> callback) { m_finished = std::move(callback); }
 
@@ -95,6 +111,10 @@ private:
   luciole::JobId m_id;
   Service m_service;
   bool m_running = false, m_ran = false, m_resultTaken = false;
+  bool m_queued = false, m_started = false, m_startFailed = false, m_cancelledQueued = false;
+  std::function<bool()> m_starter;
+  std::string m_queuedTitle;
+  std::string m_queuedItem;
   bool m_mutationStarted = false;
   bool m_activityStarted = false;
   std::uint64_t m_historyGeneration = 0;
@@ -106,6 +126,17 @@ private:
 // The application's file jobs. Each job keeps running when its page closes; JobRouting picks the page that shows
 // it. The hub drops a job once it is idle and nobody holds it, keeping each page's newest transfer for retry and
 // its report.
+inline std::string queuedItemLabel(const std::vector<luciole::Location>& sources) {
+  if (sources.empty()) {
+    return {};
+  }
+  auto label = sources.front().displayName().value_or(sources.front().uri());
+  if (sources.size() > 1) {
+    label += " +" + std::to_string(sources.size() - 1);
+  }
+  return label;
+}
+
 class OperationHub {
 public:
   // A page that shows the jobs it owns. BrowserPage implements it.
@@ -147,6 +178,20 @@ public:
   template <typename Service, typename... Args>
   std::shared_ptr<OperationJob> create(luciole::TabId page, JobScope scope = JobScope::Follow, Args&&... args) {
     return add(page, std::make_unique<Service>(std::forward<Args>(args)...), scope);
+  }
+  // Like create(), but the service starts through `startFn` only when its turn in the serial queue comes;
+  // until then the job is queued (pending, not started). At most one queued-class starter runs at a time and
+  // the next job in FIFO order starts when the active one ends; cancelling a queued job never starts its
+  // service, a page-scoped queued job whose page leaves is dropped instead of started, and shutdown drops
+  // the queue without starting it. `startFn` takes the service and returns its start result.
+  template <typename Service, typename StartFn, typename... Args>
+  std::shared_ptr<OperationJob> createQueued(luciole::TabId page, JobScope scope, StartFn&& startFn, Args&&... args) {
+    auto job = add(page, std::make_unique<Service>(std::forward<Args>(args)...), scope);
+    job->m_starter = [svc = &job->template service<Service>(), fn = std::forward<StartFn>(startFn)] mutable {
+      return fn(*svc);
+    };
+    enqueueQueued(job);
+    return job;
   }
   // Lets a page-scoped job move with its window from now on, as a job that applies changes does.
   void follow(const OperationJob& job) { m_routing.follow(job.id()); }
@@ -205,6 +250,11 @@ public:
 
 private:
   std::shared_ptr<OperationJob> add(luciole::TabId page, OperationJob::Service service, JobScope scope);
+  void enqueueQueued(const std::shared_ptr<OperationJob>& job);
+  bool dispatchQueued(const std::shared_ptr<OperationJob>& job);
+  void pumpQueue();
+  void finishQueued(OperationJob& job);
+  void failQueuedStart(OperationJob& job);
   void changed(OperationJob& job);
   void notify(luciole::TabId page, OperationJob& job);
   void resolveNativeAliases(std::span<const luciole::Location> locations, bool metadataOnly, bool includeMonitored);
@@ -216,6 +266,10 @@ private:
   const luciole::TabWorkspace& m_workspace;
   luciole::JobRouting m_routing;
   std::map<luciole::JobId, std::shared_ptr<OperationJob>> m_jobs;
+  std::deque<std::shared_ptr<OperationJob>> m_queue;
+  std::shared_ptr<OperationJob> m_activeQueued;
+  bool m_dispatching = false;
+  bool m_shuttingDown = false;
   std::map<luciole::TabId, Owner*> m_owners;
   luciole::JobId m_next = 0;
   std::shared_ptr<const luciole::RenameReceipt> m_renameReceipt;
@@ -242,6 +296,10 @@ public:
 
   template <typename Service> std::shared_ptr<OperationJob> create(JobScope scope = JobScope::Follow) {
     return m_hub.create<Service>(m_page, scope);
+  }
+  template <typename Service, typename StartFn, typename... Args>
+  std::shared_ptr<OperationJob> createQueued(JobScope scope, StartFn&& startFn, Args&&... args) {
+    return m_hub.createQueued<Service>(m_page, scope, std::forward<StartFn>(startFn), std::forward<Args>(args)...);
   }
   void follow(const OperationJob& job) { m_hub.follow(job); }
   void leaveDrive(const luciole::Location& root) { m_hub.leaveDrive(root); }
