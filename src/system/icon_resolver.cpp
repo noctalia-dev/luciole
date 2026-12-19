@@ -726,7 +726,12 @@ const std::string& IconResolver::resolve(const std::string& iconName, int target
   const std::string key = iconName + '\x1F' + std::to_string(std::max(0, targetSize));
   auto it = m_cache.find(key);
   if (it != m_cache.end()) {
-    if (iconName.front() != '/' || pathExists(it->second)) {
+    // Icon themes can live in versioned store paths (for example, Nix
+    // generations). A cached themed icon path may disappear after its
+    // generation is collected, even though the theme itself has not changed.
+    // Validate every cached path so the next lookup can find the live copy in
+    // the remaining theme roots.
+    if (pathExists(it->second)) {
       return it->second;
     }
     m_cache.erase(it);
