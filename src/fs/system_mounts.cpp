@@ -100,10 +100,11 @@ namespace {
   // The opened mount path must be on the share itself, not on the directory beneath the mount point.
   bool shareFilesystem(std::string_view type, const struct statfs& filesystem) {
     if (nfs(type)) {
-      return filesystem.f_type == NFS_SUPER_MAGIC;
+      return static_cast<unsigned int>(filesystem.f_type) == NFS_SUPER_MAGIC;
     }
     if (smb(type)) {
-      return filesystem.f_type == CIFS_SUPER_MAGIC || filesystem.f_type == SMB2_SUPER_MAGIC;
+      return static_cast<unsigned int>(filesystem.f_type) == CIFS_SUPER_MAGIC
+          || static_cast<unsigned int>(filesystem.f_type) == SMB2_SUPER_MAGIC;
     }
     return true;
   }
