@@ -1500,8 +1500,6 @@
       "truncated": "Truncated"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metadata unavailable",
       "source-changed": "This item changed",
       "status": "Status",
@@ -2992,12 +2990,10 @@
       "inspect-failed": "Could not inspect destination",
       "into-itself": "A folder cannot be placed inside itself.",
       "leftovers-remain": "Previous or temporary items remain in {name} in the destination.",
-      "links-unsupported": "This destination does not allow the hard links needed to copy this folder safely.",
       "move-failed": "Could not move item",
       "not-attempted": "Not attempted.",
       "numbered-too-long": "The numbered filename would be too long.",
       "parent-replaced": "The source parent moved or was replaced.",
-      "partial-copy": "Check {path} for items already copied. {error}",
       "place-failed": "Could not place item in destination",
       "prepare-failed": "Could not prepare destination",
       "previous-retained": "The previous destination changed and was retained in {name}",

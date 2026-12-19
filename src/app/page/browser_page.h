@@ -517,7 +517,7 @@ private:
                               m_dragDrop};
   DragDropController m_dragDrop{*this,   m_connection, m_pins,    m_transferController, m_thumbnails,
                                 m_icons, m_miller,     m_sidebar, m_locationBar};
-  ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection, m_dragDrop};
+  ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection, m_dragDrop, m_preferences};
   FileKeyboardController m_fileKeys{*this, m_textInput, m_miller, m_menuController, m_locationBar, m_statusBar};
   StatusBarController m_statusBar{*this, m_animations, m_pins, m_settingsController, m_fileKeys};
   std::size_t m_gridZoom = 1;

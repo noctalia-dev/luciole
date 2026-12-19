@@ -1498,8 +1498,6 @@
       "truncated": "Trunchiat"
     },
     "tooltip": {
-      "bytes": "{count} octet",
-      "bytes-plural": "{count} octeți",
       "metadata-unavailable": "Metadate indisponibile",
       "source-changed": "Acest element s-a modificat",
       "status": "Stare",

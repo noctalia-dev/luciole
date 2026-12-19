@@ -1497,8 +1497,6 @@
       "truncated": "切り詰められました"
     },
     "tooltip": {
-      "bytes": "{count} バイト",
-      "bytes-plural": "{count} バイト",
       "metadata-unavailable": "メタデータを利用できません",
       "source-changed": "このアイテムは変更されました",
       "status": "ステータス",

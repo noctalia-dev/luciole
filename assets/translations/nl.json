@@ -1495,8 +1495,6 @@
       "truncated": "Afgekapt"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metagegevens niet beschikbaar",
       "source-changed": "Dit item is gewijzigd",
       "status": "Status",

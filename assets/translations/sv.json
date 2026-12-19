@@ -1499,8 +1499,6 @@
       "truncated": "Förkortad"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} byte",
       "metadata-unavailable": "Metadata inte tillgängliga",
       "source-changed": "Objektet ändrades",
       "status": "Status",

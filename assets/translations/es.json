@@ -1495,8 +1495,6 @@
       "truncated": "Truncado"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metadatos no disponibles",
       "source-changed": "Este elemento ha cambiado",
       "status": "Estado",

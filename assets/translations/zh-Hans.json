@@ -1499,8 +1499,6 @@
       "truncated": "已截断"
     },
     "tooltip": {
-      "bytes": "{count} 字节",
-      "bytes-plural": "{count} 字节",
       "metadata-unavailable": "元数据不可用",
       "source-changed": "此项目已更改",
       "status": "状态",

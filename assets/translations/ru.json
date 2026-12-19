@@ -1498,8 +1498,6 @@
       "truncated": "Усечено"
     },
     "tooltip": {
-      "bytes": "{count} байт",
-      "bytes-plural": "Байтов: {count}",
       "metadata-unavailable": "Метаданные недоступны",
       "source-changed": "Этот элемент изменился",
       "status": "Статус",

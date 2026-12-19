@@ -15,6 +15,7 @@ namespace luciole {
   class FileIconCache;
   class FileLauncher;
   struct DirectoryEntry;
+  class ViewPreferenceWriter;
 } // namespace luciole
 
 struct KeyboardEvent;
@@ -29,7 +30,7 @@ class ArchiveController {
 public:
   ArchiveController(
       PageContext& page, luciole::FileLauncher& launcher, luciole::FileIconCache& icons, WaylandConnection& connection,
-      DragDropController& dragDrop
+      DragDropController& dragDrop, luciole::ViewPreferenceWriter& preferences
   );
   ~ArchiveController();
 
@@ -107,6 +108,7 @@ private:
   luciole::FileIconCache& m_icons;
   WaylandConnection& m_connection;
   DragDropController& m_dragDrop;
+  luciole::ViewPreferenceWriter& m_preferences;
   ArchiveView* m_view = nullptr;
   bool m_wanted = false;
   bool m_dirty = false;

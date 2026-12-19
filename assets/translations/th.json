@@ -1497,8 +1497,6 @@
       "truncated": "ถูกตัดทอน"
     },
     "tooltip": {
-      "bytes": "{count} ไบต์",
-      "bytes-plural": "{count} ไบต์",
       "metadata-unavailable": "Metadata ไม่พร้อมใช้งาน",
       "source-changed": "รายการนี้เปลี่ยนไปแล้ว",
       "status": "สถานะ",
