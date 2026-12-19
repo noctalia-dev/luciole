@@ -826,6 +826,7 @@ struct luciole::ProviderTransfer::State {
     auto operation = operationHistory ? operationHistory->prepareProvider(node.source, target, node.source) : nullptr;
     auto proof = prepareHistory(node, target, node.source, false, token);
     unchanged(parent, info(node.parent, token).get(), false);
+    unchanged(node.captured.get(), info(node.source, token).get());
     GError* error = nullptr;
     if (!g_file_move(
             gioFile(node.source).get(), gioFile(target).get(),
