@@ -846,7 +846,6 @@ struct luciole::ProviderTransfer::State {
     node.destinationStamp = info(target, token);
     if (operationHistory) {
       operationHistory->published(operation);
-      operationHistory->sourceRemoved(node.source);
     }
     if (proof && collectingRemote) {
       try {
