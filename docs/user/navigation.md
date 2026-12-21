@@ -31,6 +31,10 @@ Click the field next to the location bar or press `Ctrl+F` to use the same scope
 
 Hidden-file and backup-file visibility still apply. Search covers names only; there is no content search or index.
 
+Recursive search shows matches in the current folder first, then matches one folder deeper, and so on. Your sort order applies at each depth. If you group results, this order applies within each group.
+
+While the pointer is over the results or you navigate them with the keyboard, new matches appear at the end so you can keep your place. The results return to their sorted order when you leave them or choose a new sort order.
+
 Right-click a single search or filter result and choose **Show in Containing Folder** to leave the query, open its folder and select the item. This also works when the item is already in the current folder.
 
 ## Go back, forward or up

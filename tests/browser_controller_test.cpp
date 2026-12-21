@@ -430,6 +430,35 @@ namespace {
     pump.ready(browser);
     TEST_CHECK(browser.model().snapshot().location == root.child("child") && browsed == std::vector{archive});
   }
+  void testSearchProximity() {
+    Fixture fixture;
+    const auto root = fixture.path / "child";
+    fs::create_directories(root / "a/deep/A-project");
+    fs::create_directories(root / "b/deep/B-project");
+    fs::create_directories(root / "a/deep/other/0-project");
+    std::ofstream(root / "Z-project") << "near";
+    Pump pump;
+    BrowserController browser({}, false);
+    browser.open(Location::fromPath(root.native()));
+    pump.ready(browser);
+    browser.setSearchQuery("proj");
+    pump.ready(browser);
+
+    // No direct child folder contains a match. A nearby file still precedes more distant folders.
+    const auto near = id(browser, "Z-project");
+    const auto a = id(browser, "A-project");
+    const auto b = id(browser, "B-project");
+    const auto far = id(browser, "0-project");
+    TEST_CHECK(browser.model().rows() == (std::vector{near, a, b, far}));
+    browser.model().setSort({.descending = true});
+    TEST_CHECK(browser.model().rows() == (std::vector{near, b, a, far}));
+    browser.setSearchQuery({});
+    TEST_CHECK(
+        browser.model().rows()
+        == (std::vector{id(browser, "b"), id(browser, "a"), id(browser, "Z-project"), id(browser, "inside")})
+    );
+  }
+
   void testRecursiveSearch() {
     Fixture fixture;
     Fixture outside;
@@ -1340,6 +1369,7 @@ int main() {
     testFailureAndLiveUpdates();
     testTypedFilePaths();
     testArchiveLaunch();
+    testSearchProximity();
     testRecursiveSearch();
     testBackupPolicyAndSearch();
     testSearchLifetimeAndPartialFailure();

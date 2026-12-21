@@ -168,6 +168,7 @@ public:
   bool owns(const Node* node) const;
   // The window dispatcher's focus moved to `focused`.
   void focusChanged(InputArea* focused);
+  void syncSearchOrder();
   void windowFocusChanged(bool entered);
   void windowVisibilityChanged(bool visible);
   bool completeLocationOnTab(std::uint32_t modifiers);

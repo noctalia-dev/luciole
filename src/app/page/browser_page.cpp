@@ -702,6 +702,23 @@ void BrowserPage::focusChanged(InputArea* focused) {
     }
   }
   m_detailsHeader.focusChanged(focused);
+  syncSearchOrder();
+}
+
+void BrowserPage::syncSearchOrder() {
+  // A recursive search occupies the last column even if an ancestor has keyboard focus.
+  auto& controller = locationBrowser();
+  if (!controller.searchRecursive() || controller.searchQuery().empty()) {
+    return;
+  }
+  const auto* view = m_miller.enabled() ? m_millerView->view(m_miller.columns().size() - 1) : m_regularList;
+  // The dispatcher keeps the hover target during pointer capture. Tile tooltips and the
+  // scrollbar have their own input areas inside the same view.
+  const Node* hovered = dispatcher().hoveredArea();
+  while (hovered && hovered != view) {
+    hovered = hovered->parent();
+  }
+  controller.model().setSearchOrderHeld(hovered || (view && view == m_list && showsFileCursor()) || dragging());
 }
 
 bool BrowserPage::completeLocationOnTab(std::uint32_t modifiers) { return m_locationBar.completeOnTab(modifiers); }
@@ -1566,6 +1583,7 @@ bool BrowserPage::shortcutKey(const KeyboardEvent& event) {
       && (millerKey(event) || m_fileKeys.listKey(event))) {
     m_renameController.cancelPendingResume();
     m_fileKeys.setKeyboardFocus(true);
+    syncSearchOrder();
     m_browserDirty = true;
     m_surface->requestUpdate();
     return true;
@@ -2715,8 +2733,6 @@ void BrowserPage::applyViewMode() {
   const bool grid = m_viewMode == luciole::ViewMode::Grid;
   m_list->setAdapter(grid ? &m_gridAdapter : &m_listAdapter);
   m_list->setColumns(grid ? 0 : 1);
-  // Details rows reserve the lane so the column header stays aligned; grid cells only yield it while scrolling.
-  m_list->scrollView().setReserveScrollbarGutter(!grid);
   m_list->setMinCellWidth(luciole::gridMetrics(gridIconSize(), m_savedSettings.presentation, false).minWidth);
   m_list->setCellHeight(gridHeight());
   m_list->setColumnGap(grid ? luciole::gridMetrics(gridIconSize(), m_savedSettings.presentation, false).gap : 0.0F);
@@ -2920,6 +2936,10 @@ void BrowserPage::syncBrowser() {
     adapter->setPresentation(m_savedSettings.presentation, snapshot.metadata.filesystem.readOnly);
   }
   const bool gridMode = m_viewMode == luciole::ViewMode::Grid;
+  // A scrollbar appearing mid-search must not change the grid's column count.
+  m_regularList->scrollView().setReserveScrollbarGutter(
+      !gridMode || (browser().searchRecursive() && !browser().searchQuery().empty())
+  );
   const auto metrics = luciole::gridMetrics(gridIconSize(), m_savedSettings.presentation, false);
   m_list->setColumnGap(gridMode ? metrics.gap : 0.0F);
   m_list->setRowGap(gridMode ? metrics.gap : m_viewMode == luciole::ViewMode::Miller ? 0.0F : 2.0F);
@@ -3141,6 +3161,8 @@ void BrowserPage::prepareFrame(bool, bool layout) {
   m_propertiesController.onFrame();
   m_batchRename.onFrame();
   m_renameController.onFrame();
+  // A drag can finish outside the window without another hover or focus event.
+  syncSearchOrder();
   if (m_browserDirty) {
     m_browserDirty = false;
     m_renameController.syncPlaceEditors();
