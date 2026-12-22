@@ -313,6 +313,10 @@
       "label": "Compression",
       "maximum": "Maximum"
     },
+    "conflict": {
+      "extract-hint": "Keep Both extracts to a separate, numbered folder. Existing files stay where they are.",
+      "extract-title": "Extraction Path Already Exists"
+    },
     "count": {
       "files": "{count} file",
       "files-plural": "{count} files",
