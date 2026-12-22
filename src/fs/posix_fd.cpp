@@ -3,7 +3,9 @@
 #include "fs/file_error.h"
 #include "i18n/i18n.h"
 
+#include <atomic>
 #include <cerrno>
+#include <string>
 #include <fcntl.h>
 #include <linux/fs.h>
 #include <linux/magic.h>
@@ -101,12 +103,100 @@ struct stat luciole::statUnlinked(int parent, int pinned, const struct stat& bef
   return after;
 }
 
+namespace {
+  bool renameFlagUnsupported(int code) {
+    return code == EINVAL || code == ENOSYS || code == EOPNOTSUPP || code == ENOTSUP;
+  }
+
+  // Creates an empty placeholder at a unique hidden name in `dir`, matching `directory` so a later rename can
+  // replace it. Fills `name` and returns 0, or -1 with errno.
+  int createSwapPlaceholder(int dir, bool directory, std::string& name) {
+    static std::atomic<unsigned long> sequence{0};
+    for (int attempt = 0; attempt < 128; ++attempt) {
+      name = ".luciole-swap-" + std::to_string(::getpid()) + "-" +
+             std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
+      if (directory) {
+        if (::mkdirat(dir, name.c_str(), 0700) == 0) {
+          return 0;
+        }
+      } else {
+        const int fd = ::openat(dir, name.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+        if (fd >= 0) {
+          ::close(fd);
+          return 0;
+        }
+      }
+      if (errno != EEXIST) {
+        return -1;
+      }
+    }
+    errno = EEXIST;
+    return -1;
+  }
+} // namespace
+
 int luciole::renameNoReplace(int fromDir, const char* from, int toDir, const char* to) {
-  return static_cast<int>(::syscall(SYS_renameat2, fromDir, from, toDir, to, RENAME_NOREPLACE));
+  if (::syscall(SYS_renameat2, fromDir, from, toDir, to, RENAME_NOREPLACE) == 0) {
+    return 0;
+  }
+  const int code = errno;
+  if (!renameFlagUnsupported(code)) {
+    errno = code;
+    return -1;
+  }
+  // Filesystems such as ntfs-3g, exFAT and FAT reject RENAME_NOREPLACE with EINVAL. Check the destination and use
+  // a plain rename; the small check/rename race is unavoidable where the kernel offers no atomic primitive.
+  struct stat existing{};
+  if (::fstatat(toDir, to, &existing, AT_SYMLINK_NOFOLLOW) == 0) {
+    errno = EEXIST;
+    return -1;
+  }
+  if (errno != ENOENT) {
+    return -1;
+  }
+  return ::renameat(fromDir, from, toDir, to);
 }
 
 int luciole::renameExchange(int fromDir, const char* from, int toDir, const char* to) {
-  return static_cast<int>(::syscall(SYS_renameat2, fromDir, from, toDir, to, RENAME_EXCHANGE));
+  if (::syscall(SYS_renameat2, fromDir, from, toDir, to, RENAME_EXCHANGE) == 0) {
+    return 0;
+  }
+  const int code = errno;
+  if (!renameFlagUnsupported(code)) {
+    errno = code;
+    return -1;
+  }
+  // Emulate the exchange with three plain renames through a hidden placeholder, for filesystems that reject
+  // RENAME_EXCHANGE. Failures attempt to leave both names as they were.
+  struct stat target{};
+  if (::fstatat(toDir, to, &target, AT_SYMLINK_NOFOLLOW) != 0) {
+    return -1;
+  }
+  std::string temporary;
+  if (createSwapPlaceholder(toDir, S_ISDIR(target.st_mode), temporary) != 0) {
+    return -1;
+  }
+  if (::renameat(toDir, to, toDir, temporary.c_str()) != 0) {
+    const int error = errno;
+    (void)::unlinkat(toDir, temporary.c_str(), S_ISDIR(target.st_mode) ? AT_REMOVEDIR : 0);
+    errno = error;
+    return -1;
+  }
+  if (::renameat(fromDir, from, toDir, to) != 0) {
+    const int error = errno;
+    (void)::renameat(toDir, temporary.c_str(), toDir, to);
+    errno = error;
+    return -1;
+  }
+  if (::renameat(toDir, temporary.c_str(), fromDir, from) != 0) {
+    const int error = errno;
+    if (::renameat(toDir, to, fromDir, from) == 0) {
+      (void)::renameat(toDir, temporary.c_str(), toDir, to);
+    }
+    errno = error;
+    return -1;
+  }
+  return 0;
 }
 
 bool luciole::sameRenamedRevision(const struct stat& before, const struct stat& after, bool exchanged) {

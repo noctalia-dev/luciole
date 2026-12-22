@@ -62,8 +62,9 @@ namespace {
     pump.until([&] { return !create.busy(); });
     TEST_CHECK(create.create("item"));
     pump.until([&] { return !create.busy(); });
-    TEST_CHECK(create.snapshot().status == luciole::CreateStatus::Error && !create.snapshot().receipt);
-    TEST_CHECK(fs::is_empty(f.root));
+    TEST_CHECK(create.snapshot().status == luciole::CreateStatus::Succeeded);
+    TEST_CHECK(fs::exists(f.root / "item"));
+    TEST_CHECK(::unlink((f.root / "item").c_str()) == 0);
 
     std::ofstream(f.root / "item") << "original";
     luciole::RenameService rename;
@@ -71,8 +72,8 @@ namespace {
     pump.until([&] { return !rename.busy(); });
     TEST_CHECK(rename.rename("renamed"));
     pump.until([&] { return !rename.busy(); });
-    TEST_CHECK(rename.snapshot().status == luciole::RenameStatus::Error && !rename.snapshot().receipt);
-    TEST_CHECK(read(f.root / "item") == "original" && !fs::exists(f.root / "renamed"));
+    TEST_CHECK(rename.snapshot().status == luciole::RenameStatus::Succeeded);
+    TEST_CHECK(!fs::exists(f.root / "item") && read(f.root / "renamed") == "original");
   }
 
   void testTransfer(Pump& pump, luciole::TransferAction action, bool replace) {
@@ -93,14 +94,15 @@ namespace {
       TEST_CHECK(conflict && transfer.resolve(conflict->id, luciole::TransferConflictChoice::Replace));
     }
     pump.until([&] { return !transfer.busy(); });
-    TEST_CHECK(transfer.results().size() == 1 && transfer.results()[0].outcome == luciole::TransferOutcome::Failed);
-    TEST_CHECK(!transfer.receipt() && !transfer.copyReceipt());
-    TEST_CHECK(read(source) == "incoming");
-    if (replace) {
-      TEST_CHECK(read(target) == "previous");
-      fs::remove(target);
+    const auto expected = action == luciole::TransferAction::Copy ? luciole::TransferOutcome::Copied
+                                                                  : luciole::TransferOutcome::Moved;
+    TEST_CHECK(transfer.results().size() == 1 && transfer.results()[0].outcome == expected);
+    TEST_CHECK(read(target) == "incoming");
+    if (action == luciole::TransferAction::Copy) {
+      TEST_CHECK(read(source) == "incoming");
+    } else {
+      TEST_CHECK(!fs::exists(source));
     }
-    TEST_CHECK(fs::is_empty(destination));
   }
 
   void testPrivateFileCreation() {
@@ -110,8 +112,8 @@ namespace {
         luciole::updateTextFileAtomic(path, [](const auto&) -> std::expected<std::optional<std::string>, std::string> {
           return "new";
         });
-    TEST_CHECK(result.state == luciole::AtomicWriteState::NotCommitted && !result.error.empty());
-    TEST_CHECK(!fs::exists(path));
+    TEST_CHECK(result.state == luciole::AtomicWriteState::Durable && result.error.empty());
+    TEST_CHECK(read(path) == "new");
   }
 } // namespace
 
@@ -124,7 +126,7 @@ int main() {
       testTransfer(pump, action, true);
     }
     testPrivateFileCreation();
-    std::println("rename refusal checks passed");
+    std::println("rename fallback checks passed");
     return 0;
   } catch (const std::exception& error) {
     std::println(stderr, "rename refusal test: {}", error.what());

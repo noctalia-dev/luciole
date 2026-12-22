@@ -44,7 +44,8 @@ namespace luciole {
   // terminal removals can use the captured facts; surviving hard links require an observed revision.
   struct stat statUnlinked(int parent, int pinned, const struct stat& before);
 
-  // Atomic renameat2 operations. Return 0, or -1 with the kernel's errno, including when the flag is unsupported.
+  // Atomic renameat2 operations with a plain-rename fallback when the filesystem rejects the flag with EINVAL or
+  // ENOSYS (NTFS-3G, exFAT, FAT). Return 0, or -1 with the kernel's errno.
   int renameNoReplace(int fromDir, const char* from, int toDir, const char* to);
   int renameExchange(int fromDir, const char* from, int toDir, const char* to);
 
