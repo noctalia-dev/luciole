@@ -1377,11 +1377,11 @@ namespace {
       }
     }
     TEST_CHECK(indexes.size() == files);
+    for (const auto index : indexes) {
+      const auto id = session.snapshot().entries.brief(index).id;
+      session.requestMetadata(index, id, luciole::EntryDetails::Media);
+    }
     pump.until([&] {
-      for (const auto index : indexes) {
-        const auto id = session.snapshot().entries.brief(index).id;
-        session.requestMetadata(index, id, luciole::EntryDetails::Media);
-      }
       return std::ranges::all_of(indexes, [&](std::size_t index) {
         const auto* known = session.snapshot().entries.known(index);
         return known && (known->queriedDetails & luciole::EntryDetails::Media) != 0;
