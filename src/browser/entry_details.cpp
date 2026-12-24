@@ -17,12 +17,19 @@ namespace {
         : std::format("{}:{:02d}", split.minutes().count(), split.seconds().count());
   }
 
-  std::string_view orientationLabel(std::uint8_t orientation) {
-    constexpr std::array<std::string_view, 9> labels{
-        "Unknown",       "Normal",     "Mirrored horizontally", "180°", "Mirrored vertically", "Transposed",
-        "90° clockwise", "Transverse", "90° counterclockwise"
+  std::string_view orientationKey(std::uint8_t orientation) {
+    constexpr std::array<std::string_view, 9> keys{
+        "",
+        "",
+        "properties.orientation.mirrored-h",
+        "properties.orientation.rotated-180",
+        "properties.orientation.mirrored-v",
+        "properties.orientation.transposed",
+        "properties.orientation.rotated-cw",
+        "properties.orientation.transverse",
+        "properties.orientation.rotated-ccw"
     };
-    return orientation < labels.size() ? labels[orientation] : "Unknown";
+    return orientation < keys.size() ? keys[orientation] : std::string_view{};
   }
 } // namespace
 
@@ -104,48 +111,54 @@ std::string luciole::entryColumnText(
   case DetailsColumn::Dimensions:
     return entry.media && entry.media->width && entry.media->height
         ? std::format("{} × {}", *entry.media->width, *entry.media->height)
-        : "Unknown";
+        : std::string{};
   case DetailsColumn::Width:
-    return entry.media && entry.media->width ? std::format("{}", *entry.media->width) : "Unknown";
+    return entry.media && entry.media->width ? std::format("{}", *entry.media->width) : std::string{};
   case DetailsColumn::Height:
-    return entry.media && entry.media->height ? std::format("{}", *entry.media->height) : "Unknown";
+    return entry.media && entry.media->height ? std::format("{}", *entry.media->height) : std::string{};
   case DetailsColumn::Duration:
-    return entry.media && entry.media->durationMicros ? mediaDuration(*entry.media->durationMicros) : "Unknown";
+    return entry.media && entry.media->durationMicros ? mediaDuration(*entry.media->durationMicros) : std::string{};
   case DetailsColumn::BitRate:
     return entry.media && entry.media->bitsPerSecond
         ? std::format("{} kb/s", (*entry.media->bitsPerSecond + 999U) / 1000U)
-        : "Unknown";
+        : std::string{};
   case DetailsColumn::AudioCodec:
-    return std::string(entry.media ? entry.media->audioCodec.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->audioCodec.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::VideoCodec:
-    return std::string(entry.media ? entry.media->videoCodec.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->videoCodec.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::DatePhotographed:
-    return formatFileTimestamp(entry.media ? entry.media->photoDateSeconds : std::nullopt, dateFormat, timeFormat);
-  case DetailsColumn::Orientation:
-    return entry.media && entry.media->orientation ? std::string(orientationLabel(*entry.media->orientation))
-                                                   : "Unknown";
+    return entry.media && entry.media->photoDateSeconds
+        ? formatFileTimestamp(entry.media->photoDateSeconds, dateFormat, timeFormat)
+        : std::string{};
+  case DetailsColumn::Orientation: {
+    if (!entry.media || !entry.media->orientation) {
+      return {};
+    }
+    const auto key = orientationKey(*entry.media->orientation);
+    return key.empty() ? std::string{} : std::string(i18n::tr(key));
+  }
   case DetailsColumn::Album:
-    return std::string(entry.media ? entry.media->album.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->album.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::Artist:
-    return std::string(entry.media ? entry.media->artist.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->artist.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::Genre:
-    return std::string(entry.media ? entry.media->genre.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->genre.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::ReleaseYear:
-    return entry.media && entry.media->releaseYear ? std::format("{}", *entry.media->releaseYear) : "Unknown";
+    return entry.media && entry.media->releaseYear ? std::format("{}", *entry.media->releaseYear) : std::string{};
   case DetailsColumn::Track:
-    return entry.media && entry.media->track ? std::format("{}", *entry.media->track) : "Unknown";
+    return entry.media && entry.media->track ? std::format("{}", *entry.media->track) : std::string{};
   case DetailsColumn::AspectRatio:
-    return std::string(entry.media ? entry.media->aspectRatio.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->aspectRatio.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::ColorSpace:
-    return std::string(entry.media ? entry.media->colorSpace.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->colorSpace.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::PixelFormat:
-    return std::string(entry.media ? entry.media->pixelFormat.value_or("Unknown") : "Unknown");
+    return entry.media ? std::string(entry.media->pixelFormat.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::FrameRate:
     return entry.media && entry.media->frameRateMilli
         ? (*entry.media->frameRateMilli % 1000U == 0U
                ? std::format("{} fps", *entry.media->frameRateMilli / 1000U)
                : std::format("{:.3f} fps", *entry.media->frameRateMilli / 1000.0))
-        : "Unknown";
+        : std::string{};
   }
   return i18n::tr("common.unknown");
 }

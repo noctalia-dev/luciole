@@ -29,6 +29,7 @@
 #include <sys/sysmacros.h>
 #include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace {
   using namespace std::chrono_literals;
@@ -1341,6 +1342,58 @@ namespace {
     TEST_CHECK(songEntry->media && songEntry->media->durationMicros == 12'000'000U);
   }
 
+  void testMediaPublicationCoalescing(Pump& pump) {
+    Fixture fixture;
+    constexpr int files = 80;
+    for (int i = 0; i < files; ++i) {
+      fixture.write(std::format("track{}.mp3", i), "audio");
+    }
+    DirectorySession session(0, {}, {}, [](const std::string&, const std::string&, GCancellable*) {
+      return luciole::EntryMedia{.durationMicros = 5'000'000U, .bitsPerSecond = 128'000U};
+    });
+    session.open(fixture.location());
+    ready(pump, session);
+    int publications = 0;
+    int lastResolved = 0;
+    session.setChangedCallback([&] {
+      int resolved = 0;
+      const auto& entries = session.snapshot().entries;
+      for (std::size_t i = 0; i < entries.size(); ++i) {
+        const auto* known = entries.known(i);
+        if (known && (known->queriedDetails & luciole::EntryDetails::Media) != 0) {
+          ++resolved;
+        }
+      }
+      if (resolved != lastResolved) {
+        lastResolved = resolved;
+        ++publications;
+      }
+    });
+    const auto entries = session.snapshot().entries;
+    std::vector<std::size_t> indexes;
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+      if (entries.brief(i).name.ends_with(".mp3")) {
+        indexes.push_back(i);
+      }
+    }
+    TEST_CHECK(indexes.size() == files);
+    pump.until([&] {
+      for (const auto index : indexes) {
+        const auto id = session.snapshot().entries.brief(index).id;
+        session.requestMetadata(index, id, luciole::EntryDetails::Media);
+      }
+      return std::ranges::all_of(indexes, [&](std::size_t index) {
+        const auto* known = session.snapshot().entries.known(index);
+        return known && (known->queriedDetails & luciole::EntryDetails::Media) != 0;
+      });
+    });
+    TEST_CHECK(publications >= 1);
+    TEST_CHECK(publications < files / 8);
+    const auto* known = session.snapshot().entries.known(indexes.front());
+    TEST_CHECK(known && known->media && known->media->durationMicros == 5'000'000U);
+    session.setChangedCallback({});
+  }
+
   void testCatalogueContinuity() {
     Fixture fixture;
     for (int i = 0; i < 600; ++i) {
@@ -2135,6 +2188,7 @@ int main() {
     testCatalogueContinuity();
     testMediaFacts(pump);
     testMediaFactsUnderChurn(pump);
+    testMediaPublicationCoalescing(pump);
     std::println("directory session checks passed");
     return 0;
   } catch (const std::exception& error) {

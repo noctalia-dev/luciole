@@ -452,6 +452,33 @@ namespace {
     }
   }
 
+  void testMediaColumnText() {
+    auto value = entry(1, "clip.mp4");
+    value.queriedDetails = luciole::EntryDetails::Media;
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Dimensions).empty());
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::BitRate).empty());
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Orientation).empty());
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::DatePhotographed).empty());
+    value.queriedDetails = 0;
+    value.metadataPending = false;
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Dimensions) == "Reading…");
+    value.queriedDetails = luciole::EntryDetails::Media;
+    value.media = luciole::EntryMedia{
+        .width = 1920U,
+        .height = 1080U,
+        .durationMicros = 5'000'000U,
+        .bitsPerSecond = 128'000U,
+        .orientation = 6U,
+        .album = "Record"
+    };
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Dimensions) == "1920 × 1080");
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Orientation) == "90° clockwise");
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::BitRate) == "128 kb/s");
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Album) == "Record");
+    value.media->orientation = 1U;
+    TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Orientation).empty());
+  }
+
   void testSortAndMetadata() {
     DirectoryModel model;
     auto data = snapshot(
@@ -1325,6 +1352,7 @@ int main() {
     testExtendedMetadataSort();
     testFolderSizeSort();
     testMediaSort();
+    testMediaColumnText();
     testDetailsColumnTables();
     testTextSortRefresh();
     testTextSortKeyPoolLifetime();
