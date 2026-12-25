@@ -482,7 +482,8 @@ namespace {
     const auto mixed = R::capture(context);
     TEST_CHECK(mixed.targets.size() == 2);
     for (const auto action : actions) {
-      TEST_CHECK(!R::state(action, context, mixed).enabled);
+      const auto state = R::state(action, context, mixed);
+      TEST_CHECK(!state.enabled && state.reasonKey == "actions.trash.needs-trashed");
     }
     context.query = {};
     data.entries = {topLevel};
