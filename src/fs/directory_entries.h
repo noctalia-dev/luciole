@@ -73,10 +73,10 @@ namespace luciole {
     InternedText videoCodec = nullptr;
     InternedText pixelFormat = nullptr;
     InternedText colorSpace = nullptr;
-    InternedText aspectRatio = nullptr;
-    InternedText album = nullptr;
-    InternedText artist = nullptr;
-    InternedText genre = nullptr;
+    std::optional<std::string> aspectRatio = std::nullopt;
+    std::optional<std::string> album = std::nullopt;
+    std::optional<std::string> artist = std::nullopt;
+    std::optional<std::string> genre = std::nullopt;
     bool operator==(const EntryMedia&) const = default;
   };
 

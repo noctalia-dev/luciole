@@ -452,8 +452,8 @@ namespace {
         R"({"codec_type": "audio", "codec_name": "aac"}]})"
     );
     TEST_CHECK(parsed.durationMicros == 5'500'000U && parsed.bitsPerSecond == 128'000U);
-    TEST_CHECK(parsed.artist == luciole::InternedText("Ada") && parsed.album == luciole::InternedText("Notes"));
-    TEST_CHECK(parsed.genre == luciole::InternedText("Test") && parsed.track == 3U && parsed.releaseYear == 2021U);
+    TEST_CHECK(parsed.artist == "Ada" && parsed.album == "Notes");
+    TEST_CHECK(parsed.genre == "Test" && parsed.track == 3U && parsed.releaseYear == 2021U);
     TEST_CHECK(
         luciole::parseMediaFacts(
             R"({"format": {"bit_rate": "5000000"}, "streams": [{"codec_type": "audio", "codec_name": "aac"}]})"

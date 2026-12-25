@@ -138,17 +138,17 @@ std::string luciole::entryColumnText(
     return key.empty() ? std::string{} : std::string(i18n::tr(key));
   }
   case DetailsColumn::Album:
-    return entry.media ? std::string(entry.media->album.value_or(std::string_view{})) : std::string{};
+    return entry.media ? entry.media->album.value_or("") : std::string{};
   case DetailsColumn::Artist:
-    return entry.media ? std::string(entry.media->artist.value_or(std::string_view{})) : std::string{};
+    return entry.media ? entry.media->artist.value_or("") : std::string{};
   case DetailsColumn::Genre:
-    return entry.media ? std::string(entry.media->genre.value_or(std::string_view{})) : std::string{};
+    return entry.media ? entry.media->genre.value_or("") : std::string{};
   case DetailsColumn::ReleaseYear:
     return entry.media && entry.media->releaseYear ? std::format("{}", *entry.media->releaseYear) : std::string{};
   case DetailsColumn::Track:
     return entry.media && entry.media->track ? std::format("{}", *entry.media->track) : std::string{};
   case DetailsColumn::AspectRatio:
-    return entry.media ? std::string(entry.media->aspectRatio.value_or(std::string_view{})) : std::string{};
+    return entry.media ? entry.media->aspectRatio.value_or("") : std::string{};
   case DetailsColumn::ColorSpace:
     return entry.media ? std::string(entry.media->colorSpace.value_or(std::string_view{})) : std::string{};
   case DetailsColumn::PixelFormat:

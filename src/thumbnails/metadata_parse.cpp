@@ -122,6 +122,13 @@ namespace {
     }
     return milli;
   }
+  std::optional<std::string> tagText(const Json& value) {
+    auto tag = literal(value.get_ref<const std::string&>());
+    if (tag.empty()) {
+      return std::nullopt;
+    }
+    return tag;
+  }
   luciole::InternedText internedText(const std::string& value) {
     return value.empty() ? luciole::InternedText() : luciole::InternedText(value);
   }
@@ -175,11 +182,11 @@ luciole::MediaProbe luciole::parseMediaProbe(std::string_view data) {
         if (key == "title" && value.is_string()) {
           probe.title = literal(value.get_ref<const std::string&>());
         } else if (key == "artist" && value.is_string()) {
-          probe.facts.artist = internedText(literal(value.get_ref<const std::string&>()));
+          probe.facts.artist = tagText(value);
         } else if (key == "album" && value.is_string()) {
-          probe.facts.album = internedText(literal(value.get_ref<const std::string&>()));
+          probe.facts.album = tagText(value);
         } else if (key == "genre" && value.is_string()) {
-          probe.facts.genre = internedText(literal(value.get_ref<const std::string&>()));
+          probe.facts.genre = tagText(value);
         } else if (key == "track") {
           if (value.is_string()) {
             probe.trackText = literal(value.get_ref<const std::string&>());
@@ -237,8 +244,8 @@ luciole::MediaProbe luciole::parseMediaProbe(std::string_view data) {
       }
       if (const auto* ratio = member(stream, "display_aspect_ratio")) {
         probe.facts.aspectRatioPerMille = probeRatioMilli(*ratio);
-        if (ratio->is_string()) {
-          probe.facts.aspectRatio = internedText(literal(ratio->get_ref<const std::string&>()));
+        if (probe.facts.aspectRatioPerMille) {
+          probe.facts.aspectRatio = ratio->get_ref<const std::string&>();
         }
       }
       if (const auto pixel = text(stream, "pix_fmt"); !pixel.empty()) {
