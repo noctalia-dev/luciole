@@ -117,6 +117,10 @@ namespace {
         R"("duration":"2.5","width":320,"height":240},{"codec_type":"audio","codec_name":"aac"}]})"
     );
     TEST_CHECK(value(fallback, "Duration") == "0:00:02.500");
+    TEST_CHECK(
+        luciole::parseMediaFacts(R"({"streams":[{"codec_type":"audio","duration":"2.5"}]})").durationMicros
+        == 2'500'000U
+    );
     const auto pdf =
         luciole::parsePdfMetadata("Title: <literal> café\nPages: 3\nPDF version: 1.7\nPage size: 612 x 792 pts\n");
     TEST_CHECK(value(pdf, "Pages") == "3" && value(pdf, "Title") == "<literal> café");

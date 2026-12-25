@@ -281,10 +281,10 @@ luciole::MediaProbe luciole::parseMediaProbe(std::string_view data) {
         probe.audioBitsPerSecond = probeNumber(*bits, 10'000'000'000U);
       }
     }
-    if (!probe.facts.durationMicros && !probe.fallbackDuration && (isVideo || isAudio)) {
+    if (!probe.facts.durationMicros && (isVideo || isAudio)) {
       if (const auto* node = member(stream, "duration")) {
         if (const auto seconds = probeSeconds(*node)) {
-          probe.fallbackDuration = seconds;
+          probe.facts.durationMicros = static_cast<std::uint64_t>(*seconds * 1'000'000.0);
         }
       }
     }
@@ -296,68 +296,72 @@ luciole::MediaProbe luciole::parseMediaProbe(std::string_view data) {
 luciole::MetadataFields luciole::mediaProbeFields(const MediaProbe& probe) {
   MetadataFields fields;
   if (!probe.container.empty()) {
-    add(fields, "Container", probe.container);
+    add(fields, i18n::tr("properties.media.container"), probe.container);
   }
   if (probe.facts.durationMicros) {
-    add(fields, "Duration", duration(*probe.facts.durationMicros / 1'000'000.0));
-  } else if (probe.fallbackDuration) {
-    add(fields, "Duration", duration(*probe.fallbackDuration));
+    add(fields, i18n::tr("properties.media.duration"), duration(*probe.facts.durationMicros / 1'000'000.0));
   }
   if (probe.facts.bitsPerSecond && *probe.facts.bitsPerSecond > 0) {
-    add(fields, "Bitrate", bitrate(static_cast<double>(*probe.facts.bitsPerSecond)), false);
+    add(fields, i18n::tr("properties.media.bitrate"), bitrate(static_cast<double>(*probe.facts.bitsPerSecond)), false);
   }
   if (probe.facts.videoCodec) {
-    add(fields, "Video codec", *probe.facts.videoCodec);
+    add(fields, i18n::tr("properties.media.video-codec"), *probe.facts.videoCodec);
   }
   if (probe.facts.width && probe.facts.height) {
-    add(fields, "Frame size", std::format("{} × {} px", *probe.facts.width, *probe.facts.height));
+    add(fields, i18n::tr("properties.media.frame-size"),
+        std::format("{} × {} px", *probe.facts.width, *probe.facts.height));
   }
   if (probe.facts.frameRateMilli) {
-    add(fields, "Frame rate", std::format("{:.3f} fps", *probe.facts.frameRateMilli / 1000.0));
+    add(fields, i18n::tr("properties.media.frame-rate"),
+        i18n::tr("properties.media.fps-value", "value", std::format("{:.3f}", *probe.facts.frameRateMilli / 1000.0)));
   }
   if (probe.facts.pixelFormat) {
-    add(fields, "Pixel format", *probe.facts.pixelFormat, false);
+    add(fields, i18n::tr("properties.media.pixel-format"), *probe.facts.pixelFormat, false);
   }
   if (probe.facts.colorSpace) {
-    add(fields, "Color space", *probe.facts.colorSpace, false);
+    add(fields, i18n::tr("properties.media.color-space"), *probe.facts.colorSpace, false);
   }
   if (probe.frames) {
-    add(fields, "Frames", std::format("{:.0f}", static_cast<double>(*probe.frames)), false);
+    add(fields, i18n::tr("properties.media.frames"), std::format("{:.0f}", static_cast<double>(*probe.frames)), false);
   }
   if (probe.rotationDegrees) {
-    add(fields, "Rotation", std::format("{:.0f}°", *probe.rotationDegrees));
+    add(fields, i18n::tr("properties.media.rotation"), std::format("{:.0f}°", *probe.rotationDegrees));
   }
   if (probe.facts.audioCodec) {
-    add(fields, "Audio codec", *probe.facts.audioCodec);
+    add(fields, i18n::tr("properties.media.audio-codec"), *probe.facts.audioCodec);
   }
   if (probe.audioSampleRate && *probe.audioSampleRate > 0) {
-    add(fields, "Sample rate", std::format("{:.0f} Hz", static_cast<double>(*probe.audioSampleRate)));
+    add(fields, i18n::tr("properties.media.sample-rate"),
+        std::format("{:.0f} Hz", static_cast<double>(*probe.audioSampleRate)));
   }
   if (!probe.audioChannelLayout.empty()) {
-    add(fields, "Channels", probe.audioChannelLayout);
+    add(fields, i18n::tr("properties.media.channels"), probe.audioChannelLayout);
   } else if (probe.audioChannelCount && *probe.audioChannelCount > 0) {
-    add(fields, "Channels", std::format("{:.0f}", static_cast<double>(*probe.audioChannelCount)));
+    add(fields, i18n::tr("properties.media.channels"),
+        std::format("{:.0f}", static_cast<double>(*probe.audioChannelCount)));
   }
   if (probe.audioBitsPerSample && *probe.audioBitsPerSample > 0) {
-    add(fields, "Audio depth", std::format("{:.0f}-bit", static_cast<double>(*probe.audioBitsPerSample)), false);
+    add(fields, i18n::tr("properties.media.audio-depth"),
+        i18n::tr("properties.media.bit-depth-value", "value", std::to_string(*probe.audioBitsPerSample)), false);
   }
   if (probe.audioBitsPerSecond && *probe.audioBitsPerSecond > 0) {
-    add(fields, "Audio bitrate", bitrate(static_cast<double>(*probe.audioBitsPerSecond)), false);
+    add(fields, i18n::tr("properties.media.audio-bitrate"), bitrate(static_cast<double>(*probe.audioBitsPerSecond)),
+        false);
   }
   if (probe.facts.album) {
-    add(fields, "Album", *probe.facts.album, false);
+    add(fields, i18n::tr("properties.media.album"), *probe.facts.album, false);
   }
   if (probe.facts.artist) {
-    add(fields, "Artist", *probe.facts.artist, false);
+    add(fields, i18n::tr("properties.media.artist"), *probe.facts.artist, false);
   }
   if (!probe.date.empty()) {
-    add(fields, "Date", probe.date, false);
+    add(fields, i18n::tr("properties.media.date"), probe.date, false);
   }
   if (!probe.title.empty()) {
-    add(fields, "Title", probe.title, false);
+    add(fields, i18n::tr("properties.media.title"), probe.title, false);
   }
   if (!probe.trackText.empty()) {
-    add(fields, "Track", probe.trackText, false);
+    add(fields, i18n::tr("properties.media.track"), probe.trackText, false);
   }
   return fields;
 }

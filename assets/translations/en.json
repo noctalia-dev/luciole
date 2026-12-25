@@ -610,7 +610,7 @@
     "failed": "Failed",
     "file-system": "File System",
     "forward": "Forward",
-    "frame-rate": "Frame rate",
+    "frame-rate": "Frame Rate",
     "genre": "Genre",
     "group": "Group",
     "height": "Height",
@@ -622,7 +622,7 @@
     "orientation": "Orientation",
     "owner": "Owner",
     "permissions": "Permissions",
-    "pixel-format": "Pixel format",
+    "pixel-format": "Pixel Format",
     "properties": "Properties",
     "reading-metadata": "Reading item metadata…",
     "redo": "Redo",
@@ -639,7 +639,7 @@
     "undo": "Undo",
     "unknown": "Unknown",
     "unknown-error": "Unknown error.",
-    "video-codec": "Video codec",
+    "video-codec": "Video Codec",
     "width": "Width"
   },
   "create": {
@@ -1601,9 +1601,30 @@
       "target-status": "Target Status"
     },
     "media": {
+      "album": "Album",
+      "artist": "Artist",
+      "audio-bitrate": "Audio bitrate",
+      "audio-codec": "Audio codec",
+      "audio-depth": "Audio depth",
+      "bit-depth-value": "{value}-bit",
+      "bitrate": "Bitrate",
+      "channels": "Channels",
+      "color-space": "Color space",
+      "container": "Container",
+      "date": "Date",
+      "duration": "Duration",
+      "fps-value": "{value} fps",
+      "frame-rate": "Frame rate",
+      "frame-size": "Frame size",
+      "frames": "Frames",
       "kbit-value": "{value} kbit/s",
       "mbit-value": "{value} Mbit/s",
-      "title": "Title"
+      "pixel-format": "Pixel format",
+      "rotation": "Rotation",
+      "sample-rate": "Sample rate",
+      "title": "Title",
+      "track": "Track",
+      "video-codec": "Video codec"
     },
     "orientation": {
       "mirrored-h": "Mirrored horizontally",
@@ -3164,6 +3185,9 @@
   },
   "view": {
     "column": {
+      "group-audio": "Audio",
+      "group-image": "Image",
+      "group-video": "Video",
       "resize-tooltip": "Resize column; Left/Right adjusts, Home resets"
     },
     "error": {

@@ -64,15 +64,19 @@ namespace {
     return {.id = OpenIn, .label = i18n::tr("actions.menu.open-in"), .hasSubmenu = true, .glyph = "folders"};
   }
   // Media columns grouped under their kind; the columns and sort menus share it so both stay in step.
-  const std::vector<std::pair<std::string_view, std::vector<luciole::DetailsColumn>>> kMediaColumnGroups{
-      {"Image",
+  struct MediaColumnGroup {
+    std::string_view labelKey;
+    std::vector<luciole::DetailsColumn> columns;
+  };
+  const std::vector<MediaColumnGroup> kMediaColumnGroups{
+      {"view.column.group-image",
        {luciole::DetailsColumn::DatePhotographed, luciole::DetailsColumn::Dimensions, luciole::DetailsColumn::Height,
         luciole::DetailsColumn::Orientation, luciole::DetailsColumn::Width}},
-      {"Audio",
+      {"view.column.group-audio",
        {luciole::DetailsColumn::Album, luciole::DetailsColumn::Artist, luciole::DetailsColumn::AudioCodec,
         luciole::DetailsColumn::BitRate, luciole::DetailsColumn::Duration, luciole::DetailsColumn::Genre,
         luciole::DetailsColumn::ReleaseYear, luciole::DetailsColumn::Track}},
-      {"Video",
+      {"view.column.group-video",
        {luciole::DetailsColumn::AspectRatio, luciole::DetailsColumn::AudioCodec, luciole::DetailsColumn::BitRate,
         luciole::DetailsColumn::ColorSpace, luciole::DetailsColumn::Dimensions, luciole::DetailsColumn::Duration,
         luciole::DetailsColumn::FrameRate, luciole::DetailsColumn::Height, luciole::DetailsColumn::PixelFormat,
@@ -1064,7 +1068,7 @@ void MenuController::openColumnsMenu(const LayoutRect& anchor, std::optional<luc
   for (std::size_t index = 0; index < groups.size(); ++index) {
     groupRows.push_back(entries.size());
     entries.push_back(
-        {.id = 201 + static_cast<int>(index), .label = std::string(groups[index].first), .hasSubmenu = true}
+        {.id = 201 + static_cast<int>(index), .label = i18n::tr(groups[index].labelKey), .hasSubmenu = true}
     );
   }
   if (column) {
@@ -1139,7 +1143,7 @@ void MenuController::openColumnsMenu(const LayoutRect& anchor, std::optional<luc
   );
   // Each group row fills its submenu when it opens, reading the current visibility then.
   for (std::size_t index = 0; index < groups.size(); ++index) {
-    const auto& columns = groups[index].second;
+    const auto& columns = groups[index].columns;
     m_submenus.attach(groupRows[index], 201 + static_cast<int>(index), [this, columns, toggleColumns] {
       std::vector<ContextMenuControlEntry> submenu;
       submenu.reserve(columns.size());
@@ -1172,7 +1176,7 @@ MenuController::sortEntries(const luciole::ActionRequest& request, const bool gr
     for (std::size_t index = 0; index < kMediaColumnGroups.size(); ++index) {
       entries.push_back(
           {.id = kMediaSortGroupBase + static_cast<int>(index),
-           .label = std::string(kMediaColumnGroups[index].first),
+           .label = i18n::tr(kMediaColumnGroups[index].labelKey),
            .hasSubmenu = true}
       );
     }
@@ -1259,7 +1263,7 @@ void MenuController::openSortMenu(std::optional<LayoutRect> anchor) {
     return;
   }
   for (const auto& [row, id] : submenus) {
-    const auto& columns = kMediaColumnGroups[static_cast<std::size_t>(id - kMediaSortGroupBase)].second;
+    const auto& columns = kMediaColumnGroups[static_cast<std::size_t>(id - kMediaSortGroupBase)].columns;
     m_submenus.attach(row + offset, id, [this, request, columns] {
       std::vector<ContextMenuControlEntry> submenu;
       submenu.reserve(columns.size());

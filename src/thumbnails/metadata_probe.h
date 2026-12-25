@@ -25,7 +25,6 @@ namespace luciole {
     std::string title;
     std::string date;
     std::string trackText;
-    std::optional<double> fallbackDuration;
     std::optional<double> rotationDegrees;
     std::optional<std::uint64_t> frames;
     std::optional<std::uint64_t> audioSampleRate;
