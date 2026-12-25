@@ -464,7 +464,7 @@ private:
   bool m_revealProperties = false;
   float m_pointerX = 0;
   float m_pointerY = 0;
-  std::uint64_t m_searchPointerContext = 0;
+  std::optional<luciole::EntryId> m_searchPointerEntry;
   std::uint32_t m_popupSerial = 0;
   Flex* m_filePane = nullptr;
   OperationHub& m_hub;

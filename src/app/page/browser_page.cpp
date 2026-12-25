@@ -709,8 +709,9 @@ void BrowserPage::focusChanged(InputArea* focused) {
 void BrowserPage::syncSearchOrder(bool pointerInput) {
   // A recursive search occupies the last column even if an ancestor has keyboard focus.
   auto& controller = locationBrowser();
-  if (!controller.searchRecursive() || controller.searchQuery().empty() || controller.model().rows().empty()) {
-    m_searchPointerContext = 0;
+  const auto& model = controller.model();
+  if (!controller.searchRecursive() || controller.searchQuery().empty() || model.rows().empty()) {
+    m_searchPointerEntry.reset();
     return;
   }
   const auto* view = m_miller.enabled() ? m_millerView->view(m_miller.columns().size() - 1) : m_regularList;
@@ -720,15 +721,18 @@ void BrowserPage::syncSearchOrder(bool pointerInput) {
   while (hovered && hovered != view) {
     hovered = hovered->parent();
   }
-  // Layout can put a new query's results under a stationary pointer.
+  // Layout can put new results under a stationary pointer, so only pointer input picks the entry.
   if (!hovered) {
-    m_searchPointerContext = 0;
-  } else if (pointerInput && view->itemAtScene(m_pointerX, m_pointerY)) {
-    m_searchPointerContext = controller.contextSerial();
+    m_searchPointerEntry.reset();
+  } else if (pointerInput) {
+    if (const auto row = view->itemAtScene(m_pointerX, m_pointerY); row && *row < model.rows().size()) {
+      m_searchPointerEntry = model.rows()[*row];
+    }
   }
+  // Every search run assigns new IDs, so a refreshed search sorts until the user interacts with it again.
   controller.setSearchOrderHeld(
-      m_searchPointerContext == controller.contextSerial()
-      || (view && view == m_list && showsFileCursor())
+      (m_searchPointerEntry && model.rowOf(*m_searchPointerEntry))
+      || (view && view == m_list && showsFileCursor() && model.selection().focused)
       || dragging()
   );
 }
