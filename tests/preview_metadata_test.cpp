@@ -84,6 +84,11 @@ namespace {
     TEST_CHECK(value(fields, "Duration") == "0:00:01.250");
     TEST_CHECK(value(fields, "Video codec") == "h264" && value(fields, "Frame size") == "1920 × 1080 px");
     TEST_CHECK(value(fields, "Frame rate") == "29.970 fps" && value(fields, "Frames").empty());
+    const auto zeroFrames =
+        luciole::parseMediaMetadata(R"({"streams":[{"codec_type":"video","nb_frames":"0","codec_name":"h264"}]})");
+    TEST_CHECK(value(zeroFrames, "Video codec") == "h264" && value(zeroFrames, "Frames").empty());
+    const auto counted = luciole::parseMediaMetadata(R"({"streams":[{"codec_type":"video","nb_frames":"42"}]})");
+    TEST_CHECK(value(counted, "Frames") == "42");
     TEST_CHECK(value(fields, "Rotation") == "-90°" && value(fields, "Channels") == "stereo");
     TEST_CHECK(value(fields, "Title") == "<b>literal café" && value(fields, "Artist") == "Artist Name");
     TEST_CHECK(luciole::parseMediaMetadata("broken").empty());

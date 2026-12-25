@@ -333,7 +333,7 @@ luciole::MetadataFields luciole::mediaProbeFields(const MediaProbe& probe) {
   if (probe.facts.colorSpace) {
     add(fields, i18n::tr("properties.media.color-space"), *probe.facts.colorSpace, false);
   }
-  if (probe.frames) {
+  if (probe.frames && *probe.frames > 0) {
     add(fields, i18n::tr("properties.media.frames"), std::format("{:.0f}", static_cast<double>(*probe.frames)), false);
   }
   if (probe.rotationDegrees) {
