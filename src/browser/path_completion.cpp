@@ -2,6 +2,7 @@
 
 #include "fs/file_query.h"
 #include "fs/gio_ptr.h"
+#include "fs/name_matching.h"
 
 #include <algorithm>
 #include <exception>
@@ -66,13 +67,14 @@ void luciole::PathCompletion::enumerate(
   cancel();
   const CancelToken token = m_state->token;
   auto result = std::make_shared<PathSuggestions>();
+  auto folded = foldedDisplayText(prefix);
   queryChildren(
       parent, token,
-      [parent, prefix = std::move(prefix), showHidden, result](const ChildInfo& child) {
+      [parent, prefix = std::move(prefix), folded = std::move(folded), showHidden, result](const ChildInfo& child) {
         constexpr std::size_t limit = 256;
         if (child.type != FileType::Directory
             || (!showHidden && child.hidden)
-            || !std::string_view(child.name).starts_with(prefix)) {
+            || !foldedDisplayText(child.name).starts_with(folded)) {
           return true;
         }
         if (result->items.size() == limit) {
@@ -86,7 +88,8 @@ void luciole::PathCompletion::enumerate(
           text += '/';
         }
         result->items.push_back(
-            {std::move(location), child.displayName.empty() ? child.name : child.displayName, std::move(text)}
+            {std::move(location), child.displayName.empty() ? child.name : child.displayName, std::move(text),
+             child.name.starts_with(prefix)}
         );
         return true;
       },
@@ -95,7 +98,11 @@ void luciole::PathCompletion::enumerate(
           if (error) {
             result->error = error->message;
           }
+          // Tab and inline completion use the first match, so folders in the typed case come first (caseChecks).
           std::ranges::sort(result->items, [](const auto& a, const auto& b) {
+            if (a.exactCase != b.exactCase) {
+              return a.exactCase;
+            }
             return g_utf8_collate(a.label.c_str(), b.label.c_str()) < 0;
           });
           completed(std::move(*result));

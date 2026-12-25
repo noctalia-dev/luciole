@@ -11,6 +11,7 @@ namespace luciole {
     Location location;
     std::string label;
     std::string text;
+    bool exactCase = false; // The name also matches the typed case.
   };
   struct PathSuggestions {
     std::vector<PathSuggestion> items;

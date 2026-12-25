@@ -8,6 +8,7 @@
 #include <deque>
 #include <optional>
 #include <print>
+#include <ranges>
 #include <thread>
 #include <utility>
 
@@ -335,6 +336,26 @@ namespace {
     finish(provider, [&] { return current && provider.pending.empty(); });
     TEST_CHECK(!obsolete);
   }
+  void caseChecks() {
+    Provider provider;
+    provider.entries.clear();
+    for (const std::string name : {"Images", "inbox", "École"}) {
+      provider.entries.push_back({.name = name, .displayName = name, .type = FileType::Directory});
+    }
+    PathCompletion completion;
+    const auto suggest = [&](const std::string& typed) {
+      std::optional<std::vector<std::string>> labels;
+      completion.complete(provider.root().uri() + typed, provider.root(), false, [&](const auto& result) {
+        labels = result.items | std::views::transform(&PathSuggestion::label) | std::ranges::to<std::vector>();
+      });
+      finish(provider, [&] { return labels.has_value(); });
+      return *labels;
+    };
+    TEST_CHECK(suggest("images") == std::vector<std::string>{"Images"});
+    TEST_CHECK(suggest("é") == std::vector<std::string>{"École"});
+    TEST_CHECK((suggest("i") == std::vector<std::string>{"inbox", "Images"}));
+    TEST_CHECK((suggest("I") == std::vector<std::string>{"Images", "inbox"}));
+  }
   void providerStress(const std::string& uri) {
     const auto root = Location::fromUri(uri);
     const auto native = Location::fromPath("/tmp");
@@ -371,5 +392,6 @@ int main(int argc, char** argv) {
   TEST_CHECK(argc == 1);
   providerChecks();
   cancellationChecks();
+  caseChecks();
   std::println("Asynchronous provider completion checks passed");
 }
