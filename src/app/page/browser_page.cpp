@@ -723,8 +723,8 @@ void BrowserPage::syncSearchOrder(bool pointerInput) {
   // Layout can put a new query's results under a stationary pointer.
   if (!hovered) {
     m_searchPointerContext = 0;
-  } else if (pointerInput && view->itemAtScene(m_pointerX, m_pointerY)) {
-    m_searchPointerContext = controller.contextSerial();
+  } else if (pointerInput) {
+    m_searchPointerContext = view->itemAtScene(m_pointerX, m_pointerY) ? controller.contextSerial() : 0;
   }
   controller.setSearchOrderHeld(
       m_searchPointerContext == controller.contextSerial()
