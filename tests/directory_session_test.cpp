@@ -1746,14 +1746,30 @@ namespace {
 
     // Creating the symlink's target directory outside this folder leaves the listing unchanged, yet silent
     // revalidation must recheck link targets and update linksToDirectory.
+    const auto writeIcon = [&] {
+      std::ofstream file(targetDir / ".directory");
+      file << "[Desktop Entry]\nIcon=folder-cloud\n";
+      TEST_CHECK(file.good());
+    };
     fs::create_directory(targetDir);
+    writeIcon();
     session.revalidate();
     pump.until([&] { return linksToDirectory(session, "link"); });
 
+    // A mounted drive can make the target reachable without any change in this folder: the mount-change path
+    // rechecks the links and updates both their target kind and icon.
+    fs::remove_all(targetDir);
+    session.recheckLinks();
+    pump.until([&] { return !linksToDirectory(session, "link") && iconName(session, "link") == "inode-symlink"; });
+    fs::create_directory(targetDir);
+    writeIcon();
+    session.recheckLinks();
+    pump.until([&] { return linksToDirectory(session, "link") && iconName(session, "link") == "folder-cloud"; });
+
     // Removing the target directory must flip it back to dangling on the next silent revalidation.
-    fs::remove(targetDir);
+    fs::remove_all(targetDir);
     session.revalidate();
-    pump.until([&] { return !linksToDirectory(session, "link"); });
+    pump.until([&] { return !linksToDirectory(session, "link") && iconName(session, "link") == "inode-symlink"; });
   }
 
   void testGvfsProviderUnstampedFallback(Pump& pump) {

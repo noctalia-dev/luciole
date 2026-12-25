@@ -3730,6 +3730,21 @@ void luciole::DirectorySession::revalidate(bool invalidateCatalogueFacts) {
   }
 }
 
+void luciole::DirectorySession::recheckLinks() {
+  const auto state = m_state;
+  if (state->network || !state->snapshot.location || state->snapshot.status != DirectoryStatus::Ready) {
+    return;
+  }
+  if (!state->scan || state->scan->enumerating || state->scan->links->empty()) {
+    return;
+  }
+  if (state->updatesDeferred) {
+    state->deferredRefresh = true;
+    return;
+  }
+  state->resolveLinks();
+}
+
 void luciole::DirectorySession::revalidateChildren(std::vector<std::string> names, bool invalidateMetadata) {
   const auto state = m_state;
   if (state->network || !state->snapshot.location) {

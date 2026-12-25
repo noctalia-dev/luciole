@@ -194,7 +194,7 @@ WorkspaceApplication::WorkspaceApplication(
   m_drives.setChangedCallback([this] {
     for (auto& [id, page] : m_pages) {
       (void)id;
-      page->placesChanged();
+      page->drivesChanged();
     }
   });
   m_drives.setUsageChangedCallback([this] {

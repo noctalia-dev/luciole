@@ -37,6 +37,7 @@ namespace luciole {
         bool metadataOnly = false, bool includeMonitored = false
     );
     void refreshIfStale();
+    void recheckLinks();
     // Updates drive usage bars from the monitor without rebuilding the list.
     void updateDriveUsage();
     void sync(std::optional<Location> current);

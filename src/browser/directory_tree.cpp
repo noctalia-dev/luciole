@@ -296,6 +296,15 @@ void luciole::DirectoryTree::refreshStale() {
     }
   }
 }
+
+void luciole::DirectoryTree::recheckLinks() {
+  for (auto& [id, node] : m_nodes) {
+    (void)id;
+    if (node->started) {
+      node->session.recheckLinks();
+    }
+  }
+}
 void luciole::DirectoryTree::publish() {
   auto snapshot = m_root;
   std::vector<DirectoryEntries> sources{m_root.entries};
