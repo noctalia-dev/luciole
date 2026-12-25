@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <ctime>
 #include <functional>
+#include <glib.h>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -67,7 +68,7 @@ std::optional<std::uint64_t> luciole::readPhotoDate(std::span<const std::uint8_t
   if (prefix.size() < 12 || prefix[0] != 0xFF || prefix[1] != 0xD8) {
     return {};
   }
-  std::size_t tiff = 0;
+  std::span<const std::uint8_t> body;
   bool little = true;
   for (std::size_t at = 2; at + 4 <= prefix.size();) {
     if (prefix[at] != 0xFF) {
@@ -82,26 +83,25 @@ std::optional<std::uint64_t> luciole::readPhotoDate(std::span<const std::uint8_t
       return {}; // The image data begins; EXIF must precede it.
     }
     const std::size_t length = (static_cast<std::size_t>(prefix[at + 2]) << 8) | prefix[at + 3];
+    if (length < 2 || at + 2 + length > prefix.size()) {
+      return {};
+    }
     if (marker == 0xE1
-        && at + 10 <= prefix.size()
+        && length >= 8
         && prefix[at + 4] == 0x45
         && prefix[at + 5] == 0x78
         && prefix[at + 6] == 0x69
         && prefix[at + 7] == 0x66
         && prefix[at + 8] == 0x00
         && prefix[at + 9] == 0x00) {
-      tiff = at + 10;
+      body = prefix.subspan(at + 10, length - 8);
       break;
-    }
-    if (length < 2) {
-      return {};
     }
     at += 2 + length;
   }
-  if (tiff == 0 || tiff + 8 > prefix.size()) {
+  if (body.size() < 8) {
     return {};
   }
-  const auto body = prefix.subspan(tiff);
   if (body[0] == 0x49 && body[1] == 0x49) {
     little = true;
   } else if (body[0] == 0x4D && body[1] == 0x4D) {
@@ -128,13 +128,18 @@ std::optional<std::uint64_t> luciole::readPhotoDate(std::span<const std::uint8_t
         return;
       }
       const auto text = tiffText(body, host32(body, entry + 8, little), count);
-      if (text.size() < 19) {
+      if (text.size() < 19
+          || text[4] != ':'
+          || text[7] != ':'
+          || text[10] != ' '
+          || text[13] != ':'
+          || text[16] != ':') {
         return;
       }
       const auto number = [&](std::size_t at, std::size_t length) {
         std::uint32_t parsed = 0;
         const auto [end, error] = std::from_chars(text.data() + at, text.data() + at + length, parsed);
-        return error == std::errc{} ? std::optional(parsed) : std::nullopt;
+        return error == std::errc{} && end == text.data() + at + length ? std::optional(parsed) : std::nullopt;
       };
       const auto year = number(0, 4), month = number(5, 2), day = number(8, 2);
       const auto hour = number(11, 2), minute = number(14, 2), second = number(17, 2);
@@ -150,6 +155,9 @@ std::optional<std::uint64_t> luciole::readPhotoDate(std::span<const std::uint8_t
           || *month > 12
           || *day < 1
           || *day > 31
+          || !g_date_valid_dmy(
+              static_cast<GDateDay>(*day), static_cast<GDateMonth>(*month), static_cast<GDateYear>(*year)
+          )
           || *hour > 23
           || *minute > 59
           || *second > 60) {

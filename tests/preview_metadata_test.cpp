@@ -550,6 +550,11 @@ namespace {
     const auto exif = exifJpeg("2021:03:04 05:06:07");
     TEST_CHECK(luciole::readPhotoDate(exif) == localEpoch(2021, 3, 4, 5, 6, 7));
     TEST_CHECK(!luciole::readPhotoDate(std::span(exif).first(40)));
+    TEST_CHECK(!luciole::readPhotoDate(exifJpeg("2021:02:29 05:06:07")));
+    TEST_CHECK(!luciole::readPhotoDate(exifJpeg("2021:03:4x 05:06:07")));
+    auto shortSegment = exif;
+    shortSegment[5] -= 20; // The date bytes are outside the declared APP1 segment.
+    TEST_CHECK(!luciole::readPhotoDate(shortSegment));
     // The worker reports a decodable photograph's facts to the columns.
     const auto photo = root / "photo.jpg";
     const GioPtr<GdkPixbuf> pixels(gdk_pixbuf_new(GDK_COLORSPACE_RGB, false, 8, 64, 32));
