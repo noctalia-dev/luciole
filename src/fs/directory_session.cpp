@@ -751,6 +751,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   // Probed media facts by name; a rescan keeps them while the file's stamp is unchanged.
   struct MediaFact {
     FileType type = FileType::Unknown;
+    InternedText contentType;
     std::optional<std::uint64_t> size;
     std::optional<std::uint64_t> modifiedSeconds;
     std::optional<ChangeRevision> contentRevision;
@@ -759,6 +760,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     static MediaFact stampOf(const DirectoryEntry& entry) {
       return {
           .type = entry.type,
+          .contentType = entry.contentType,
           .size = entry.size,
           .modifiedSeconds = entry.modifiedSeconds,
           .contentRevision = entry.contentRevision,
@@ -767,6 +769,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
     bool sameStamp(const MediaFact& other) const {
       return type == other.type
+          && contentType == other.contentType
           && size == other.size
           && modifiedSeconds == other.modifiedSeconds
           && contentRevision == other.contentRevision;
@@ -775,14 +778,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   std::unordered_map<std::string, MediaFact, NameHash, std::equal_to<>> mediaByName;
   struct MediaRow {
     std::string name;
-    std::string contentType;
     MediaFact stamp;
-    bool eligible = false;
-    std::shared_ptr<const EntryMedia> facts;
-  };
-  struct PendingMedia {
-    MediaFact stamp;
-    std::shared_ptr<const EntryMedia> facts;
     bool eligible = false;
   };
   struct MediaJob {
@@ -793,7 +789,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   };
   std::unordered_map<std::size_t, std::uint64_t> mediaRequested;
   guint mediaIdle = 0;
-  std::unordered_map<std::string, PendingMedia, NameHash, std::equal_to<>> mediaPending;
+  std::unordered_map<std::string, MediaFact, NameHash, std::equal_to<>> mediaPending;
   guint mediaPublishTimer = 0;
   std::chrono::milliseconds mediaPublishInterval{kMediaPublishInterval};
   bool mediaPublished = false;
@@ -1367,16 +1363,15 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       }
       MediaRow row;
       row.name = known->name;
-      row.contentType = known->contentType ? known->contentType->c_str() : "";
       row.stamp = MediaFact::stampOf(*known);
       row.eligible = local && hasMedia(*known);
       if (const auto pending = mediaPending.find(row.name);
-          pending != mediaPending.end() && pending->second.stamp.sameStamp(row.stamp)) {
+          pending != mediaPending.end() && pending->second.sameStamp(row.stamp)) {
         continue;
       }
       if (const auto cached = mediaByName.find(row.name);
           row.eligible && cached != mediaByName.end() && cached->second.sameStamp(row.stamp)) {
-        row.facts = cached->second.facts;
+        row.stamp.facts = cached->second.facts;
       }
       job->rows.push_back(std::move(row));
     }
@@ -1386,7 +1381,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     if (job->rows.empty()) {
       return;
     }
-    const bool probes = std::ranges::any_of(job->rows, [](const MediaRow& row) { return row.eligible && !row.facts; });
+    const bool probes =
+        std::ranges::any_of(job->rows, [](const MediaRow& row) { return row.eligible && !row.stamp.facts; });
     if (!probes) {
       mediaRead(*job);
       return;
@@ -1415,11 +1411,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
           break;
         }
-        if (!network && row.eligible && !row.facts) {
+        if (!network && row.eligible && !row.stamp.facts) {
           auto facts =
-              job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, job.cancel);
+              job.probe(std::string(job.folder).append(separator).append(row.name), *row.stamp.contentType, job.cancel);
           if (facts != EntryMedia{}) {
-            row.facts = std::make_shared<const EntryMedia>(std::move(facts));
+            row.stamp.facts = std::make_shared<const EntryMedia>(std::move(facts));
           }
         }
       }
@@ -1482,14 +1478,10 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     // coalesced publish runs.
     for (const auto& row : job.rows) {
       // Empty answers finish this listing but must retry after refresh (testMediaFactsLifecycle).
-      if (row.facts) {
-        auto stamp = row.stamp;
-        stamp.facts = row.facts;
-        mediaByName.insert_or_assign(row.name, stamp);
+      if (row.stamp.facts) {
+        mediaByName.insert_or_assign(row.name, row.stamp);
       }
-      mediaPending.insert_or_assign(
-          row.name, PendingMedia{.stamp = row.stamp, .facts = row.facts, .eligible = row.eligible}
-      );
+      mediaPending.insert_or_assign(row.name, row.stamp);
     }
     const bool more = !mediaRequested.empty();
     queueMedia();
@@ -1513,13 +1505,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
     mediaPublished = true;
     const bool catalogue = snapshot.entries.isCatalogue();
-    const auto matchingRow = [&](const DirectoryEntry& entry) -> const PendingMedia* {
+    const auto matchingRow = [&](const DirectoryEntry& entry) -> const MediaFact* {
       const auto found = mediaPending.find(entry.name);
-      if (found == mediaPending.end()) {
-        return nullptr;
-      }
-      return !found->second.eligible || found->second.stamp.sameStamp(MediaFact::stampOf(entry)) ? &found->second
-                                                                                                 : nullptr;
+      // Even a blank answer can mask a replacement file (testPendingMediaReplacement).
+      return found != mediaPending.end() && found->second.sameStamp(MediaFact::stampOf(entry)) ? &found->second
+                                                                                               : nullptr;
     };
     bool touched = false;
     if (catalogue) {

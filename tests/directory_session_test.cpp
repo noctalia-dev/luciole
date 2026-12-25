@@ -1488,6 +1488,43 @@ namespace {
     }
   }
 
+  void testPendingMediaReplacement(Pump& pump) {
+    Fixture fixture;
+    fixture.write("song.mp3");
+    fixture.write("picture", "plain words\n");
+    std::atomic<bool> started = false, release = false;
+    DirectorySession session(0, {}, {}, [&](const std::string& path, const std::string&, const luciole::CancelToken&) {
+      if (path.ends_with("song.mp3")) {
+        started = true;
+        release.wait(false);
+        return luciole::EntryMedia{.track = 1};
+      }
+      return luciole::EntryMedia{.width = 64};
+    });
+    session.open(fixture.location());
+    ready(pump, session);
+    TEST_CHECK(entry(session, "picture").contentType == "text/plain");
+    const auto request = [&] {
+      const auto& entries = session.snapshot().entries;
+      for (std::size_t i = 0; i < entries.size(); ++i) {
+        session.requestMetadata(i, entries.brief(i).id, luciole::EntryDetails::Media);
+      }
+    };
+    request();
+    pump.until([&] { return started.load(); });
+    // Replace the non-media row while its batch is waiting for the song.
+    fixture.write("picture", std::string("\x89PNG\r\n\x1a\n", 8) + std::string(64, '\0'));
+    session.refresh();
+    ready(pump, session);
+    TEST_CHECK(entry(session, "picture").contentType == "image/png");
+    release = true;
+    release.notify_one();
+    pump.until([&] { return entry(session, "song.mp3").media != nullptr; });
+    request();
+    pump.until([&] { return entry(session, "picture").media != nullptr; });
+    TEST_CHECK(entry(session, "picture").media->width == 64);
+  }
+
   void testMediaFactsUnderChurn(Pump& pump) {
     Fixture fixture;
     fixture.write("song.mp3", "audio");
@@ -2394,6 +2431,7 @@ int main() {
     for (const auto* part : {"rescan", "retry", "stop", "edit"}) {
       testMediaFactsLifecycle(pump, part);
     }
+    testPendingMediaReplacement(pump);
     testMediaFactsUnderChurn(pump);
     testMediaPublicationCoalescing(pump);
     std::println("directory session checks passed");
