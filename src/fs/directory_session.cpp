@@ -774,8 +774,6 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   };
   std::unordered_map<std::string, MediaFact, NameHash, std::equal_to<>> mediaByName;
   struct MediaRow {
-    std::size_t index = 0;
-    std::uint64_t id = 0;
     std::string name;
     std::string contentType;
     MediaFact stamp;
@@ -1346,12 +1344,10 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     if (mediaRunning || mediaRequested.empty() || snapshot.status != DirectoryStatus::Ready || !snapshot.location) {
       return;
     }
-    auto job = std::make_unique<MediaJob>();
     const GString folderPath(g_file_get_path(gioFile(*snapshot.location).get()));
     const bool local = folderPath != nullptr;
-    job->folder = local ? std::string(folderPath.get()) : std::string();
-    job->probe = mediaFacts;
-    job->cancel = mediaCancel;
+    auto job =
+        std::make_unique<MediaJob>(local ? folderPath.get() : "", std::vector<MediaRow>{}, mediaFacts, mediaCancel);
     std::unordered_map<std::size_t, std::uint64_t> waiting;
     while (!mediaRequested.empty() && job->rows.size() < kMediaBatch) {
       const auto found = mediaRequested.begin();
@@ -1370,8 +1366,6 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         continue;
       }
       MediaRow row;
-      row.index = index;
-      row.id = id;
       row.name = known->name;
       row.contentType = known->contentType ? known->contentType->c_str() : "";
       row.stamp = MediaFact::stampOf(*known);
@@ -1416,8 +1410,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       auto& job = *static_cast<MediaJob*>(data);
       const std::string_view separator = job.folder.ends_with('/') ? "" : "/";
       // The icon pass's filesystem check: network folders answer completed unknowns without probing.
-      const bool network = std::ranges::any_of(job.rows, [](const MediaRow& row) { return row.eligible && !row.facts; })
-          && networkFilesystem(job.folder);
+      const bool network = networkFilesystem(job.folder);
       for (auto& row : job.rows) {
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
           break;
