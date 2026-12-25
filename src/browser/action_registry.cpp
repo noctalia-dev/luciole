@@ -166,7 +166,7 @@ namespace {
     if (const auto state = writable(c); !state.enabled) {
       return state;
     }
-    if (r.folder != luciole::Location::trash() || !c.query.empty() || !ready(c)) {
+    if (r.folder != luciole::Location::trash() || !ready(c)) {
       return unavailable("actions.trash.needs-trashed");
     }
     if (!all(c, r, [](const DirectoryEntry& entry) {
