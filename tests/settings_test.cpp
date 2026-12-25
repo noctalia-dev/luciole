@@ -126,6 +126,23 @@ namespace {
     fixture.write("config.toml", "[browser]\nswitch_to_new_tab = true\n");
     TEST_CHECK(restored.reload() && restored.settings().browser.switchToNewTab);
   }
+  void testTabsPerPane() {
+    using Preference = luciole::BrowserPreference;
+    Fixture fixture;
+    luciole::ConfigService service(fixture.paths());
+    TEST_CHECK(service.reload() && service.settings().browser.tabsPerPane);
+    fixture.write("config.toml", "[browser]\ntabs_per_pane = false\n");
+    TEST_CHECK(service.reload() && !service.settings().browser.tabsPerPane);
+    const std::array on{luciole::OverrideEdit{Preference::TabsPerPane, true}};
+    TEST_CHECK(service.saveOverrides(on) == luciole::AtomicWriteState::Durable);
+    luciole::ConfigService restored(fixture.paths());
+    TEST_CHECK(restored.reload() && restored.settings().browser.tabsPerPane);
+    const std::array reset{luciole::OverrideEdit{Preference::TabsPerPane, std::nullopt}};
+    TEST_CHECK(restored.saveOverrides(reset) == luciole::AtomicWriteState::Durable);
+    TEST_CHECK(restored.reload() && !restored.settings().browser.tabsPerPane);
+    fixture.write("config.toml", "[browser]\ntabs_per_pane = 'false'\n");
+    TEST_CHECK(!restored.reload() && !restored.settings().browser.tabsPerPane);
+  }
   void testAlwaysShowFullPathPreference() {
     Fixture fixture;
     luciole::ConfigService service(fixture.paths());
@@ -389,6 +406,57 @@ namespace {
     }
     fixture.write("config.toml", "[browser]\ndrop_action = 'move'\n");
     TEST_CHECK(restarted.reload() && restarted.settings().browser.dropAction == Action::Move);
+  }
+
+  void testArchiveDefaults() {
+    using Format = luciole::ArchiveFormat;
+    using Level = luciole::ArchiveCompressionLevel;
+    using State = luciole::AtomicWriteState;
+    using Preference = luciole::BrowserPreference;
+    Fixture fixture;
+    luciole::ConfigService settings(fixture.paths());
+    TEST_CHECK(settings.reload() && settings.settings().browser.archiveFormat == Format::Zip);
+    TEST_CHECK(settings.settings().browser.archiveCompressionLevel == Level::Balanced);
+    fixture.write("config.toml", "[browser]\narchive_format = 'tar_xz'\narchive_compression_level = 'maximum'\n");
+    TEST_CHECK(settings.reload());
+    TEST_CHECK(settings.settings().browser.archiveFormat == Format::TarXz);
+    TEST_CHECK(settings.settings().browser.archiveCompressionLevel == Level::Maximum);
+    // The dialog's last accepted choice is saved as an override.
+    const std::array chosen{
+        luciole::OverrideEdit{Preference::ArchiveFormat, Format::SevenZip},
+        luciole::OverrideEdit{Preference::ArchiveCompressionLevel, Level::Fast}
+    };
+    TEST_CHECK(settings.saveOverrides(chosen) == State::Durable);
+    luciole::ConfigService restarted(fixture.paths());
+    TEST_CHECK(restarted.reload());
+    TEST_CHECK(restarted.settings().browser.archiveFormat == Format::SevenZip);
+    TEST_CHECK(restarted.settings().browser.archiveCompressionLevel == Level::Fast);
+    const auto saved = read(fixture.paths().overrides);
+    TEST_CHECK(saved.contains("archive_format = \"seven_zip\""));
+    TEST_CHECK(saved.contains("archive_compression_level = \"fast\""));
+    // A value outside the enumerations is refused and leaves the file as it was.
+    const std::array invalid{
+        luciole::OverrideEdit{Preference::ArchiveFormat, static_cast<Format>(255)},
+        luciole::OverrideEdit{Preference::ArchiveCompressionLevel, static_cast<Level>(255)}
+    };
+    TEST_CHECK(restarted.saveOverrides(invalid) == State::NotCommitted && read(fixture.paths().overrides) == saved);
+    // Reset removes the overrides, so config.toml applies again.
+    const std::array reset{
+        luciole::OverrideEdit{Preference::ArchiveFormat, std::nullopt},
+        luciole::OverrideEdit{Preference::ArchiveCompressionLevel, std::nullopt}
+    };
+    TEST_CHECK(restarted.saveOverrides(reset) == State::Durable);
+    TEST_CHECK(restarted.settings().browser.archiveFormat == Format::TarXz);
+    TEST_CHECK(restarted.settings().browser.archiveCompressionLevel == Level::Maximum);
+    const auto restored = read(fixture.paths().overrides);
+    TEST_CHECK(!restored.contains("archive_format") && !restored.contains("archive_compression_level"));
+    for (const auto* line :
+         {"archive_format = 'rar'", "archive_format = 1", "archive_compression_level = 'ultra'",
+          "archive_compression_level = true"}) {
+      fixture.write("config.toml", std::string("[browser]\n") + line + "\n");
+      TEST_CHECK(!luciole::validateConfigFile(fixture.paths().base).empty());
+      TEST_CHECK(!restarted.reload() && restarted.settings().browser.archiveFormat == Format::TarXz);
+    }
   }
 
   void testPresentationSettings() {
@@ -2046,6 +2114,7 @@ int main() {
     testDropAction();
     testBackupPreference();
     testNewTabPreference();
+    testTabsPerPane();
     testAlwaysShowFullPathPreference();
     testSingleClickLocationEditPreference();
     testDeletionConfirmationPreference();
@@ -2083,6 +2152,7 @@ int main() {
     testDetailsColumnOrder();
     testDetailsColumnWidths();
     testInteractionModes();
+    testArchiveDefaults();
     testThumbnailSettings();
     testKeybinds();
     testFolderAndClipboardKeybinds();

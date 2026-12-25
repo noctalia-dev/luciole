@@ -150,12 +150,15 @@ namespace {
     const auto sourceStamp = stamp(before);
     const auto relative = std::filesystem::path(*native).lexically_relative(store.root());
     const bool insideCache = !relative.empty() && *relative.begin() != "..";
+    // A video preview is a clean picture: it skips the decorated shared cache and must never overwrite the browsing
+    // thumbnail stored there.
     const bool videoPreview = mime.starts_with("video/") && purpose == luciole::ThumbnailPurpose::Preview;
     if (!generate && !insideCache && side <= 1024 && !videoPreview) {
       if (auto cached = store.read(
               location.uri(), side, static_cast<std::uint64_t>(before.st_mtim.tv_sec),
               static_cast<std::uint64_t>(before.st_size), sourceStamp, purpose == ThumbnailPurpose::Thumbnail
           )) {
+        // Only Luciole's own video entries from an older sampling version regenerate; other writers' images stay.
         const bool oldVideo = mime.starts_with("video/")
             && cached->text.contains("Software")
             && cached->text.at("Software") == "Luciole"

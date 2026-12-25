@@ -1357,6 +1357,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             } else if (error != nullptr) {
               request->scan->accessError = fileError(*error);
             }
+            // GVfs serializes administrator authorization, so the filesystem request waits for access facts.
             if (request->scan->folder->isAdmin()) {
               if (info) {
                 state->queryFilesystem();

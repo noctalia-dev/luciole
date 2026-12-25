@@ -391,6 +391,7 @@ namespace luciole::transfer {
       if (sameIdentity(here, ancestor)) {
         return true;
       }
+      // O_PATH needs only search access through ancestors, not permission to list them.
       auto parent = opened(::openat(current.get(), "..", O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
       if (sameIdentity(here, statFd(parent.get()))) {
         return false;
@@ -555,7 +556,9 @@ namespace luciole::transfer {
         m_room.notify_all();
         try {
           if (!m_work.stopCopies) {
-            copyFile(job.from, job.file->name, job.to, job.file->name, job.file->metadata, m_work, buffer);
+            copyFile(
+                job.from, job.file->name, job.to, m_work.target(job.file->name), job.file->metadata, m_work, buffer
+            );
           }
         } catch (...) {
           const std::scoped_lock lock(m_mutex);
@@ -592,6 +595,26 @@ namespace luciole::transfer {
       : token(std::move(cancel)), bytes(copied), buffer(128 * 1024) {}
   CopyWork::~CopyWork() = default;
 
+  std::string CopyWork::target(const std::string& name) const {
+    if (!portableNames) {
+      return name;
+    }
+    // Same rewrite as Nautilus: forbidden and control characters and a final dot become '_', trailing spaces go.
+    std::string result = name;
+    for (auto& c : result) {
+      if (static_cast<unsigned char>(c) < 32 || std::string_view("\\:*?\"<>|").contains(c)) {
+        c = '_';
+      }
+    }
+    if (result.find_first_not_of(' ') != std::string::npos) {
+      result.erase(result.find_last_not_of(' ') + 1);
+    }
+    if (result.ends_with('.')) {
+      result.back() = '_';
+    }
+    return result;
+  }
+
   namespace {
     // One parallel folder copy: this thread walks the source, creates folders and links, and queues regular files
     // for the pool. It owns every folder descriptor, so none closes while a queued or running copy uses it.
@@ -620,7 +643,7 @@ namespace luciole::transfer {
             auto& child = tree.children[i];
             child.name = std::move(names[i]);
             child.metadata = info(folder.input.get(), child.name);
-            walk(folder.input.get(), folder.output.get(), child.name, child, depth + 1);
+            walk(folder.input.get(), folder.output.get(), m_work.target(child.name), child, depth + 1);
           }
           m_walked.push_back(&folder);
           if (m_walked.size() >= kFolderBatch) {
@@ -704,7 +727,9 @@ namespace luciole::transfer {
       requireUnchanged(source, statFd(input.get()));
       auto output = makeFolder(to, target, published);
       for (const auto& child : children(input.get())) {
-        tree.children.push_back(copyTree(input.get(), child, output.get(), child, work, depth + 1, published));
+        tree.children.push_back(
+            copyTree(input.get(), child, output.get(), work.target(child), work, depth + 1, published)
+        );
       }
       finishFolder(input.get(), output.get(), source, work);
       if (published && !sameIdentity(statFd(output.get()), info(to, target))) {
@@ -739,6 +764,7 @@ namespace luciole::transfer {
   void removeSource(int parent, const Tree& tree, CopyWork& work) {
     work.check();
     auto pinned = opened(::openat(parent, tree.name.c_str(), O_PATH | O_NOFOLLOW | O_CLOEXEC));
+    // Recursive removal stops at every mount boundary, including same-device bind mounts.
     if (!sameMount(parent, pinned.get())) {
       throwFileError(FileErrorKind::NotMounted, i18n::tr("transfer.copy.crosses-mount"));
     }

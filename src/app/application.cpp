@@ -200,6 +200,7 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
       application.pointer(event);
     });
     connection.setKeyboardEventCallback([&application](const KeyboardEvent& event) { application.keyboard(event); });
+    // Drag destinations follow held modifiers even while the pointer stays still.
     connection.setKeyboardModifiersCallback([&clipboard](std::uint32_t) { clipboard.refreshDrag(); });
     connection.setKeyboardFocusCallback([&application, &clipboard](wl_surface* surface, bool entered) {
       application.focus(surface, entered);

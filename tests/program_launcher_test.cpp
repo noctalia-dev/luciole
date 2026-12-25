@@ -441,6 +441,8 @@ namespace {
     listing = listScripts({});
     fs::rename(directory, directory.parent_path() / "old-scripts");
     fs::create_directory(directory);
+    // A group-writable replacement would fail the permission check before the identity check.
+    TEST_CHECK(::chmod(directory.c_str(), 0700) == 0);
     fails(FileErrorKind::Changed, [&] { f.run(listing.items[0]); });
     for (int i = 0; i < 70; ++i) {
       write(directory / ("script-" + std::to_string(i)), f.recorder, true);

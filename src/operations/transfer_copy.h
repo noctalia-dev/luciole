@@ -83,6 +83,9 @@ namespace luciole::transfer {
     std::atomic<bool> stopCopies{false};
     // Active destination pacing cap (0 disables pacing on fixed local disks).
     std::size_t paceLimit = 0;
+    // Set per item when the destination refuses Windows-invalid names; target() then rewrites them.
+    bool portableNames = false;
+    std::string target(const std::string& name) const;
     bool* rangeSyncUnsupported = nullptr;
     const WritebackOps* writebackOps = nullptr;
     std::function<void()> prepareAsyncStage;

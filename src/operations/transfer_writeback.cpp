@@ -173,6 +173,17 @@ namespace luciole::transfer {
     return it->second;
   }
 
+  bool Writeback::refusesWindowsNames(int directory) {
+    const auto mount = resolveMount(directory, m_mountinfo, ops.mountinfo);
+    return mount
+        && (mount->type == "fuseblk"
+            || mount->type == "ntfs"
+            || mount->type == "ntfs3"
+            || mount->type == "vfat"
+            || mount->type == "msdos"
+            || mount->type == "exfat");
+  }
+
   Writeback::Volume& Writeback::observe(int directory, dev_t device, bool requireSync) {
     auto& volume = classify(directory, device);
     if (volume.removable || requireSync) {

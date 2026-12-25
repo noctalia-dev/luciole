@@ -79,6 +79,7 @@
       "add-separator": "Adicionar Separador Abaixo",
       "change-icon": "Mudar Ícone...",
       "close-pane": "Fechar Painel",
+      "close-window": "Fechar Janela",
       "copy-location": "Copiar Localização",
       "copy-other-pane": "Copiar para Outro Painel",
       "empty-trash": "Esvaziar Lixeira...",
@@ -109,6 +110,7 @@
       "reset-column-visibility": "Redefinir Visibilidade de Coluna",
       "reset-column-width": "Redefinir Largura de Coluna",
       "reset-column-widths": "Redefinir Largura de Todas Colunas",
+      "search-field": "Campo de Busca",
       "separator-missing": "Este separador não está mais disponível.",
       "show-all-columns": "Mostrar Todas Colunas",
       "sibling-folders": "Pastas Relacionadas",
@@ -264,7 +266,7 @@
   },
   "app": {
     "limit": {
-      "pages": "O limite de páginas do navegador foi atingido.",
+      "pages": "Limite de páginas do navegador atingido.",
       "tabs": "Feche uma aba antes de abrir outra.",
       "tabs-window": "Feche uma aba antes de abrir outra janela.",
       "windows": "O limite de oito janelas foi atingido."
@@ -349,6 +351,7 @@
     "error": {
       "backend-failed": "A infraestrutura de arquivos compactados falhou.",
       "cancelled": "Operação de arquivo cancelada.",
+      "damaged": "O arquivo compactado está danificado ou incompleto.",
       "expanded-size-limit": "O arquivo compactado excede o limite de tamanho expandido.",
       "extract-start-failed": "Não foi possível iniciar a extração.",
       "item-open-failed": "Não foi possível abrir o item do arquivo compactado",
@@ -482,6 +485,7 @@
       "command-required": "Arquivos 7z e RAR criptografados exigem que o comando 7-Zip (7zz ou 7z) esteja instalado.",
       "encrypted-links-unsupported": "Metadados de links 7z criptografados ainda não são suportados.",
       "extract-limit": "O comando 7-Zip não pôde extrair este arquivo compactado dentro de seus limites.",
+      "header-invalid": "O cabeçalho 7z está danificado ou incompleto.",
       "header-unlock-failed": "Não foi possível desbloquear o cabeçalho 7z.",
       "listing-invalid": "O comando 7-Zip retornou uma listagem inválida.",
       "members-unlock-failed": "Não foi possível desbloquear os membros 7z selecionados.",
@@ -2146,6 +2150,10 @@
       "placeholder": "Configurações de busca",
       "title": "Configurações - Busca"
     },
+    "search-field": {
+      "hint": "Continua aparecendo enquanto filtra ou busca",
+      "label": "Campo de Busca"
+    },
     "section": {
       "appearance": "Aparência",
       "file-picker": "Seletor de Arquivos",
@@ -2250,6 +2258,10 @@
     "terminal-command": {
       "hint": "Por exemplo: foot ou kitty. Deixe em branco para usar $TERMINAL e depois descoberta automática.",
       "label": "Comando do terminal"
+    },
+    "thumbnail-checkerboard": {
+      "hint": "Mostrar o padrão quadriculado atrás de áreas transparentes de miniaturas",
+      "label": "Transparência do Padrão Quadriculado"
     },
     "thumbnail-size-limit": {
       "hint": "Arquivos maiores não geram miniaturas; vídeo e áudio não são limitados",
@@ -2471,6 +2483,7 @@
       "home": "Início",
       "music": "Música",
       "pictures": "Imagens",
+      "projects": "Projetos",
       "public": "Público",
       "templates": "Modelos",
       "trash": "Lixeira",
@@ -2654,6 +2667,7 @@
       "clone-failed": "Não foi possível clonar a origem",
       "close-failed": "Não foi possível fechar o arquivo copiado",
       "copy-failed": "Não foi possível copiar a origem",
+      "crosses-mount": "Não é possível remover itens que estejam nos limites de um ponto de montagem.",
       "inspect-failed": "Não foi possível inspecionar o item",
       "inspect-parent-failed": "Não foi possível inspecionar a pasta pai",
       "link-metadata-failed": "Não foi possível preservar os metadados do link",
@@ -2665,6 +2679,7 @@
       "read-folder-failed": "Não foi possível ler a pasta",
       "readlink-failed": "Não foi possível ler o link simbólico",
       "remove-source-failed": "Não foi possível remover a origem copiada",
+      "size-mismatch": "O tamanho do arquivo copiado não corresponde à origem.",
       "source-changed": "A origem foi alterada durante a transferência.",
       "source-folder-changed": "A pasta de origem foi alterada.",
       "special-file": "Arquivos especiais não podem ser transferidos.",
@@ -2990,9 +3005,13 @@
       "place-failed": "Não foi possível colocar o item no destino",
       "prepare-failed": "Não foi possível preparar o destino",
       "previous-retained": "O destino anterior mudou e foi mantido em {name}",
+      "rclone-copy-only": "Somente arquivos e pastas regulares podem ser copiados para um ponto de montagem Rclone. Use Copiar e verifique o envio antes de remover os originais.",
+      "rclone-partial": "{error} Verifique {path} por arquivos incompletos.",
+      "rclone-replace": "Este ponto de montagem Rclone não pode ter seus itens substituídos de forma segura. Escolha \"Manter Ambos\" ou \"Pule\".",
       "remove-merged-failed": "Não foi possível remover a pasta de origem mesclada vazia",
       "remove-staging-failed": "Não foi possível remover o diretório temporário antes da mesclagem: {name}",
       "replace-removes-source": "A substituição removeria a origem da transferência.",
+      "replace-unsupported": "Este sistema de arquivos não pode ter seus itens substituídos de forma segura. Escolha Manter Ambos ou Ignorar.",
       "source-changed": "A pasta de origem mudou.",
       "source-replaced": "A pasta de origem foi movida ou substituída.",
       "special-file": "Arquivos especiais não podem ser transferidos.",

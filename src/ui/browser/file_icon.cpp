@@ -67,14 +67,15 @@ void luciole::FileIcon::bind(const FileIconSource& source, ColorSpec foreground)
   m_foreground = foreground;
   markLayoutDirty();
 }
-void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foreground) {
+void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foreground, bool refreshing) {
   const bool sameEntry = m_thumbnailSource
       && entry.id == m_thumbnailSource->id
       && entry.location() == m_thumbnailSource->location()
       && entry.type == m_thumbnailSource->type
       && entry.symlink == m_thumbnailSource->symlink
       && entry.linksToDirectory == m_thumbnailSource->linksToDirectory;
-  const bool pendingChanged = std::exchange(m_metadataPending, entry.metadataPending) != entry.metadataPending;
+  const bool pending = entry.metadataPending || refreshing;
+  const bool pendingChanged = std::exchange(m_metadataPending, pending) != pending;
   // A catalogue rescan temporarily loses facts, not the identity of the bound row. Keep its last artwork, but
   // wait for fresh facts before requesting a thumbnail again.
   if (entry.metadataPending && sameEntry && !m_thumbnailSource->metadataPending && !m_thumbnailSource->metadataFailed) {
@@ -114,6 +115,13 @@ void luciole::FileIcon::setEmblems(bool link, bool readOnly) {
   if (m_linkEmblem->visible() != link || m_readOnlyEmblem->visible() != readOnly) {
     m_linkEmblem->setVisible(link);
     m_readOnlyEmblem->setVisible(readOnly);
+    markLayoutDirty();
+  }
+}
+void luciole::FileIcon::setCheckerboard(bool enabled) {
+  if (m_checkerboardEnabled != enabled) {
+    m_checkerboardEnabled = enabled;
+    m_requestedPixels.reset(); // Re-run updateArtwork so the backdrop follows the setting.
     markLayoutDirty();
   }
 }
@@ -200,7 +208,8 @@ void luciole::FileIcon::updateArtwork(const std::shared_ptr<const FileIconImage>
 
   if (!sameItem || asset->pixels != m_requestedPixels) {
     m_pendingTexture.reset();
-    m_requestedCheckerboard = asset == m_thumbnail && !asset->symbolic && asset->hasTransparency;
+    m_requestedCheckerboard =
+        m_checkerboardEnabled && asset == m_thumbnail && !asset->symbolic && asset->hasTransparency;
 
     const PreparedTextureRequest request{
         .source = asset->sourceKey, .revision = asset->revision, .mipmap = m_previewHeight > 0

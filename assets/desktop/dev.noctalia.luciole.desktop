@@ -11,3 +11,8 @@ MimeType=inode/directory;application/zip;application/x-tar;application/x-7z-comp
 StartupNotify=true
 StartupWMClass=dev.noctalia.luciole
 Keywords=folder;manager;explore;disk;filesystem;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=luciole --new-window
