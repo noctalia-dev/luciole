@@ -1333,7 +1333,7 @@ namespace {
     std::ofstream(fixture.path / "root.png") << "root";
     std::ofstream(fixture.path / "child" / "child.png") << "child";
     Pump pump;
-    BrowserController browser({}, false, true, [](const std::string&, const std::string&, GCancellable*) {
+    BrowserController browser({}, false, true, [](const std::string&, const std::string&, const luciole::CancelToken&) {
       return luciole::EntryMedia{.width = 1920U};
     });
     browser.setExpandableFolders(true);

@@ -1322,13 +1322,15 @@ namespace {
     fixture.write("song.mp3", "audio");
     fixture.write("notes.txt", "text");
     std::atomic<int> probes = 0;
-    DirectorySession session(0, {}, {}, [&probes](const std::string& path, const std::string&, GCancellable*) {
-      ++probes;
-      if (path.ends_with(".mp3")) {
-        return luciole::EntryMedia{.durationMicros = 12'000'000U, .bitsPerSecond = 128'000U};
-      }
-      return luciole::EntryMedia{};
-    });
+    DirectorySession session(
+        0, {}, {}, [&probes](const std::string& path, const std::string&, const luciole::CancelToken&) {
+          ++probes;
+          if (path.ends_with(".mp3")) {
+            return luciole::EntryMedia{.durationMicros = 12'000'000U, .bitsPerSecond = 128'000U};
+          }
+          return luciole::EntryMedia{};
+        }
+    );
     session.open(fixture.location());
     ready(pump, session);
     const auto initial = session.snapshot().entries;
@@ -1414,7 +1416,7 @@ namespace {
     Fixture fixture;
     fixture.write("song.mp3", "audio");
     std::atomic<int> probes = 0;
-    DirectorySession session(0, {}, {}, [&probes](const std::string&, const std::string&, GCancellable*) {
+    DirectorySession session(0, {}, {}, [&probes](const std::string&, const std::string&, const luciole::CancelToken&) {
       return luciole::EntryMedia{.track = static_cast<std::uint64_t>(++probes)};
     });
     const auto song = [&session] -> const luciole::DirectoryEntry* {
@@ -1475,13 +1477,15 @@ namespace {
     fixture.write("song.mp3", "audio");
     fixture.write("notes.txt", "text");
     std::atomic<int> probes = 0;
-    DirectorySession session(0, {}, {}, [&probes](const std::string& path, const std::string&, GCancellable*) {
-      ++probes;
-      if (path.ends_with(".mp3")) {
-        return luciole::EntryMedia{.durationMicros = 12'000'000U, .bitsPerSecond = 128'000U};
-      }
-      return luciole::EntryMedia{};
-    });
+    DirectorySession session(
+        0, {}, {}, [&probes](const std::string& path, const std::string&, const luciole::CancelToken&) {
+          ++probes;
+          if (path.ends_with(".mp3")) {
+            return luciole::EntryMedia{.durationMicros = 12'000'000U, .bitsPerSecond = 128'000U};
+          }
+          return luciole::EntryMedia{};
+        }
+    );
     session.open(fixture.location());
     ready(pump, session);
     // Sustained monitor events keep dirty true while rescans replace the listing; media facts must still resolve.
@@ -1531,7 +1535,7 @@ namespace {
     for (int i = 0; i < files; ++i) {
       fixture.write(std::format("track{}.mp3", i), "audio");
     }
-    DirectorySession session(0, {}, {}, [](const std::string&, const std::string&, GCancellable*) {
+    DirectorySession session(0, {}, {}, [](const std::string&, const std::string&, const luciole::CancelToken&) {
       return luciole::EntryMedia{.durationMicros = 5'000'000U, .bitsPerSecond = 128'000U};
     });
     session.open(fixture.location());

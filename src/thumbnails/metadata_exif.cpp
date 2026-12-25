@@ -7,15 +7,15 @@
 #include <ctime>
 #include <functional>
 #include <optional>
-#include <unistd.h>
-#include <vector>
+#include <span>
+#include <string_view>
 
 namespace {
   // EXIF lives in the first APP1 segment; photographs with huge embedded thumbnails still answer within this bound.
   constexpr std::size_t kMaximumExifBytes = 128U * 1024U;
   constexpr std::size_t kMaximumIfdEntries = 128;
 
-  std::uint16_t host16(const std::vector<std::uint8_t>& data, std::size_t at, bool little) {
+  std::uint16_t host16(std::span<const std::uint8_t> data, std::size_t at, bool little) {
     if (at + 2 > data.size()) {
       return 0;
     }
@@ -24,7 +24,7 @@ namespace {
     return static_cast<std::uint16_t>((high << 8) | low);
   }
 
-  std::uint32_t host32(const std::vector<std::uint8_t>& data, std::size_t at, bool little) {
+  std::uint32_t host32(std::span<const std::uint8_t> data, std::size_t at, bool little) {
     if (at + 4 > data.size()) {
       return 0;
     }
@@ -35,7 +35,7 @@ namespace {
     return (a << 24) | (b << 16) | (c << 8) | d;
   }
 
-  std::string_view tiffText(const std::vector<std::uint8_t>& data, std::uint32_t offset, std::uint32_t count) {
+  std::string_view tiffText(std::span<const std::uint8_t> data, std::uint32_t offset, std::uint32_t count) {
     if (offset > data.size() || count > data.size() - offset) {
       return {};
     }
@@ -45,7 +45,7 @@ namespace {
   // Walks one image file directory; `visit` receives each entry's tag, type, count and entry offset. Two levels of
   // indirection at most: the caller walks IFD0 and the EXIF sub-IFD it points at.
   void walkIfd(
-      const std::vector<std::uint8_t>& tiff, bool little, std::uint32_t offset,
+      std::span<const std::uint8_t> tiff, bool little, std::uint32_t offset,
       const std::function<void(std::uint16_t, std::uint16_t, std::uint32_t, std::size_t)>& visit
   ) {
     if (offset + 2 > tiff.size()) {
@@ -62,17 +62,8 @@ namespace {
   }
 } // namespace
 
-luciole::ExifFacts luciole::readExifFacts(int fd) {
-  std::vector<std::uint8_t> prefix(kMaximumExifBytes);
-  std::size_t read = 0;
-  while (read < prefix.size()) {
-    const auto count = ::pread(fd, prefix.data() + read, prefix.size() - read, static_cast<off_t>(read));
-    if (count <= 0) {
-      break;
-    }
-    read += static_cast<std::size_t>(count);
-  }
-  prefix.resize(read);
+std::optional<std::uint64_t> luciole::readPhotoDate(std::span<const std::uint8_t> image) {
+  const auto prefix = image.first(std::min(image.size(), kMaximumExifBytes));
   if (prefix.size() < 12 || prefix[0] != 0xFF || prefix[1] != 0xD8) {
     return {};
   }
@@ -110,7 +101,7 @@ luciole::ExifFacts luciole::readExifFacts(int fd) {
   if (tiff == 0 || tiff + 8 > prefix.size()) {
     return {};
   }
-  const std::vector<std::uint8_t> body(prefix.begin() + static_cast<std::ptrdiff_t>(tiff), prefix.end());
+  const auto body = prefix.subspan(tiff);
   if (body[0] == 0x49 && body[1] == 0x49) {
     little = true;
   } else if (body[0] == 0x4D && body[1] == 0x4D) {
@@ -121,25 +112,19 @@ luciole::ExifFacts luciole::readExifFacts(int fd) {
   if (host16(body, 2, little) != 42) {
     return {};
   }
-  ExifFacts facts;
+  std::optional<std::uint64_t> date;
   std::optional<std::uint32_t> exifIfd;
   walkIfd(
       body, little, host32(body, 4, little),
       [&](std::uint16_t tag, std::uint16_t type, std::uint32_t, std::size_t entry) {
-        if (tag == 0x0112 && type == 3) {
-          // A SHORT value sits inline in the value field, left-justified for big-endian files.
-          const auto orientation = host16(body, entry + 8, little);
-          if (orientation >= 1 && orientation <= 8) {
-            facts.orientation = static_cast<std::uint8_t>(orientation);
-          }
-        } else if (tag == 0x8769 && type == 4 && !exifIfd) {
+        if (tag == 0x8769 && type == 4 && !exifIfd) {
           exifIfd = host32(body, entry + 8, little);
         }
       }
   );
   if (exifIfd) {
     walkIfd(body, little, *exifIfd, [&](std::uint16_t tag, std::uint16_t type, std::uint32_t count, std::size_t entry) {
-      if (tag != 0x9003 || type != 2 || facts.dateSeconds) {
+      if (tag != 0x9003 || type != 2 || date) {
         return;
       }
       const auto text = tiffText(body, host32(body, entry + 8, little), count);
@@ -182,9 +167,9 @@ luciole::ExifFacts luciole::readExifFacts(int fd) {
       fields.tm_isdst = -1;
       const auto seconds = ::mktime(&fields);
       if (seconds >= 0) {
-        facts.dateSeconds = static_cast<std::uint64_t>(seconds);
+        date = static_cast<std::uint64_t>(seconds);
       }
     });
   }
-  return facts;
+  return date;
 }

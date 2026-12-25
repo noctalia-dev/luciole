@@ -1,5 +1,4 @@
 #include "fs/gio_interop.h"
-#include "fs/posix_fd.h"
 #include "test_check.h"
 #include "thumbnails/metadata_probe.h"
 #include "thumbnails/preview_metadata.h"
@@ -9,19 +8,18 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
-#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <gdk-pixbuf/gdk-pixbuf.h>
+#include <iterator>
 #include <memory>
 #include <print>
+#include <span>
 #include <sys/stat.h>
 #include <thread>
-#include <unistd.h>
 
 namespace {
   namespace fs = std::filesystem;
-  using luciole::Fd;
   using luciole::GioPtr;
   void wait(const std::function<bool()>& done) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
@@ -432,12 +430,12 @@ namespace {
 
   void columnChecks(const fs::path& root) {
     const auto image = root / "image <literal> café\n.png";
-    auto facts = luciole::probeEntryMediaFacts(image.native(), "image/png", nullptr);
+    auto facts = luciole::probeEntryMediaFacts(image.native(), "image/png", {});
     TEST_CHECK(facts.width == 640U && facts.height == 360U);
     TEST_CHECK(!facts.durationMicros && !facts.bitsPerSecond && !facts.audioCodec && !facts.videoCodec);
     TEST_CHECK(!facts.orientation && !facts.photoDateSeconds); // PNG carries no EXIF.
     const auto clip = root / "clip café\n.mp4";
-    facts = luciole::probeEntryMediaFacts(clip.native(), "video/mp4", nullptr);
+    facts = luciole::probeEntryMediaFacts(clip.native(), "video/mp4", {});
     TEST_CHECK(facts.width == 160U && facts.height == 90U);
     TEST_CHECK(facts.videoCodec == luciole::InternedText("h264") && facts.audioCodec == luciole::InternedText("aac"));
     // "16:9" rounds to the nearest milli.
@@ -527,17 +525,6 @@ namespace {
       jpeg.insert(jpeg.end(), tiff.begin(), tiff.end());
       return jpeg;
     };
-    const auto writeExif = [&root](const std::string& name, const std::vector<std::uint8_t>& jpeg) {
-      const auto encoded = root / name;
-      std::ofstream(encoded, std::ios::binary)
-          .write(reinterpret_cast<const char*>(jpeg.data()), static_cast<std::streamsize>(jpeg.size()));
-      TEST_CHECK(
-          static_cast<std::size_t>(std::ifstream(encoded, std::ios::binary | std::ios::ate).tellg()) == jpeg.size()
-      );
-      Fd opened(::open(encoded.c_str(), O_RDONLY));
-      TEST_CHECK(opened.valid());
-      return opened;
-    };
     // The column renders through g_date_time_new_from_unix_local, so the reader must agree with GLib's local view.
     const auto localEpoch = [](int year, int month, int day, int hour, int minute, int second) {
       const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
@@ -547,17 +534,29 @@ namespace {
     };
     g_setenv("TZ", "Europe/Paris", 1);
     ::tzset();
-    const auto summer = writeExif("exif-summer.jpg", exifJpeg("2021:07:01 14:30:07"));
-    const auto summerFacts = luciole::readExifFacts(summer.get());
-    TEST_CHECK(summerFacts.orientation == 6U);
-    TEST_CHECK(summerFacts.dateSeconds == localEpoch(2021, 7, 1, 14, 30, 7)); // Fails while standard time is forced.
-    const auto winter = writeExif("exif.jpg", exifJpeg("2021:03:04 05:06:07"));
-    const auto exif = luciole::readExifFacts(winter.get());
-    TEST_CHECK(exif.orientation == 6U);
-    TEST_CHECK(exif.dateSeconds == localEpoch(2021, 3, 4, 5, 6, 7));
-    const Fd plain(::open((root / "plain.jpg").c_str(), O_RDONLY | O_CREAT | O_WRONLY | O_TRUNC, 0600));
-    TEST_CHECK(::write(plain.get(), "FFD8 not enough", 15) == 15);
-    TEST_CHECK(luciole::readExifFacts(plain.get()).orientation == std::nullopt);
+    TEST_CHECK(luciole::readPhotoDate(exifJpeg("2021:07:01 14:30:07")) == localEpoch(2021, 7, 1, 14, 30, 7));
+    const auto exif = exifJpeg("2021:03:04 05:06:07");
+    TEST_CHECK(luciole::readPhotoDate(exif) == localEpoch(2021, 3, 4, 5, 6, 7));
+    TEST_CHECK(!luciole::readPhotoDate(std::span(exif).first(40)));
+    // The worker reports a decodable photograph's facts to the columns.
+    const auto photo = root / "photo.jpg";
+    const GioPtr<GdkPixbuf> pixels(gdk_pixbuf_new(GDK_COLORSPACE_RGB, false, 8, 64, 32));
+    gdk_pixbuf_fill(pixels.get(), 0x336699ff);
+    TEST_CHECK(gdk_pixbuf_save(pixels.get(), photo.c_str(), "jpeg", nullptr, nullptr));
+    std::ifstream saved(photo, std::ios::binary);
+    std::vector<char> jpeg{std::istreambuf_iterator<char>(saved), {}};
+    jpeg.insert(jpeg.begin() + 2, exif.begin() + 2, exif.end());
+    std::ofstream(photo, std::ios::binary).write(jpeg.data(), static_cast<std::streamsize>(jpeg.size()));
+    facts = luciole::probeEntryMediaFacts(photo.native(), "image/jpeg", {});
+    TEST_CHECK(facts.width == 64U && facts.height == 32U && facts.orientation == 6U);
+    TEST_CHECK(facts.photoDateSeconds == localEpoch(2021, 3, 4, 5, 6, 7));
+    // Vector and damaged sources go through the same worker.
+    facts = luciole::probeEntryMediaFacts((root / "vector.svg").native(), "image/svg+xml", {});
+    TEST_CHECK(facts.width && facts.height);
+    std::ofstream(root / "broken.jpg") << "not an image";
+    TEST_CHECK(
+        luciole::probeEntryMediaFacts((root / "broken.jpg").native(), "image/jpeg", {}) == luciole::EntryMedia{}
+    );
   }
 
   struct PathOverride {

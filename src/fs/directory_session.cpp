@@ -791,6 +791,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     std::string folder;
     std::vector<MediaRow> rows;
     MediaFactsCheck probe;
+    CancelToken cancel;
   };
   std::unordered_map<std::size_t, std::uint64_t> mediaRequested;
   guint mediaIdle = 0;
@@ -801,7 +802,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   // The media pipeline outlives scan generations: rescans cancel the listing passes but keep pending requests and
   // in-flight probes, so churn cannot stall publication.
   bool mediaRunning = false;
-  GioPtr<GCancellable> mediaCancellable{g_cancellable_new()};
+  CancelToken mediaCancel;
   // Names of the published links that lead to folders. A rescan keeps them there until its own pass checks again.
   std::unordered_set<std::string, NameHash, std::equal_to<>> directoryLinkNames;
   // Icons that replace the listing's own: a link's target icon, a folder's custom icon. A rescan keeps them until its
@@ -1350,6 +1351,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     const bool local = folderPath != nullptr;
     job->folder = local ? std::string(folderPath.get()) : std::string();
     job->probe = mediaFacts;
+    job->cancel = mediaCancel;
     std::unordered_map<std::size_t, std::uint64_t> waiting;
     while (!mediaRequested.empty() && job->rows.size() < kMediaBatch) {
       const auto found = mediaRequested.begin();
@@ -1397,13 +1399,13 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
     mediaRunning = true;
     auto* task = g_task_new(
-        nullptr, mediaCancellable.get(),
+        nullptr, gioCancellable(mediaCancel),
         [](GObject*, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Request> request(static_cast<Request*>(data));
           auto& job = *static_cast<MediaJob*>(g_task_get_task_data(G_TASK(result)));
-          // stopMedia() replaces the cancellable; rescans keep it and let in-flight probes publish.
+          // stopMedia() replaces the token; rescans keep it and let in-flight probes publish.
           if (const auto state = request->state.lock();
-              state && state->mediaCancellable.get() == g_task_get_cancellable(G_TASK(result))) {
+              state && gioCancellable(state->mediaCancel) == g_task_get_cancellable(G_TASK(result))) {
             state->mediaRead(job);
           }
         },
@@ -1425,7 +1427,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             row.facts = std::make_shared<const EntryMedia>();
           } else {
             row.facts = std::make_shared<const EntryMedia>(
-                job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, cancellable)
+                job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, job.cancel)
             );
           }
         }
@@ -1466,10 +1468,10 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
   }
 
-  // Abandons every request and probe; the replaced cancellable marks their completions as stale.
+  // Abandons every request and probe; the replaced token marks their completions as stale.
   void stopMedia() {
-    g_cancellable_cancel(mediaCancellable.get());
-    mediaCancellable.reset(g_cancellable_new());
+    mediaCancel.cancel();
+    mediaCancel = CancelToken();
     if (mediaIdle != 0) {
       g_source_remove(std::exchange(mediaIdle, 0));
     }
