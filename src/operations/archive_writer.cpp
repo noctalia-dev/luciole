@@ -194,7 +194,6 @@ namespace {
       unsigned depth, const struct stat& stage
   ) {
     auto& work = writer.work;
-    work.check();
     const auto before = statAt(parent, name);
     if (sameIdentity(before, stage)) {
       return;
