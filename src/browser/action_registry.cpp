@@ -273,6 +273,7 @@ namespace {
     if (!single(r)) {
       return unavailable("actions.selection.needs-one");
     }
+    // Opening the parent also leaves an active search or current-folder filter.
     return require(
         !r.query.empty() || (r.folder && r.folder->isRecent()) || r.targets.front().location.parent() != r.folder,
         "actions.open.already-in-folder"
