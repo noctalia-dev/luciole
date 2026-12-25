@@ -150,12 +150,15 @@ namespace {
     const auto sourceStamp = stamp(before);
     const auto relative = std::filesystem::path(*native).lexically_relative(store.root());
     const bool insideCache = !relative.empty() && *relative.begin() != "..";
+    // A video preview is a clean picture: it skips the decorated shared cache and must never overwrite the browsing
+    // thumbnail stored there.
     const bool videoPreview = mime.starts_with("video/") && purpose == luciole::ThumbnailPurpose::Preview;
     if (!generate && !insideCache && side <= 1024 && !videoPreview) {
       if (auto cached = store.read(
               location.uri(), side, static_cast<std::uint64_t>(before.st_mtim.tv_sec),
               static_cast<std::uint64_t>(before.st_size), sourceStamp, purpose == ThumbnailPurpose::Thumbnail
           )) {
+        // Only Luciole's own video entries from an older sampling version regenerate; other writers' images stay.
         const bool oldVideo = mime.starts_with("video/")
             && cached->text.contains("Software")
             && cached->text.at("Software") == "Luciole"
@@ -713,20 +716,33 @@ bool luciole::ThumbnailService::touch(const std::shared_ptr<const FileIconImage>
   item.seen = std::chrono::steady_clock::now();
   return true;
 }
-std::shared_ptr<const luciole::FileIconImage> luciole::ThumbnailService::prepared(const DirectoryEntry& source) {
+std::shared_ptr<const luciole::FileIconImage>
+luciole::ThumbnailService::prepared(const DirectoryEntry& source, std::optional<int> thumbnailPixels) {
   if (m_state->clearing || m_state->options.policy == ThumbnailPolicy::Never) {
     return {};
   }
+  const auto lookup = [&](int side, ThumbnailPurpose purpose) -> std::shared_ptr<const FileIconImage> {
+    const auto found = m_state->cache.find(cacheKey(source, side, purpose));
+    if (found == m_state->cache.end()) {
+      return {};
+    }
+    const auto& item = found->second;
+    if (!item.image->pixels
+        || item.source.type != source.type
+        || item.source.symlink != source.symlink
+        || item.source.contentType != source.contentType) {
+      return {};
+    }
+    (void)touch(item.image, true);
+    return item.image;
+  };
+  if (thumbnailPixels) {
+    return lookup(pixelSizeClass(*thumbnailPixels, ThumbnailPurpose::Thumbnail), ThumbnailPurpose::Thumbnail);
+  }
   for (const int side : {kMaxPreviewImageSide, 1024, 512, 256, 128}) {
     for (const auto purpose : {ThumbnailPurpose::Preview, ThumbnailPurpose::Thumbnail}) {
-      const auto found = m_state->cache.find(cacheKey(source, side, purpose));
-      if (found != m_state->cache.end()
-          && found->second.image->pixels
-          && found->second.source.type == source.type
-          && found->second.source.symlink == source.symlink
-          && found->second.source.contentType == source.contentType) {
-        (void)touch(found->second.image, true);
-        return found->second.image;
+      if (auto image = lookup(side, purpose)) {
+        return image;
       }
     }
   }

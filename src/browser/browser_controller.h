@@ -31,7 +31,7 @@ namespace luciole {
   class BrowserController {
   public:
     BrowserController(
-        SortOptions sort, bool showHidden, bool showBackups = true,
+        SortOptions sort, bool showHidden, bool showBackups = true, DirectorySession::MediaFactsCheck mediaFacts = {},
         const FolderTotalsService::NetworkFilesystemCheck& networkCheck = [](const std::string& path) {
           return luciole::networkFilesystem(path);
         }
@@ -46,6 +46,8 @@ namespace luciole {
     // Keeps the current folder while a device unlocks. Navigation cancels the pending request.
     void openDrive(DriveMonitor& drives, const std::string& key, std::function<void(std::string)> done);
     bool openText(const std::string& text);
+    // A native launch argument may be an archive. Open its parent before handing it to the archive browser.
+    void openLaunchLocation(const Location& location, std::function<void(const Location&)> browse);
     // Like openText, but a path to a file opens its folder and then passes the file to `revealFile`. The type check
     // runs in the background; a newer typed location or any navigation before it finishes drops it.
     bool openTypedText(const std::string& text, std::function<void(const Location&)> revealFile);
@@ -118,6 +120,7 @@ namespace luciole {
     void editSearchQuery(std::string text);
     void submitSearchQuery();
     void setSearchComposing(bool composing);
+    void setSearchOrderHeld(bool held);
     bool searchPending() const { return m_searchPending; }
     void activate(EntryId id);
     // Returns true when the callback was deferred. Retired browsing contexts discard it.
@@ -224,7 +227,7 @@ namespace luciole {
     bool m_updatingMetadata = false;
     bool m_restoreBulkMetadata = false;
     CancelToken m_duplicateToken;
-    CancelToken m_typedTextToken;
+    CancelToken m_locationToken;
     bool m_duplicateFactsPending = false;
     struct PendingMetadata {
       std::uint64_t context;
@@ -251,6 +254,7 @@ namespace luciole {
     FolderItemRules m_folderItemRules; // What m_folderItemsCache was counted under.
     bool m_sortingByItems = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
+    DirectorySession::MediaFactsCheck m_mediaFacts;
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;
     DirectorySession m_session;

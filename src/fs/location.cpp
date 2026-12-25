@@ -69,7 +69,8 @@ luciole::Location luciole::Location::fromCanonicalNativeUri(std::string uri) {
 }
 
 std::optional<std::string> luciole::Location::nativePath() const {
-  // Asking GVfs for a local path can start discovery before the first frame.
+  // Asking GVfs for a local path can start discovery before the first frame, and for Recent makes a synchronous mount
+  // lookup that can wait on sleeping or automounted disks.
   if (isTrash() || isRecent() || isNetworkDiscovery() || m_uri.starts_with("admin:")) {
     return std::nullopt;
   }

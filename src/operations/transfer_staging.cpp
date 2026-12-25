@@ -148,7 +148,7 @@ namespace luciole::transfer {
         const auto folder = directory(parent, name);
         output.children.reserve(source.children.size());
         for (const auto& child : source.children) {
-          output.children.push_back(captureOutput(folder.get(), child.name, child, work));
+          output.children.push_back(captureOutput(folder.get(), work.target(child.name), child, work));
         }
       }
       return output;
@@ -227,6 +227,12 @@ namespace luciole::transfer {
           requireUnchanged(source.metadata, info(source.parent.get(), source.name));
           requireUnchanged(*replace, info(destination, target));
           if (renameExchange(source.parent.get(), source.name.c_str(), destination, target.c_str()) != 0) {
+            if (errno == EINVAL || errno == EOPNOTSUPP || errno == ENOSYS) {
+              if (work.discardPreparedMove) {
+                work.discardPreparedMove(proof);
+              }
+              throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.staging.replace-unsupported"));
+            }
             if (errno != EXDEV) {
               fail("transfer.staging.exchange-failed");
             }
@@ -294,26 +300,16 @@ namespace luciole::transfer {
       return NativeMove::Retry;
     }
 
-    // rclone rejects flagged renames. Never fall back to an ordinary rename or clean up a public name.
-    // Only a collision before the first creation can return to conflict resolution.
+    // A collision can go back to the conflict dialog only before the first public name exists.
     std::optional<TransferResult>
-    copyToRclone(const Node& node, int destination, const std::string& target, Writeback::Volume& volume, Work& work) {
-      const auto& source = node.source;
-      const auto& binding = *node.destination;
-      TransferResult result{source.location};
-      const auto path = binding.location.child(target);
+    copyExclusively(const Node& node, const std::string& target, std::string_view partialKey, const auto& create) {
+      TransferResult result{node.source.location};
+      const auto path = node.destination->location.child(target);
       bool published = false;
-      work.metadataIncomplete = false;
       try {
-        const PacingScope pacing(work, volume);
-        const auto tree = copyTree(source.parent.get(), source.name, destination, target, work, 0, &published);
-        requireUnchanged(source.metadata, tree.metadata);
-        verifyTree(source.parent.get(), tree, work);
-        validateBindings(source, binding);
+        create(published, path);
+        validateBindings(node.source, *node.destination);
         result.outcome = TransferOutcome::Copied;
-        if (work.metadataIncomplete) {
-          result.error = FileError{FileErrorKind::Unsupported, i18n::tr("transfer.staging.xattrs-unsupported")};
-        }
       } catch (const std::exception&) {
         auto error = currentFileError();
         if (!published) {
@@ -323,13 +319,51 @@ namespace luciole::transfer {
           throw;
         }
         result.outcome = TransferOutcome::Partial;
-        error.message = i18n::tr("transfer.staging.rclone-partial", "path", path.uri(), "error", error.message);
+        error.message = i18n::tr(partialKey, "path", path.uri(), "error", error.message);
         result.error = std::move(error);
       }
       result.destination = path;
-      // Even a mixed merge must not offer Undo for only the staged part of the job.
-      work.operationHistory = nullptr;
       return result;
+    }
+
+    std::optional<TransferResult>
+    copyToRclone(const Node& node, int destination, const std::string& target, Writeback::Volume& volume, Work& work) {
+      const auto& source = node.source;
+      work.metadataIncomplete = false;
+      auto result =
+          copyExclusively(node, target, "transfer.staging.rclone-partial", [&](bool& published, const Location&) {
+            const PacingScope pacing(work, volume);
+            const auto tree = copyTree(source.parent.get(), source.name, destination, target, work, 0, &published);
+            requireUnchanged(source.metadata, tree.metadata);
+            verifyTree(source.parent.get(), tree, work);
+          });
+      if (result) {
+        // Even a mixed merge must not offer Undo for only the staged part of the job.
+        work.operationHistory = nullptr;
+        if (!result->error && work.metadataIncomplete) {
+          result->error = FileError{FileErrorKind::Unsupported, i18n::tr("transfer.staging.xattrs-unsupported")};
+        }
+      }
+      return result;
+    }
+
+    enum class Placement { Renamed, Conflict };
+    Placement placeStaged(const Stage& stage, int destination, const std::string& target, bool replacing) {
+      const int status = replacing ? renameExchange(stage.fd(), "item", destination, target.c_str())
+                                   : renameNoReplace(stage.fd(), "item", destination, target.c_str());
+      if (status == 0) {
+        return Placement::Renamed;
+      }
+      const int error = errno;
+      if (error == EEXIST || (replacing && error == ENOENT)) {
+        return Placement::Conflict;
+      }
+      // No-replace renames have a fallback (renameNoReplace); an atomic exchange has none.
+      if (replacing && (error == EINVAL || error == EOPNOTSUPP || error == ENOSYS)) {
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.staging.replace-unsupported"));
+      }
+      errno = error;
+      fail("transfer.staging.place-failed");
     }
 
     TransferResult transferItem(Node& node, int destination, TransferAction action, Work& work) {
@@ -345,7 +379,8 @@ namespace luciole::transfer {
         }
         const bool sameFolder = prepared.sameFolder;
         Writeback::Volume* volume = nullptr;
-        std::string target = work.exactTarget && node.depth == 0 ? *work.exactTarget->basename() : source.name;
+        std::string target =
+            work.exactTarget && node.depth == 0 ? *work.exactTarget->basename() : work.target(source.name);
         bool keepBoth = sameFolder && !work.exactTarget, merging = false, forcePrompt = false;
         std::uint64_t number = 0;
         std::optional<struct stat> replace;
@@ -403,6 +438,7 @@ namespace luciole::transfer {
             break;
           }
         }
+        // Checkpoint earlier copies before creating this stage, so it cannot join a copied ancestor's manifest.
         if (action != TransferAction::Move && work.checkpointCopy) {
           work.checkpointCopy(binding.location.child(target), replace.has_value());
         }
@@ -466,44 +502,33 @@ namespace luciole::transfer {
               work.writeback.pin(*volume, destination);
               work.writeback.flush(*volume);
             }
+            const auto path = binding.location.child(target);
             auto copyProof = action != TransferAction::Move && work.prepareCopy
-                ? work.prepareCopy(
-                      source.index, binding.location.child(target), destination, stage.fd(), replace.has_value()
-                  )
+                ? work.prepareCopy(source.index, path, destination, stage.fd(), replace.has_value())
                 : nullptr;
             auto moveProof = action == TransferAction::Move && work.prepareCopiedMove
-                ? work.prepareCopiedMove(
-                      source, binding.location.child(target), destination, stage.fd(), replace.has_value()
-                  )
+                ? work.prepareCopiedMove(source, path, destination, stage.fd(), replace.has_value())
                 : nullptr;
             std::optional<Tree> output;
             if (action == TransferAction::Move && !moveProof) {
               output = captureOutput(stage.fd(), "item", *tree, work);
             }
             auto operation = work.operationHistory
-                ? work.operationHistory->prepareNative(
-                      source.location, binding.location.child(target), stage.fd(), "item"
-                  )
+                ? work.operationHistory->prepareNative(source.location, path, stage.fd(), "item")
                 : nullptr;
             work.check();
             checkReplacementSource(source, action, replace);
-            const auto placed = replace ? renameExchange(stage.fd(), "item", destination, target.c_str())
-                                        : renameNoReplace(stage.fd(), "item", destination, target.c_str());
-            if (placed != 0) {
-              if (errno == EEXIST || (replace && errno == ENOENT)) {
-                replace.reset();
-                if (!chooseTarget(
-                        source, destination, work, target, keepBoth, number, replace, merging, binding, true
-                    )) {
-                  result.outcome = Skipped;
-                  break;
-                }
-                continue;
+            const auto placed = placeStaged(stage, destination, target, replace.has_value());
+            if (placed != Placement::Renamed) {
+              replace.reset();
+              if (!chooseTarget(source, destination, work, target, keepBoth, number, replace, merging, binding, true)) {
+                result.outcome = Skipped;
+                break;
               }
-              fail("transfer.staging.place-failed");
+              continue;
             }
             published = true;
-            result.destination = binding.location.child(target);
+            result.destination = path;
             work.writeback.published(*volume, node.result, action == TransferAction::Move);
             if (replace && volume->removable) {
               stage.flushReplacement(work.writeback, *volume);
@@ -604,8 +629,9 @@ namespace luciole::transfer {
       }
       using enum TransferOutcome;
       auto& source = node.source;
+      const auto existingName = work.target(source.name);
       TransferResult result{source.location};
-      result.destination = node.destination->location.child(source.name);
+      result.destination = node.destination->location.child(existingName);
       bool finishedChildren = false;
       try {
         work.check();
@@ -618,7 +644,7 @@ namespace luciole::transfer {
             || !sameIdentity(info(source.parent.get(), source.name), source.metadata)) {
           throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.source-changed"));
         }
-        auto output = directory(destination, source.name);
+        auto output = directory(destination, existingName);
         if (!sameIdentity(existing, statFd(output.get()))) {
           throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.destination-changed"));
         }
@@ -633,14 +659,14 @@ namespace luciole::transfer {
             work.prepareMerge(*result.destination);
           }
           requireUnchanged(source.metadata, statFd(input.get()));
-          requireUnchanged(existing, info(destination, source.name));
+          requireUnchanged(existing, info(destination, existingName));
           auto names = children(input.get(), 16384 - work.mergedItems);
           if (node.depth >= 256 || names.size() > 16384 - work.mergedItems) {
             throwFileError(FileErrorKind::Unsupported, i18n::tr("transfer.merge.limit"));
           }
           work.mergedItems += names.size();
           std::ranges::sort(names);
-          const auto childPath = *node.destination->location.nativePath() + "/" + source.name;
+          const auto childPath = *node.destination->location.nativePath() + "/" + existingName;
           auto target = std::make_shared<const Destination>(
               Destination{Location::fromPath(childPath), existing, node.destination}
           );
@@ -934,8 +960,9 @@ namespace luciole::transfer {
         throwFileError(FileErrorKind::Changed, i18n::tr("transfer.staging.destination-changed-retry"));
       }
       node.mergeSummary = false;
+      work.portableNames = work.writeback.refusesWindowsNames(destination.get());
       if (node.merging) {
-        const auto existing = info(destination.get(), node.source.name);
+        const auto existing = info(destination.get(), work.target(node.source.name));
         // The child destination retains the original merge target's identity.
         validateDestination(*node.mergeTarget);
         node.result = merge(node, destination.get(), action, work, existing);

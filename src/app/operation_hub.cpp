@@ -298,6 +298,7 @@ void OperationHub::changed(OperationJob& job) {
   if (!job.m_mutationStarted && mutating(job)) {
     job.m_mutationStarted = true;
     job.m_activityStarted = true;
+    // A new mutation invalidates every prior record; the generation stops older completions resurrecting one.
     job.m_historyGeneration = ++m_historyGeneration;
     if (job.historyReplay() == HistoryReplay::None) {
       m_renameReceipt.reset();
@@ -521,6 +522,7 @@ void OperationHub::prepareDriveRemoval(
           done(result.error());
           return;
         }
+        // An obsolete inspection must not retire a newer record.
         if (generation != m_historyGeneration) {
           done(luciole::FileError{luciole::FileErrorKind::Changed, i18n::tr("jobs.hub.removal-changed")});
           return;
@@ -579,6 +581,7 @@ void OperationHub::shutdown(std::chrono::milliseconds cleanupTimeout) {
     g_source_attach(m_shutdownTimer, g_main_context_default());
   }
   ++m_historyGeneration;
+  // Release before draining: a receipt kept until hub destruction would postpone its retained-file cleanup past it.
   m_copyReceipt.reset();
   m_moveReceipt.reset();
   for (auto& [id, job] : m_jobs) {

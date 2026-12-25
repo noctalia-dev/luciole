@@ -4,7 +4,7 @@ luciole shares its conventions with [noctalia](https://github.com/noctalia-dev/n
 
 ## Documentation
 
-[docs/user/](docs/user/index.md) contains guides for using Luciole. [docs/design/](docs/design/README.md) documents subsystem ownership and implementation contracts. Update relevant user guides with behavior, configuration and shortcut changes; update design notes with architectural or contract changes in the same increment. Keep code references and index links accurate.
+[docs/user/](docs/user/index.md) contains guides for using Luciole. Update relevant user guides with behavior, configuration and shortcut changes in the same increment, and keep index links accurate. Module ownership is in [Module layering](#module-layering).
 
 [PACKAGING.md](PACKAGING.md) remains the dependency/install guide and must change with packaging requirements. Documentation is ordinary Markdown checked by `just lint-prose`. `tools/sync-docs.sh` publishes docs/user/ to [docs.noctalia.dev/luciole](https://docs.noctalia.dev/luciole/) through a sibling checkout of noctalia-docs; no documentation formatter is needed.
 
@@ -59,6 +59,8 @@ UI text matches noctalia-shell: menu items, actions, buttons, dialog titles, set
 ### Comments
 
 Comments explain what the current code does and any non-obvious constraint a reader needs. Do not narrate history, rejected alternatives, or "why we don't do X"; git holds that. If a comment is longer than the code it describes, cut it down.
+
+A subtle constraint (an ordering, a lifetime check, a workaround, a bug that must not come back) is a short comment at the code that enforces it, naming the test that pins it. There is no design-notes directory.
 
 ### Translations
 

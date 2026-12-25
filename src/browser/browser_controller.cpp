@@ -3,6 +3,7 @@
 #include "browser/directory_tree.h"
 #include "browser/folder_views.h"
 #include "browser/location_presentation.h"
+#include "fs/archive_type.h"
 #include "fs/file_query.h"
 #include "i18n/i18n.h"
 
@@ -29,9 +30,11 @@ struct luciole::BrowserController::ActivationState {
 };
 
 luciole::BrowserController::BrowserController(
-    SortOptions sort, bool showHidden, bool showBackups, const FolderTotalsService::NetworkFilesystemCheck& networkCheck
+    SortOptions sort, bool showHidden, bool showBackups, DirectorySession::MediaFactsCheck mediaFacts,
+    const FolderTotalsService::NetworkFilesystemCheck& networkCheck
 )
-    : m_activation(std::make_shared<ActivationState>()), m_networkCheck(networkCheck) {
+    : m_activation(std::make_shared<ActivationState>()), m_networkCheck(networkCheck),
+      m_mediaFacts(std::move(mediaFacts)), m_session(0, {}, {}, m_mediaFacts) {
   m_activation->resolved = [this](
                                EntryId id, const Location& target, std::uint64_t context,
                                const std::expected<FileType, FileError>& type
@@ -115,13 +118,18 @@ luciole::BrowserController::BrowserController(
   m_session.setChangedCallback([this] { sessionChanged(); });
   m_search.setChangedCallback([this] {
     if (!m_switchingSources && m_searchActive && !m_query.empty()) {
-      publish(m_search.snapshot());
+      publish(m_session.withSearchMedia(m_search.snapshot()));
     }
   });
   m_model.setMetadataRequestedCallback([this](std::size_t index, EntryId id, std::uint8_t details) {
-    if (!m_searchActive && !m_tree) {
-      m_session.requestMetadata(index, id, details);
+    if (m_searchActive) {
+      return;
     }
+    if (m_tree && m_query.empty() && m_model.treeParent(id)) {
+      m_tree->requestMetadata(id, details);
+      return;
+    }
+    m_session.requestMetadata(index, id, details);
   });
   m_model.setFolderSizeLookup([this](EntryId id) -> std::optional<std::uint64_t> {
     const auto* totals = folderSize(id);
@@ -148,7 +156,7 @@ luciole::BrowserController::~BrowserController() {
   m_lifetime.reset();
   m_mount.reset();
   m_duplicateToken.cancel();
-  m_typedTextToken.cancel();
+  m_locationToken.cancel();
   cancelSearchTimeout();
   cancelFolderSort();
   m_activation->resolved = {};
@@ -175,7 +183,7 @@ void luciole::BrowserController::advanceContext() {
   cancelSearchTimeout();
   cancelFolderSort();
   m_contextSerial = ++nextContext;
-  m_typedTextToken.cancel();
+  m_locationToken.cancel();
   m_activation->token.cancel();
   m_activation->token = CancelToken{};
 }
@@ -343,6 +351,35 @@ bool luciole::BrowserController::openText(const std::string& text) {
   return true;
 }
 
+void luciole::BrowserController::openLaunchLocation(
+    const Location& location, std::function<void(const Location&)> browse
+) {
+  if (!location.isNative()) {
+    open(location);
+    return;
+  }
+  std::exchange(m_locationToken, CancelToken{}).cancel();
+  const auto token = m_locationToken;
+  runJob<bool>(
+      token, [location, token] { return isArchiveFile(location, token); },
+      [this, lifetime = std::weak_ptr(m_lifetime), token, location,
+       browse = std::move(browse)](JobResult<bool> archive) {
+        if (lifetime.expired() || token.cancelled()) {
+          return;
+        }
+        const auto parent = archive.value_or(false) ? location.parent() : std::nullopt;
+        if (!parent) {
+          open(location);
+          return;
+        }
+        open(*parent);
+        if (!lifetime.expired()) {
+          browse(location);
+        }
+      }
+  );
+}
+
 bool luciole::BrowserController::openTypedText(
     const std::string& text, std::function<void(const Location&)> revealFile
 ) {
@@ -350,9 +387,8 @@ bool luciole::BrowserController::openTypedText(
   if (!location) {
     return false;
   }
-  m_typedTextToken.cancel();
-  m_typedTextToken = CancelToken{};
-  const auto token = m_typedTextToken;
+  std::exchange(m_locationToken, CancelToken{}).cancel();
+  const auto token = m_locationToken;
   const std::weak_ptr<int> lifetime = m_lifetime;
   // Anything but a file, including a missing path, opens as before so the folder load reports it.
   queryFileType(
@@ -718,6 +754,16 @@ void luciole::BrowserController::setSearchComposing(bool composing) {
   }
 }
 
+void luciole::BrowserController::setSearchOrderHeld(bool held) {
+  // A deferred re-sort must preserve the visit being restored (testSearchOrderRestoration).
+  m_publishing = true;
+  const bool reordered = m_model.setSearchOrderHeld(held);
+  m_publishing = false;
+  if (reordered) {
+    notify();
+  }
+}
+
 void luciole::BrowserController::setSearchQuery(std::string text) {
   if (m_query == text) {
     submitSearchQuery();
@@ -761,6 +807,10 @@ void luciole::BrowserController::updateMetadataPolicy() {
     for (const auto id : m_model.selection().selected) {
       (void)m_model.entry(id);
     }
+  }
+  // A media sort ranks every row by probed facts, not only the visible ones; the session's probe cap bounds the work.
+  if (m_model.sort().field >= SortField::Dimensions) {
+    (void)m_model.metadataPending(m_model.rows(), EntryDetails::Media);
   }
   m_updatingMetadata = false;
 }
@@ -1289,7 +1339,7 @@ void luciole::BrowserController::setExpandableFolders(bool enabled) {
   }
   m_tree.reset();
   if (enabled) {
-    m_tree = std::make_unique<DirectoryTree>(m_model);
+    m_tree = std::make_unique<DirectoryTree>(m_model, m_mediaFacts);
     m_tree->setPollingActive(!m_searchActive && m_pollingActive);
     m_tree->setUpdatesDeferred(m_updatesDeferred);
   }
