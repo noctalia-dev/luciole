@@ -128,6 +128,11 @@ namespace {
   void wait(luciole::ArchiveService& service, Pump& pump) {
     pump.until([&] { return !service.busy(); });
   }
+  bool stagesRemoved(const fs::path& folder) {
+    return std::ranges::none_of(fs::directory_iterator(folder), [](const auto& entry) {
+      return entry.path().filename().native().starts_with(".luciole-archive-");
+    });
+  }
   luciole::ArchivePasswordRequest passwordRequest(
       luciole::ArchiveService& service, Pump& pump, std::source_location caller = std::source_location::current()
   );
@@ -3521,7 +3526,8 @@ esac
       } catch (const std::exception&) {
         failed = true;
       }
-      TEST_CHECK(failed && !fs::exists(fixture.root / "failed-output") && fs::is_empty(fixture.root / "tmp"));
+      TEST_CHECK(failed && !fs::exists(fixture.root / "failed-output"));
+      TEST_CHECK(stagesRemoved(fixture.root) && fs::is_empty(fixture.root / "tmp"));
     }
     return 0;
   }
@@ -3532,13 +3538,13 @@ esac
     TEST_CHECK(service.compress({location(source)}, location(output), luciole::ArchiveFormat::Zip));
     service.cancel();
     wait(service, pump);
-    TEST_CHECK(!fs::exists(output) && service.error());
+    TEST_CHECK(!fs::exists(output) && service.error() && stagesRemoved(fixture.root));
     write(output, "keep me");
     auto owner = std::make_unique<luciole::ArchiveService>();
     TEST_CHECK(owner->compress({location(source)}, location(output), luciole::ArchiveFormat::Zip));
     pump.until([&] { return owner->conflict().has_value(); });
     owner.reset();
-    pump.until([&] { return fs::is_empty(fixture.root / "tmp"); });
+    pump.until([&] { return stagesRemoved(fixture.root); });
     TEST_CHECK(read(output) == "keep me");
   }
 } // namespace
@@ -3707,7 +3713,7 @@ int main(int argc, char** argv) {
         g_subprocess_new(G_SUBPROCESS_FLAGS_NONE, nullptr, "/proc/self/exe", "--search-only-ancestors", nullptr)
     );
     TEST_CHECK(searchOnly && g_subprocess_wait_check(searchOnly.get(), nullptr, nullptr));
-    TEST_CHECK(fs::is_empty(fixture.root / "tmp"));
+    TEST_CHECK(stagesRemoved(fixture.root) && fs::is_empty(fixture.root / "tmp"));
     std::println("archive checks passed");
     return 0;
   } catch (const std::exception& error) {
