@@ -400,6 +400,7 @@ namespace {
           P::ShowPermanentDeletion, "show_permanent_deletion", [](S& s) -> auto& { return s.showPermanentDeletion; }
       ),
       describe(P::SwitchToNewTab, "switch_to_new_tab", [](S& s) -> auto& { return s.switchToNewTab; }),
+      describe(P::TabsPerPane, "tabs_per_pane", [](S& s) -> auto& { return s.tabsPerPane; }),
       describe(P::RestoreLastWindow, "restore_last_window", [](S& s) -> auto& { return s.restoreLastWindow; }),
       describe(P::SingleWindow, "single_window", [](S& s) -> auto& { return s.singleWindow; }),
       describe(P::ShowHidden, "show_hidden", [](S& s) -> auto& { return s.showHidden; }),
@@ -464,6 +465,7 @@ namespace {
       ),
       describe(P::ShowEmblems, "show_emblems", [](S& s) -> auto& { return s.presentation.showEmblems; }),
       describe(P::SelectionGutters, "selection_gutters", [](S& s) -> auto& { return s.presentation.selectionGutters; }),
+      describe(P::ShowFileTooltips, "show_file_tooltips", [](S& s) -> auto& { return s.showFileTooltips; }),
       describe(
           P::ThumbnailCheckerboard, "thumbnail_checkerboard",
           [](S& s) -> auto& { return s.presentation.thumbnailCheckerboard; }

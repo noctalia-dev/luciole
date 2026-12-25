@@ -139,6 +139,7 @@
       "stop": "Stop Loading"
     },
     "open": {
+      "already-in-folder": "The containing folder is already open.",
       "containing-folder": "Show in Containing Folder",
       "link-target": "Show Link Target",
       "with": "Open With…"
@@ -312,6 +313,10 @@
       "label": "Compression",
       "maximum": "Maximum"
     },
+    "conflict": {
+      "extract-hint": "Keep Both extracts to a separate, numbered folder. Existing files stay where they are.",
+      "extract-title": "Extraction Path Already Exists"
+    },
     "count": {
       "files": "{count} file",
       "files-plural": "{count} files",
@@ -392,7 +397,8 @@
     },
     "icon": {
       "folder": "Folder",
-      "link": "Link"
+      "link": "Link",
+      "review-link": "Link (review)"
     },
     "input": {
       "folder-replaced": "The archive folder moved or was replaced.",
@@ -411,6 +417,12 @@
       "cyclic": "Archive has a cyclic link chain.",
       "escapes-folder": "Archive link escapes the extraction folder.",
       "escapes-via-link": "Archive link escapes through another link.",
+      "next": "Next Link",
+      "position": "Link {index} of {total}",
+      "restore": "Restore Links",
+      "review-hint": "These links may point outside the extracted folder or form a loop. Restore them only if you trust the archive. Skipping them still extracts the other files.",
+      "review-title": "Review Symbolic Links",
+      "skip": "Skip Links",
       "too-deep": "Archive link is too deep."
     },
     "password": {
@@ -1970,6 +1982,10 @@
       "hint": "Expand folders in place in List view",
       "label": "Expandable Folders"
     },
+    "file-tooltips": {
+      "hint": "Name, type, size and modified date when hovering files in the views",
+      "label": "File Tooltips"
+    },
     "folder-icon": {
       "change-failed": "Could not change the folder icon. Try again.",
       "image-unaddressable": "Could not address the image file.",
@@ -2251,6 +2267,10 @@
     "tab-bar": {
       "hint": "Even with a single tab",
       "label": "Always Show Tab Bar"
+    },
+    "tabs-per-pane": {
+      "hint": "Give each pane its own tabs. Turn off to split individual tabs.",
+      "label": "Tabs per Pane"
     },
     "terminal-command": {
       "hint": "For example: foot or kitty. Leave empty to use $TERMINAL, then automatic discovery.",

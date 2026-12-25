@@ -126,6 +126,23 @@ namespace {
     fixture.write("config.toml", "[browser]\nswitch_to_new_tab = true\n");
     TEST_CHECK(restored.reload() && restored.settings().browser.switchToNewTab);
   }
+  void testTabsPerPane() {
+    using Preference = luciole::BrowserPreference;
+    Fixture fixture;
+    luciole::ConfigService service(fixture.paths());
+    TEST_CHECK(service.reload() && service.settings().browser.tabsPerPane);
+    fixture.write("config.toml", "[browser]\ntabs_per_pane = false\n");
+    TEST_CHECK(service.reload() && !service.settings().browser.tabsPerPane);
+    const std::array on{luciole::OverrideEdit{Preference::TabsPerPane, true}};
+    TEST_CHECK(service.saveOverrides(on) == luciole::AtomicWriteState::Durable);
+    luciole::ConfigService restored(fixture.paths());
+    TEST_CHECK(restored.reload() && restored.settings().browser.tabsPerPane);
+    const std::array reset{luciole::OverrideEdit{Preference::TabsPerPane, std::nullopt}};
+    TEST_CHECK(restored.saveOverrides(reset) == luciole::AtomicWriteState::Durable);
+    TEST_CHECK(restored.reload() && !restored.settings().browser.tabsPerPane);
+    fixture.write("config.toml", "[browser]\ntabs_per_pane = 'false'\n");
+    TEST_CHECK(!restored.reload() && !restored.settings().browser.tabsPerPane);
+  }
   void testAlwaysShowFullPathPreference() {
     Fixture fixture;
     luciole::ConfigService service(fixture.paths());
@@ -1289,6 +1306,31 @@ namespace {
     }
   }
 
+  void testShowFileTooltips() {
+    using Preference = luciole::BrowserPreference;
+    using State = luciole::AtomicWriteState;
+    Fixture fixture;
+    luciole::ConfigService config(fixture.paths());
+    TEST_CHECK(config.reload() && config.settings().browser.showFileTooltips);
+    fixture.write("config.toml", "[browser]\nshow_file_tooltips = false\nshow_hidden = true\n");
+    TEST_CHECK(config.reload() && !config.settings().browser.showFileTooltips && config.settings().browser.showHidden);
+    TEST_CHECK(
+        config.saveOverrides(std::array{luciole::OverrideEdit{Preference::ShowFileTooltips, true}}) == State::Durable
+    );
+    const auto loaded = luciole::loadSettings(fixture.paths());
+    TEST_CHECK(loaded && loaded->browser.showFileTooltips && loaded->browser.showHidden);
+    TEST_CHECK(
+        config.saveOverrides(std::array{luciole::OverrideEdit{Preference::ShowFileTooltips, std::nullopt}})
+            == State::Durable
+        && !config.settings().browser.showFileTooltips
+        && !read(fixture.paths().overrides).contains("show_file_tooltips")
+    );
+    for (const auto* value : {"1", "'true'", "1.0"}) {
+      fixture.write("config.toml", std::string("[browser]\nshow_file_tooltips = ") + value + "\n");
+      TEST_CHECK(!luciole::validateConfigFile(fixture.paths().base).empty());
+    }
+  }
+
   void testAlwaysShowStatusBar() {
     using Preference = luciole::BrowserPreference;
     using State = luciole::AtomicWriteState;
@@ -1958,16 +2000,16 @@ namespace {
   }
   void testFolderAndClipboardKeybinds() {
     using K = luciole::KeybindCommand;
-    const std::array commands{
-        K::CopyTargetPath, K::CopyTargetUri, K::OpenInOtherPane, K::OpenInNewWindow, K::AdministratorAccess
-    };
-    const std::array defaults{"Ctrl+Alt+C", "Ctrl+Alt+U", "Ctrl+Alt+Return", "Shift+Return", "Alt+Shift+Return"};
-    const std::array replacements{"Ctrl+Alt+P", "Ctrl+Alt+I", "Ctrl+Alt+O", "Ctrl+Alt+Y", "Ctrl+Alt+M"};
+    const std::array commands{K::CopyTargetPath,  K::CopyTargetUri,       K::OpenInOtherPane,
+                              K::OpenInNewWindow, K::AdministratorAccess, K::ContainingFolder};
+    const std::array defaults{"Ctrl+Alt+C",   "Ctrl+Alt+U",       "Ctrl+Alt+Return",
+                              "Shift+Return", "Alt+Shift+Return", "Ctrl+Alt+O"};
+    const std::array replacements{"Ctrl+Alt+P", "Ctrl+Alt+I", "Ctrl+Alt+O", "Ctrl+Alt+Y", "Ctrl+Alt+M", "Alt+O"};
     Fixture fixture;
     luciole::ConfigService service(fixture.paths());
     TEST_CHECK(service.reload());
     auto edited = service.settings().browser.keybinds;
-    TEST_CHECK(luciole::keybindCommands(luciole::KeybindScope::FileBrowser).size() == 46);
+    TEST_CHECK(luciole::keybindCommands(luciole::KeybindScope::FileBrowser).size() == 47);
     for (std::size_t i = 0; i < commands.size(); ++i) {
       TEST_CHECK(edited.chords(commands[i])[0] == luciole::parseKeybindChord(defaults[i]));
       TEST_CHECK(luciole::keybindCommandFromKey(luciole::keybindCommandKey(commands[i])) == commands[i]);
@@ -2008,9 +2050,12 @@ namespace {
     using K = luciole::KeybindCommand;
     constexpr auto table = "[browser.keybinds]\n";
     const std::array defaults{
-        std::pair{K::CopyTargetPath, "Ctrl+Alt+C"}, std::pair{K::CopyTargetUri, "Ctrl+Alt+U"},
-        std::pair{K::OpenInOtherPane, "Ctrl+Alt+Return"}, std::pair{K::OpenInNewWindow, "Shift+Return"},
-        std::pair{K::AdministratorAccess, "Alt+Shift+Return"}
+        std::pair{K::CopyTargetPath, "Ctrl+Alt+C"},
+        std::pair{K::CopyTargetUri, "Ctrl+Alt+U"},
+        std::pair{K::OpenInOtherPane, "Ctrl+Alt+Return"},
+        std::pair{K::OpenInNewWindow, "Shift+Return"},
+        std::pair{K::AdministratorAccess, "Alt+Shift+Return"},
+        std::pair{K::ContainingFolder, "Ctrl+Alt+O"}
     };
     for (const auto& [command, spec] : defaults) {
       const auto custom = std::format("{}search = [\"{}\"]\n", table, spec);
@@ -2097,6 +2142,7 @@ int main() {
     testDropAction();
     testBackupPreference();
     testNewTabPreference();
+    testTabsPerPane();
     testAlwaysShowFullPathPreference();
     testSingleClickLocationEditPreference();
     testDeletionConfirmationPreference();
@@ -2127,6 +2173,7 @@ int main() {
     testMoveToolbarItem();
     testContextMenuIcons();
     testShowFolderInTitle();
+    testShowFileTooltips();
     testAlwaysShowStatusBar();
     testPreviewVisibility();
     testDetailsColumnVisibility();

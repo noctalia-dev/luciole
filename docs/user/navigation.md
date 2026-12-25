@@ -35,7 +35,7 @@ Recursive search shows matches in the current folder first, then matches one fol
 
 While the pointer is over the results or you navigate them with the keyboard, new matches appear at the end so you can keep your place. The results return to their sorted order when you leave them or choose a new sort order.
 
-Right-click a single search or filter result and choose **Show in Containing Folder** to leave the query, open its folder and select the item. This also works when the item is already in the current folder.
+Select one search or filter result and press `Ctrl+Alt+O` or right-click it and choose **Show in Containing Folder**. Luciole clears the query and opens the folder with the item selected. This also works when the item is already in the current folder.
 
 ## Go back, forward or up
 

@@ -29,6 +29,7 @@ typing_mode = "search"
 drop_action = "menu"
 browse_archives = true
 switch_to_new_tab = true
+tabs_per_pane = true
 confirm_permanent_deletion = true
 confirm_drive_removal = true
 restore_last_window = false
@@ -76,10 +77,11 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `show_emblems` | `true` | File emblems |
 | `selection_gutters` | `true` | Keep visible gaps between adjacent selected tiles; disable for one connected selection block |
 | `thumbnail_checkerboard` | `true` | Checkerboard behind transparent areas of image and SVG thumbnails |
+| `show_file_tooltips` | `true` | Name, type, size and modified date when hovering files in the views. Applies live |
 | `show_hidden` | `false` | Hidden entries |
 | `show_backups` | `true` | Non-directory backup names ending in `~` |
-| `always_show_tab_bar` | `true` | Keep the tab bar visible with a single tab |
-| `center_tabs` | `false` | Group tabs in the middle of the tab bar instead of at its leading edge |
+| `always_show_tab_bar` | `true` | Keep the tab bar visible in panes with a single tab |
+| `center_tabs` | `false` | Group tabs in the middle of each tab bar |
 | `always_show_status_bar` | `false` | Keep the status bar visible when idle, showing item count and free space |
 | `compact_menus` | `true` | Use shorter context menu rows with caption-size text; disabling adds padding and uses body-size text |
 | `context_menu_icons` | `true` | Show action icons at the start of context menu rows; disabling removes the icon column only |
@@ -110,8 +112,9 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `confirm_drive_removal` | `true` | Ask before Safely Remove, Eject or Unmount from the sidebar or its context menu |
 | `show_permanent_deletion` | `false` | Also show Delete Permanently where Move to Trash is available; unavailable-Trash selections always offer Delete Permanently |
 | `switch_to_new_tab` | `true` | Switch to a folder opened in a new tab; disable to keep browsing the current tab |
-| `restore_last_window` | `false` | Reopen the tabs of the last closed window, once, in a new window or at startup without a location |
-| `single_window` | `false` | Keep one window: launches with a path and FileManager1 show-items requests open tabs in it, launches without a path raise it, New Window opens a tab, and tab-moving entries leave the menus |
+| `tabs_per_pane` | `true` | Give each split pane its own tabs. Set to `false` to [split individual tabs](tabs-and-windows.md#choose-how-tabs-and-split-view-work-together) |
+| `restore_last_window` | `false` | Reopen the last closed window's panes and tabs once, in a new window or at startup without a location |
+| `single_window` | `false` | Keep one window. Running `luciole` alone raises it. Launches with a path, FileManager1 show-items requests, New Window and `--new-window` open tabs. Tab-moving entries leave the menus. |
 | `terminal_command` | `""` | Terminal command with optional arguments, for example `"foot"`; empty uses `$TERMINAL`, then automatic discovery. See [Opening files](opening-files.md) |
 | `sort_by` | `"name"` | `"name"`, `"type"`, `"size"`, `"modified"`, `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"`, `"items"` |
 | `group_by` | `"none"` | `"none"`, `"type"`, `"modified"`; List/Grid headings, with sorting inside each group. Follows optional per-folder saving; Columns and file pickers stay ungrouped |
