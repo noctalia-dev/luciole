@@ -729,8 +729,6 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   struct Request {
     std::weak_ptr<State> state;
     std::shared_ptr<Scan> scan;
-    // Media completions publish against the open location, surviving scan generations; facts completions use scan.
-    std::optional<luciole::Location> location;
   };
 
   DirectorySnapshot snapshot;
@@ -756,8 +754,17 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     std::optional<std::uint64_t> size;
     std::optional<std::uint64_t> modifiedSeconds;
     std::optional<ChangeRevision> contentRevision;
-    std::optional<EntryMedia> facts;
+    std::shared_ptr<const EntryMedia> facts;
 
+    static MediaFact stampOf(const DirectoryEntry& entry) {
+      return {
+          .type = entry.type,
+          .size = entry.size,
+          .modifiedSeconds = entry.modifiedSeconds,
+          .contentRevision = entry.contentRevision,
+          .facts = {}
+      };
+    }
     bool sameStamp(const MediaFact& other) const {
       return type == other.type
           && size == other.size
@@ -773,15 +780,14 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     std::string contentType;
     MediaFact stamp;
     bool eligible = false;
-    std::optional<EntryMedia> facts;
+    std::shared_ptr<const EntryMedia> facts;
   };
   struct PendingMedia {
     MediaFact stamp;
-    std::optional<EntryMedia> facts;
+    std::shared_ptr<const EntryMedia> facts;
     bool eligible = false;
   };
   struct MediaJob {
-    DirectoryEntries entries;
     std::string folder;
     std::vector<MediaRow> rows;
     MediaFactsCheck probe;
@@ -1224,12 +1230,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
               }
               std::unordered_map<std::size_t, DirectoryEntry> fresh;
               for (auto& [index, entry] : job.facts) {
-                // A media publication may have landed since this job was prepared; keep its facts and bit.
-                if (const auto* current = state->snapshot.entries.known(index)) {
-                  entry.media = current->media;
-                  entry.queriedDetails =
-                      static_cast<std::uint8_t>(entry.queriedDetails | (current->queriedDetails & EntryDetails::Media));
-                }
+                state->retainMedia(entry);
                 const auto icon = state->iconOverrides.find(entry.name);
                 if (icon != state->iconOverrides.end() && (entry.symlink || entry.type == FileType::Directory)) {
                   entry.icon = icon->second;
@@ -1256,7 +1257,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             }
           }
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
     g_task_set_task_data(task, job.release(), [](gpointer data) { delete static_cast<Job*>(data); });
     g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable* cancellable) {
@@ -1345,7 +1346,6 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       return;
     }
     auto job = std::make_unique<MediaJob>();
-    job->entries = snapshot.entries;
     const GString folderPath(g_file_get_path(gioFile(*snapshot.location).get()));
     const bool local = folderPath != nullptr;
     job->folder = local ? std::string(folderPath.get()) : std::string();
@@ -1372,21 +1372,10 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       row.id = id;
       row.name = known->name;
       row.contentType = known->contentType ? known->contentType->c_str() : "";
-      row.stamp = MediaFact{
-          .type = known->type,
-          .size = known->size,
-          .modifiedSeconds = known->modifiedSeconds,
-          .contentRevision = known->contentRevision,
-          .facts = {}
-      };
-      const std::string_view type = row.contentType;
-      row.eligible = local
-          && !known->metadataFailed
-          && !known->symlink
-          && known->type == FileType::Regular
-          && (type.starts_with("image/") || type.starts_with("video/") || type.starts_with("audio/"));
+      row.stamp = MediaFact::stampOf(*known);
+      row.eligible = local && hasMedia(*known);
       if (!row.eligible) {
-        row.facts = EntryMedia{};
+        row.facts = std::make_shared<const EntryMedia>();
       } else if (
           const auto cached = mediaByName.find(row.name);
           cached != mediaByName.end() && cached->second.facts && cached->second.sameStamp(row.stamp)
@@ -1412,15 +1401,13 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         [](GObject*, GAsyncResult* result, gpointer data) {
           const std::unique_ptr<Request> request(static_cast<Request*>(data));
           auto& job = *static_cast<MediaJob*>(g_task_get_task_data(G_TASK(result)));
-          // Navigation replaces the location and abandons in-flight probes; rescans keep it and let them publish.
-          if (const auto state = request->state.lock(); state
-              && state->snapshot.location
-              && request->location
-              && *state->snapshot.location == *request->location) {
+          // stopMedia() replaces the cancellable; rescans keep it and let in-flight probes publish.
+          if (const auto state = request->state.lock();
+              state && state->mediaCancellable.get() == g_task_get_cancellable(G_TASK(result))) {
             state->mediaRead(job);
           }
         },
-        new Request{.state = weak_from_this(), .scan = {}, .location = snapshot.location}
+        new Request{.state = weak_from_this(), .scan = {}}
     );
     g_task_set_task_data(task, job.release(), [](gpointer data) { delete static_cast<MediaJob*>(data); });
     g_task_run_in_thread(task, [](GTask* task, gpointer, gpointer data, GCancellable* cancellable) {
@@ -1435,10 +1422,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         }
         if (row.eligible && !row.facts) {
           if (network) {
-            row.facts = EntryMedia{};
+            row.facts = std::make_shared<const EntryMedia>();
           } else {
-            row.facts =
-                job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, cancellable);
+            row.facts = std::make_shared<const EntryMedia>(
+                job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, cancellable)
+            );
           }
         }
       }
@@ -1447,32 +1435,68 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     g_object_unref(task);
   }
 
-  void applyMedia(DirectoryEntry& entry, const std::optional<EntryMedia>& facts) {
-    entry.media = facts && *facts != EntryMedia{} ? facts : std::optional<EntryMedia>{};
+  static bool hasMedia(const DirectoryEntry& entry) {
+    const std::string_view type = entry.contentType.value_or("");
+    return !entry.metadataFailed
+        && !entry.symlink
+        && entry.type == FileType::Regular
+        && (type.starts_with("image/") || type.starts_with("video/") || type.starts_with("audio/"));
+  }
+
+  static void applyMedia(DirectoryEntry& entry, const std::shared_ptr<const EntryMedia>& facts) {
+    entry.media = facts && *facts != EntryMedia{} ? facts : nullptr;
     entry.queriedDetails = static_cast<std::uint8_t>(entry.queriedDetails | EntryDetails::Media);
+  }
+
+  // Answers a freshly read entry that needs no probe, so unchanged files keep their facts across rescans and changed
+  // ones are probed again. Pinned by testMediaFactsLifecycle.
+  void retainMedia(DirectoryEntry& entry) const {
+    if (!mediaFacts) {
+      return;
+    }
+    // A forced catalogue query carries over the bits of the facts it replaces.
+    entry.queriedDetails = static_cast<std::uint8_t>(entry.queriedDetails & ~EntryDetails::Media);
+    if (!hasMedia(entry)) {
+      applyMedia(entry, nullptr);
+    } else if (
+        const auto cached = mediaByName.find(entry.name);
+        cached != mediaByName.end() && cached->second.sameStamp(MediaFact::stampOf(entry))
+    ) {
+      applyMedia(entry, cached->second.facts);
+    }
+  }
+
+  // Abandons every request and probe; the replaced cancellable marks their completions as stale.
+  void stopMedia() {
+    g_cancellable_cancel(mediaCancellable.get());
+    mediaCancellable.reset(g_cancellable_new());
+    if (mediaIdle != 0) {
+      g_source_remove(std::exchange(mediaIdle, 0));
+    }
+    if (mediaPublishTimer != 0) {
+      g_source_remove(std::exchange(mediaPublishTimer, 0));
+    }
+    mediaRequested.clear();
+    mediaPending.clear();
+    mediaPublishInterval = kMediaPublishInterval;
+    mediaPublished = false;
+    mediaRunning = false;
   }
 
   void mediaRead(MediaJob& job) {
     mediaRunning = false;
-    const bool cancelled = g_cancellable_is_cancelled(mediaCancellable.get()) != FALSE;
     // Publication matches by name and stamp; rescans reorder the listing, so completed batches accumulate until a
     // coalesced publish runs.
     for (const auto& row : job.rows) {
-      if (row.facts) {
-        // Retain even a superseded scan's probe: the stamp retires it if the file changed again.
-        if (row.eligible) {
-          auto stamp = row.stamp;
-          stamp.facts = row.facts;
-          mediaByName.insert_or_assign(row.name, stamp);
-        }
-        mediaPending.insert_or_assign(
-            row.name, PendingMedia{.stamp = row.stamp, .facts = row.facts, .eligible = row.eligible}
-        );
-      } else if (!cancelled) {
-        // A batch cancelled between probes drops its remaining rows here; re-request them so pending cells
-        // never wait on a run that silently ended.
-        mediaRequested.emplace(row.index, row.id);
+      // Retain even a superseded scan's probe: the stamp retires it if the file changed again.
+      if (row.eligible) {
+        auto stamp = row.stamp;
+        stamp.facts = row.facts;
+        mediaByName.insert_or_assign(row.name, stamp);
       }
+      mediaPending.insert_or_assign(
+          row.name, PendingMedia{.stamp = row.stamp, .facts = row.facts, .eligible = row.eligible}
+      );
     }
     const bool more = !mediaRequested.empty();
     queueMedia();
@@ -1501,14 +1525,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       if (found == mediaPending.end()) {
         return nullptr;
       }
-      const MediaFact current{
-          .type = entry.type,
-          .size = entry.size,
-          .modifiedSeconds = entry.modifiedSeconds,
-          .contentRevision = entry.contentRevision,
-          .facts = {}
-      };
-      return !found->second.eligible || found->second.stamp.sameStamp(current) ? &found->second : nullptr;
+      return !found->second.eligible || found->second.stamp.sameStamp(MediaFact::stampOf(entry)) ? &found->second
+                                                                                                 : nullptr;
     };
     bool touched = false;
     if (catalogue) {
@@ -1538,11 +1556,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         snapshot.entries = std::move(entries);
       }
     }
+    mediaPending.clear();
     if (touched) {
       identities.rebase(snapshot.entries);
       notify();
     }
-    mediaPending.clear();
   }
 
   void scheduleMediaPublish() {
@@ -1565,7 +1583,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   }
 
   DirectorySnapshot withSearchMedia(DirectorySnapshot search) const {
-    if (!snapshot.location) {
+    // Results arrive already answered; only probed facts are worth copying them for.
+    if (!snapshot.location || mediaByName.empty()) {
       return search;
     }
     const auto folder = *snapshot.location;
@@ -1622,7 +1641,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       requeueFacts();
     }
     // Media requests and probes intentionally survive: a rescan keeps the location, and pending cells must not
-    // wait on a pipeline a churn cycle wiped. open() resets them for a new location.
+    // wait on a pipeline a churn cycle wiped. stop() ends them.
     if (timer != 0) {
       g_source_remove(std::exchange(timer, 0));
     }
@@ -1642,12 +1661,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     stopScan();
     unannouncedIds.clear();
     haveListing = false;
-    if (mediaPublishTimer != 0) {
-      g_source_remove(std::exchange(mediaPublishTimer, 0));
-    }
-    mediaPending.clear();
-    // Navigation and destruction abandon the media pipeline with the location; open() builds a fresh cancellable.
-    g_cancellable_cancel(mediaCancellable.get());
+    stopMedia();
     if (monitorToken) {
       monitorToken->cancel();
     }
@@ -1740,7 +1754,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
           }
           g_clear_error(&error);
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
     if (!scan->folder->isAdmin()) {
       queryFilesystem();
@@ -1766,7 +1780,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
           }
           g_clear_error(&error);
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
   }
 
@@ -2081,7 +2095,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             state->listed(std::move(job.listing));
           }
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
     g_task_set_task_data(
         task,
@@ -2217,7 +2231,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             state->linksFollowed(std::move(job.directoryLinks), std::move(job.icons));
           }
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
     g_task_set_task_data(
         task,
@@ -2378,7 +2392,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             state->iconsRead(job.end, std::move(job.icons));
           }
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
     g_task_set_task_data(
         task,
@@ -2579,7 +2593,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             state->sniffed(job.begin, job.types);
           }
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
     g_task_set_task_data(
         task,
@@ -2624,6 +2638,9 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         continue;
       }
       entry.contentType = InternedText(*type->second);
+      // The guessed type decided whether to probe.
+      entry.media = nullptr;
+      entry.queriedDetails = static_cast<std::uint8_t>(entry.queriedDetails & ~EntryDetails::Media);
       entry.icon = icons.getLocal(entry.name.c_str(), G_FILE_TYPE_REGULAR, type->second->c_str(), *scan->folder);
       changed = true;
     }
@@ -2690,7 +2707,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
           }
           g_clear_error(&error);
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
   }
 
@@ -2753,7 +2770,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
           g_list_free_full(infos, g_object_unref);
           g_clear_error(&error);
         },
-        new Request{.state = weak_from_this(), .scan = scan, .location = {}}
+        new Request{.state = weak_from_this(), .scan = scan}
     );
   }
 
@@ -3007,6 +3024,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
           entry.icon = icon->second;
         }
       }
+      retainMedia(entry);
       if (!sameEntry(prev, entry) || prev.id != entry.id || !sameIcon(prev.icon, entry.icon)) {
         nextEntries[*idx] = std::move(entry);
         changed = true;
@@ -3067,6 +3085,9 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     // Local GIO enumeration needs the same custom icons as the native listing.
     if (scan->local && !scan->network) {
       collectIconCandidates();
+    }
+    for (auto& entry : scan->entries) {
+      retainMedia(entry);
     }
     auto nextEntries =
         scan->catalogue ? DirectoryEntries(std::move(*scan->catalogue)) : DirectoryEntries(std::move(scan->entries));
@@ -4067,19 +4088,6 @@ void luciole::DirectorySession::open(const Location& location) {
   state->namesFingerprintValid = false;
   state->automountActiveUntil = std::chrono::steady_clock::now() + kAutomountIdleWindow;
   state->mediaByName.clear();
-  // A new location restarts the media pipeline; the previous generation's requests and probes mean nothing here.
-  state->mediaCancellable.reset(g_cancellable_new());
-  state->mediaRequested.clear();
-  if (state->mediaPublishTimer != 0) {
-    g_source_remove(std::exchange(state->mediaPublishTimer, 0));
-  }
-  state->mediaPending.clear();
-  state->mediaPublishInterval = kMediaPublishInterval;
-  state->mediaPublished = false;
-  if (state->mediaIdle != 0) {
-    g_source_remove(std::exchange(state->mediaIdle, 0));
-  }
-  state->mediaRunning = false;
   state->snapshot.location = location;
   state->snapshot.entries = {};
   state->entriesAccessInvalidated = false;

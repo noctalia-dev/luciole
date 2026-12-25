@@ -119,7 +119,7 @@ namespace luciole {
     EntryMetadata details{};
     std::optional<ChangeRevision> contentRevision = std::nullopt;
     LocalTags tags{};
-    std::optional<EntryMedia> media = std::nullopt;
+    std::shared_ptr<const EntryMedia> media = nullptr; // Null when unprobed or nothing was learned.
     std::shared_ptr<const EntryExtra> extra = nullptr;
 
     Location location() const { return place.resolve(name); }

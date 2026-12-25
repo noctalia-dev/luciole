@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <print>
 #include <stdexcept>
 #include <unordered_map>
@@ -399,11 +400,11 @@ namespace {
   void testMediaSort() {
     DirectoryModel model;
     auto audio = entry(1, "b-song");
-    audio.media = luciole::EntryMedia{
+    audio.media = std::make_shared<const luciole::EntryMedia>(luciole::EntryMedia{
         .durationMicros = 30'000'000U, .bitsPerSecond = 128'000U, .track = 7U, .album = "Later", .artist = "Zed"
-    };
+    });
     auto video = entry(2, "a-clip");
-    video.media = luciole::EntryMedia{
+    video.media = std::make_shared<const luciole::EntryMedia>(luciole::EntryMedia{
         .width = 640,
         .height = 360,
         .durationMicros = 10'000'000U,
@@ -412,11 +413,15 @@ namespace {
         .aspectRatioPerMille = 1'777U,
         .videoCodec = "h264",
         .pixelFormat = "yuv420p"
-    };
+    });
     auto small = entry(3, "c-icon");
-    small.media = luciole::EntryMedia{.width = 32, .height = 32, .videoCodec = "png"};
+    small.media = std::make_shared<const luciole::EntryMedia>(
+        luciole::EntryMedia{.width = 32, .height = 32, .videoCodec = "png"}
+    );
     auto photo = entry(5, "e-photo");
-    photo.media = luciole::EntryMedia{.width = 32, .height = 32, .orientation = 6U, .photoDateSeconds = 1'700'000'000U};
+    photo.media = std::make_shared<const luciole::EntryMedia>(
+        luciole::EntryMedia{.width = 32, .height = 32, .orientation = 6U, .photoDateSeconds = 1'700'000'000U}
+    );
     auto unknown = entry(4, "d-note");
     auto data = snapshot({unknown, photo, small, video, audio});
     model.applySnapshot(data);
@@ -463,19 +468,19 @@ namespace {
     value.metadataPending = false;
     TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Dimensions) == "Reading…");
     value.queriedDetails = luciole::EntryDetails::Media;
-    value.media = luciole::EntryMedia{
+    value.media = std::make_shared<const luciole::EntryMedia>(luciole::EntryMedia{
         .width = 1920U,
         .height = 1080U,
         .durationMicros = 5'000'000U,
         .bitsPerSecond = 128'000U,
         .orientation = 6U,
         .album = "Record"
-    };
+    });
     TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Dimensions) == "1920 × 1080");
     TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Orientation) == "90° clockwise");
     TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::BitRate) == "128 kb/s");
     TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Album) == "Record");
-    value.media->orientation = 1U;
+    value.media = std::make_shared<const luciole::EntryMedia>(luciole::EntryMedia{.orientation = 1U});
     TEST_CHECK(luciole::entryColumnText(value, luciole::DetailsColumn::Orientation).empty());
   }
 
