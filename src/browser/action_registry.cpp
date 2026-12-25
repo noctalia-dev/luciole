@@ -1227,12 +1227,6 @@ luciole::SortField luciole::sortActionField(const luciole::BrowserAction action)
   }
 }
 bool luciole::chooserAction(BrowserAction action) {
-  // The sort block is one contiguous enum run; every sort action, media fields included, stays available in the
-  // chooser.
-  const auto ordinal = std::to_underlying(action);
-  if (ordinal >= std::to_underlying(A::SortName) && ordinal <= std::to_underlying(A::SortPixelFormat)) {
-    return true;
-  }
   switch (action) {
   case A::Back:
   case A::Forward:
@@ -1250,6 +1244,35 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::ShowSidebar:
   case A::ShowPreview:
   case A::QuickPreview:
+  case A::SortName:
+  case A::SortType:
+  case A::SortSize:
+  case A::SortModified:
+  case A::SortAccessed:
+  case A::SortCreated:
+  case A::SortOwner:
+  case A::SortGroup:
+  case A::SortPermissions:
+  case A::SortLocation:
+  case A::SortItems:
+  case A::SortDimensions:
+  case A::SortDuration:
+  case A::SortBitRate:
+  case A::SortAudioCodec:
+  case A::SortVideoCodec:
+  case A::SortDatePhotographed:
+  case A::SortWidth:
+  case A::SortHeight:
+  case A::SortOrientation:
+  case A::SortAlbum:
+  case A::SortArtist:
+  case A::SortGenre:
+  case A::SortReleaseYear:
+  case A::SortTrack:
+  case A::SortAspectRatio:
+  case A::SortColorSpace:
+  case A::SortFrameRate:
+  case A::SortPixelFormat:
   case A::Ascending:
   case A::Descending:
   case A::FoldersFirst:
@@ -1321,9 +1344,8 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::ClosePane:
   case A::DiskUsage:
     return false;
-  default:
-    return false;
   }
+  return false;
 }
 
 bool luciole::recentAction(BrowserAction action) {
