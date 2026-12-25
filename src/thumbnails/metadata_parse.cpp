@@ -47,28 +47,23 @@ namespace {
     const auto found = object.find(key);
     return found == object.end() ? nullptr : &*found;
   }
-  std::optional<std::uint64_t> probeNumber(const Json& value, std::uint64_t maximum) {
-    if (value.is_number_unsigned()) {
-      const auto parsed = value.get<std::uint64_t>();
-      return parsed <= maximum ? std::optional(parsed) : std::nullopt;
-    }
-    if (value.is_number_integer() && value.get<int>() > 0) {
-      const auto parsed = static_cast<std::uint64_t>(value.get<int>());
-      return parsed <= maximum ? std::optional(parsed) : std::nullopt;
-    }
-    if (!value.is_string()) {
-      return {};
-    }
-    const auto& raw = value.get_ref<const std::string&>();
+  std::optional<std::uint64_t> unsignedText(std::string_view raw, std::uint64_t maximum) {
     if (raw.size() > 20) {
       return {};
     }
     std::uint64_t parsed = 0;
     const auto [end, error] = std::from_chars(raw.data(), raw.data() + raw.size(), parsed);
-    if (error != std::errc{} || parsed > maximum) {
+    if (error != std::errc{} || end != raw.data() + raw.size() || parsed > maximum) {
       return {};
     }
     return parsed;
+  }
+  std::optional<std::uint64_t> probeNumber(const Json& value, std::uint64_t maximum) {
+    if (value.is_number_unsigned()) {
+      const auto parsed = value.get<std::uint64_t>();
+      return parsed <= maximum ? std::optional(parsed) : std::nullopt;
+    }
+    return value.is_string() ? unsignedText(value.get_ref<const std::string&>(), maximum) : std::nullopt;
   }
   std::optional<double> probeSeconds(const Json& value) {
     if (value.is_number()) {
@@ -84,7 +79,11 @@ namespace {
     }
     double seconds = 0;
     const auto [end, error] = std::from_chars(raw.data(), raw.data() + raw.size(), seconds);
-    if (error != std::errc{} || !std::isfinite(seconds) || seconds <= 0 || seconds >= 10'000'000.0) {
+    if (error != std::errc{}
+        || end != raw.data() + raw.size()
+        || !std::isfinite(seconds)
+        || seconds <= 0
+        || seconds >= 10'000'000.0) {
       return {};
     }
     return seconds;
@@ -100,16 +99,15 @@ namespace {
     }
     const auto separator = text.find_first_of("/:");
     std::uint64_t numerator = 0, denominator = 1;
-    const auto [numberEnd, numberError] = std::from_chars(
-        text.data(), text.data() + (separator == std::string_view::npos ? text.size() : separator), numerator
-    );
-    if (numberError != std::errc{}) {
+    const auto* limit = text.data() + std::min(separator, text.size());
+    const auto [numberEnd, numberError] = std::from_chars(text.data(), limit, numerator);
+    if (numberError != std::errc{} || numberEnd != limit || numerator == 0) {
       return {};
     }
     if (separator != std::string_view::npos) {
       const auto [denominatorEnd, denominatorError] =
           std::from_chars(text.data() + separator + 1, text.data() + text.size(), denominator);
-      if (denominatorError != std::errc{} || denominator == 0) {
+      if (denominatorError != std::errc{} || denominatorEnd != text.data() + text.size() || denominator == 0) {
         return {};
       }
     }
@@ -189,9 +187,16 @@ luciole::MediaProbe luciole::parseMediaProbe(std::string_view data) {
           probe.facts.genre = tagText(value);
         } else if (key == "track") {
           if (value.is_string()) {
-            probe.trackText = literal(value.get_ref<const std::string&>());
+            const std::string_view raw = value.get_ref<const std::string&>();
+            probe.trackText = literal(raw);
+            // Track tags may include the total, as in "3/12".
+            const auto slash = raw.find('/');
+            if (slash == std::string_view::npos || unsignedText(raw.substr(slash + 1), 100'000U)) {
+              probe.facts.track = unsignedText(raw.substr(0, slash), 100'000U);
+            }
+          } else {
+            probe.facts.track = probeNumber(value, 100'000U);
           }
-          probe.facts.track = probeNumber(value, 100'000U);
         } else if (key == "date" && value.is_string()) {
           const auto& raw = value.get_ref<const std::string&>();
           probe.date = literal(raw);

@@ -467,10 +467,22 @@ namespace {
         R"("avg_frame_rate": "112680000/1879957"}, {"codec_type": "audio", "codec_name": "aac"}]})"
     );
     TEST_CHECK(vfr.frameRateMilli == 59'938U);
-    // Over a million per second, or unrepresentable, answers nothing.
+    const auto rate = [](const std::string& fraction) {
+      return luciole::parseMediaFacts(R"({"streams":[{"codec_type":"video","avg_frame_rate":")" + fraction + R"("}]})")
+          .frameRateMilli;
+    };
+    TEST_CHECK(rate("1000000/1") == 1'000'000'000U);
+    TEST_CHECK(!rate("1000001/1"));
+    TEST_CHECK(!rate("18446744073709552/100000"));
+    TEST_CHECK(!rate("25/1x"));
+    const auto malformed = luciole::parseMediaFacts(
+        R"({"format":{"duration":"12x","bit_rate":-4294967295,"tags":{"track":"3x","artist":" "}},)"
+        R"("streams":[{"codec_type":"video","codec_name":"h264","display_aspect_ratio":"0:1","avg_frame_rate":"24x/1"}]})"
+    );
+    TEST_CHECK(malformed.videoCodec == luciole::InternedText("h264"));
+    TEST_CHECK(!malformed.durationMicros && !malformed.bitsPerSecond && !malformed.track);
     TEST_CHECK(
-        !luciole::parseMediaFacts(R"({...1126800000/1...})").frameRateMilli
-        && !luciole::parseMediaFacts(R"({...18446744073709551615/1000000...})").frameRateMilli
+        !malformed.artist && !malformed.frameRateMilli && !malformed.aspectRatioPerMille && !malformed.aspectRatio
     );
     // A later 0/0 timecode stream must not erase the first stream's rate.
     const auto timed = luciole::parseMediaFacts(
