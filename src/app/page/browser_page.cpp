@@ -706,10 +706,11 @@ void BrowserPage::focusChanged(InputArea* focused) {
   syncSearchOrder();
 }
 
-void BrowserPage::syncSearchOrder() {
+void BrowserPage::syncSearchOrder(bool pointerInput) {
   // A recursive search occupies the last column even if an ancestor has keyboard focus.
   auto& controller = locationBrowser();
-  if (!controller.searchRecursive() || controller.searchQuery().empty()) {
+  if (!controller.searchRecursive() || controller.searchQuery().empty() || controller.model().rows().empty()) {
+    m_searchPointerContext = 0;
     return;
   }
   const auto* view = m_miller.enabled() ? m_millerView->view(m_miller.columns().size() - 1) : m_regularList;
@@ -719,7 +720,17 @@ void BrowserPage::syncSearchOrder() {
   while (hovered && hovered != view) {
     hovered = hovered->parent();
   }
-  controller.model().setSearchOrderHeld(hovered || (view && view == m_list && showsFileCursor()) || dragging());
+  // Layout can put a new query's results under a stationary pointer.
+  if (!hovered) {
+    m_searchPointerContext = 0;
+  } else if (pointerInput && view->itemAtScene(m_pointerX, m_pointerY)) {
+    m_searchPointerContext = controller.contextSerial();
+  }
+  controller.setSearchOrderHeld(
+      m_searchPointerContext == controller.contextSerial()
+      || (view && view == m_list && showsFileCursor())
+      || dragging()
+  );
 }
 
 bool BrowserPage::completeLocationOnTab(std::uint32_t modifiers) { return m_locationBar.completeOnTab(modifiers); }
@@ -1378,11 +1389,17 @@ void BrowserPage::dispatchPointer(InputDispatcher& input, const PointerEvent& ev
     break;
   case PointerEvent::Type::Motion:
     input.pointerMotion(x, y, event.serial);
+    if (page) {
+      syncSearchOrder(true);
+    }
     if (page && m_dragDrop.dragging()) {
       m_dragDrop.updateDrag();
     }
     break;
   case PointerEvent::Type::Button:
+    if (page && event.pressed) {
+      syncSearchOrder(true);
+    }
     input.pointerButton(x, y, event.button, event.pressed, event.serial, event.time, event.touch);
     break;
   case PointerEvent::Type::Axis:

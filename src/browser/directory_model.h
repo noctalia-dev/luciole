@@ -66,8 +66,8 @@ namespace luciole {
     bool metadataPending(std::span<const EntryId> ids, std::uint8_t details = 0) const;
     void requestDetails(EntryId id, std::uint8_t details) const;
     void setSort(SortOptions options);
-    // Keep existing search rows in place as matches arrive. Reapply the sort when interaction ends.
-    void setSearchOrderHeld(bool held);
+    // Keep existing search rows in place as matches arrive. Returns true if releasing the hold re-sorted them.
+    bool setSearchOrderHeld(bool held);
     void setGroupingEnabled(bool enabled);
     void refreshGroupingDate();
     Grouping grouping() const { return m_groupingEnabled && !m_preserveRootOrder ? m_sort.grouping : Grouping::None; }

@@ -187,12 +187,14 @@ void luciole::DirectoryModel::setSort(SortOptions options) {
   notify();
 }
 
-void luciole::DirectoryModel::setSearchOrderHeld(bool held) {
+bool luciole::DirectoryModel::setSearchOrderHeld(bool held) {
   m_searchOrderHeld = held && !m_snapshot.searchDepthStarts.empty();
-  if (!m_searchOrderHeld && m_searchSortPending) {
-    rebuildProjection();
-    notify();
+  if (m_searchOrderHeld || !m_searchSortPending) {
+    return false;
   }
+  rebuildProjection();
+  notify();
+  return true;
 }
 
 void luciole::DirectoryModel::setFilter(FilterOptions options) {

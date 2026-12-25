@@ -459,6 +459,52 @@ namespace {
     );
   }
 
+  void testSearchOrderRestoration() {
+    Fixture fixture;
+    std::ofstream(fixture.path / "project.txt") << "near";
+    fs::create_directory(fixture.path / "child/project-folder");
+    Pump pump;
+    BrowserController browser({.field = luciole::SortField::Size, .grouping = luciole::Grouping::Type}, false);
+    const auto root = Location::fromPath(fixture.path.native());
+    browser.open(root);
+    pump.ready(browser);
+    browser.setSearchQuery("project");
+    pump.ready(browser);
+    auto& model = browser.model();
+    TEST_CHECK(model.select(id(browser, "project.txt")));
+    browser.setCaptureViewport([&] {
+      return luciole::BrowseViewport{.withinRow = -12, .first = id(browser, "project-folder")};
+    });
+    browser.open(root.child("other"));
+    pump.ready(browser);
+    browser.setCaptureViewport({});
+    TEST_CHECK(browser.back());
+    pump.until([&] { return !model.rows().empty(); });
+    TEST_CHECK(model.snapshot().status == DirectoryStatus::Loading && model.rows().size() == 1);
+
+    // Queue a size re-sort during the first batch without depending on the search publication timer.
+    browser.setSearchOrderHeld(true);
+    browser.setFolderSizeEnabled(true);
+    int updates = 0;
+    browser.setChangedCallback([&] { ++updates; });
+    browser.setSearchOrderHeld(false);
+    TEST_CHECK(updates == 1);
+    browser.setSearchOrderHeld(true);
+    TEST_CHECK(updates == 1);
+    browser.setChangedCallback({});
+    pump.ready(browser);
+    const auto file = id(browser, "project.txt");
+    const auto folder = id(browser, "project-folder");
+    TEST_CHECK(model.selectedIds() == std::vector{file});
+    TEST_CHECK(model.rows() == (std::vector{file, folder}));
+
+    // The last batch can land before the view consumes the restored scroll position.
+    browser.setSearchOrderHeld(false);
+    TEST_CHECK(model.rows() == (std::vector{folder, file}));
+    const auto restored = browser.takeRestoredViewport();
+    TEST_CHECK(restored && restored->first == folder && restored->withinRow == -12);
+  }
+
   void testRecursiveSearch() {
     Fixture fixture;
     Fixture outside;
@@ -1370,6 +1416,7 @@ int main() {
     testTypedFilePaths();
     testArchiveLaunch();
     testSearchProximity();
+    testSearchOrderRestoration();
     testRecursiveSearch();
     testBackupPolicyAndSearch();
     testSearchLifetimeAndPartialFailure();

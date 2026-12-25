@@ -33,7 +33,7 @@ Hidden-file and backup-file visibility still apply. Search covers names only; th
 
 Recursive search shows matches in the current folder first, then matches one folder deeper, and so on. Your sort order applies at each depth. If you group results, this order applies within each group.
 
-While the pointer is over the results or you navigate them with the keyboard, new matches appear at the end so you can keep your place. The results return to their sorted order when you leave them or choose a new sort order.
+If the pointer is already over the files when you start a search, results keep sorting as they arrive. Once you move the pointer onto a result, click it or navigate the results with the keyboard, new matches appear at the end so you can keep your place. This can temporarily split a group. Luciole sorts and groups all matches again when you leave the results or choose a new sort order.
 
 Select one search or filter result and press `Ctrl+Alt+O` or right-click it and choose **Show in Containing Folder**. Luciole clears the query and opens the folder with the item selected. This also works when the item is already in the current folder.
 
