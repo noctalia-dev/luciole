@@ -78,8 +78,8 @@ namespace {
         hash ^= static_cast<std::uint64_t>(std::tolower(static_cast<unsigned char>(ch)));
         hash *= 1099511628211ULL;
       }
-      if constexpr (sizeof(std::size_t) == 4) {
-        hash = (hash >> 32) ^ (hash & 0xFFFFFFFF);
+      if constexpr (sizeof(std::size_t) < sizeof(hash)) {
+        hash ^= hash >> 32;
       }
       return static_cast<std::size_t>(hash);
     }
