@@ -1411,13 +1411,17 @@ namespace {
     TEST_CHECK((projected.entries.known(projectedDeep)->queriedDetails & luciole::EntryDetails::Media) != 0);
   }
 
-  // Rescans, Stop and in-place edits each keep, restart or retire probed facts.
+  // Refresh retries empty probes but retains successful facts until the file changes.
   void testMediaFactsLifecycle(Pump& pump, std::string_view part) {
     Fixture fixture;
     fixture.write("song.mp3", "audio");
     std::atomic<int> probes = 0;
-    DirectorySession session(0, {}, {}, [&probes](const std::string&, const std::string&, const luciole::CancelToken&) {
-      return luciole::EntryMedia{.track = static_cast<std::uint64_t>(++probes)};
+    DirectorySession session(0, {}, {}, [&, part](const std::string&, const std::string&, const luciole::CancelToken&) {
+      const auto attempt = ++probes;
+      if (part == "retry" && attempt == 1) {
+        return luciole::EntryMedia{};
+      }
+      return luciole::EntryMedia{.track = static_cast<std::uint64_t>(attempt)};
     });
     const auto song = [&session] -> const luciole::DirectoryEntry* {
       const auto& entries = session.snapshot().entries;
@@ -1437,6 +1441,18 @@ namespace {
     };
     session.open(fixture.location());
     ready(pump, session);
+    if (part == "retry") {
+      pump.until([&] {
+        const auto* entry = song();
+        return entry && (entry->queriedDetails & luciole::EntryDetails::Media) != 0;
+      });
+      TEST_CHECK(!song()->media && probes.load() == 1);
+      session.refresh();
+      ready(pump, session);
+      resolved(2);
+      TEST_CHECK(probes.load() == 2);
+      return;
+    }
     resolved(1);
     if (part == "rescan") {
       // A changed listing publishes unchanged files with their facts, so a media sort never collapses.
@@ -2375,7 +2391,7 @@ int main() {
     testBrowseCatalogue(pump);
     testCatalogueContinuity();
     testMediaFacts(pump);
-    for (const auto* part : {"rescan", "stop", "edit"}) {
+    for (const auto* part : {"rescan", "retry", "stop", "edit"}) {
       testMediaFactsLifecycle(pump, part);
     }
     testMediaFactsUnderChurn(pump);

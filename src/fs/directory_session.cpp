@@ -1370,12 +1370,12 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       row.contentType = known->contentType ? known->contentType->c_str() : "";
       row.stamp = MediaFact::stampOf(*known);
       row.eligible = local && hasMedia(*known);
-      if (!row.eligible) {
-        row.facts = std::make_shared<const EntryMedia>();
-      } else if (
-          const auto cached = mediaByName.find(row.name);
-          cached != mediaByName.end() && cached->second.facts && cached->second.sameStamp(row.stamp)
-      ) {
+      if (const auto pending = mediaPending.find(row.name);
+          pending != mediaPending.end() && pending->second.stamp.sameStamp(row.stamp)) {
+        continue;
+      }
+      if (const auto cached = mediaByName.find(row.name);
+          row.eligible && cached != mediaByName.end() && cached->second.sameStamp(row.stamp)) {
         row.facts = cached->second.facts;
       }
       job->rows.push_back(std::move(row));
@@ -1415,13 +1415,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
         if (g_cancellable_is_cancelled(cancellable) != FALSE) {
           break;
         }
-        if (row.eligible && !row.facts) {
-          if (network) {
-            row.facts = std::make_shared<const EntryMedia>();
-          } else {
-            row.facts = std::make_shared<const EntryMedia>(
-                job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, job.cancel)
-            );
+        if (!network && row.eligible && !row.facts) {
+          auto facts =
+              job.probe(std::string(job.folder).append(separator).append(row.name), row.contentType, job.cancel);
+          if (facts != EntryMedia{}) {
+            row.facts = std::make_shared<const EntryMedia>(std::move(facts));
           }
         }
       }
@@ -1439,7 +1437,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   }
 
   static void applyMedia(DirectoryEntry& entry, const std::shared_ptr<const EntryMedia>& facts) {
-    entry.media = facts && *facts != EntryMedia{} ? facts : nullptr;
+    entry.media = facts;
     entry.queriedDetails = static_cast<std::uint8_t>(entry.queriedDetails | EntryDetails::Media);
   }
 
@@ -1483,8 +1481,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     // Publication matches by name and stamp; rescans reorder the listing, so completed batches accumulate until a
     // coalesced publish runs.
     for (const auto& row : job.rows) {
-      // Retain even a superseded scan's probe: the stamp retires it if the file changed again.
-      if (row.eligible) {
+      // Empty answers finish this listing but must retry after refresh (testMediaFactsLifecycle).
+      if (row.facts) {
         auto stamp = row.stamp;
         stamp.facts = row.facts;
         mediaByName.insert_or_assign(row.name, stamp);
