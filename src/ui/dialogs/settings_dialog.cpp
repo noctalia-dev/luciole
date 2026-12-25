@@ -40,19 +40,13 @@ namespace {
     );
   }
   std::vector<std::pair<std::string, luciole::SortField>> sortFields() {
-    return {
-        {i18n::tr("common.name"), luciole::SortField::Name},
-        {i18n::tr("common.type"), luciole::SortField::Type},
-        {i18n::tr("common.size"), luciole::SortField::Size},
-        {i18n::tr("common.modified"), luciole::SortField::Modified},
-        {i18n::tr("common.accessed"), luciole::SortField::Accessed},
-        {i18n::tr("common.created"), luciole::SortField::Created},
-        {i18n::tr("common.owner"), luciole::SortField::Owner},
-        {i18n::tr("common.group"), luciole::SortField::Group},
-        {i18n::tr("common.permissions"), luciole::SortField::Permissions},
-        {i18n::tr("common.location"), luciole::SortField::Location},
-        {i18n::tr("common.items"), luciole::SortField::Items}
-    };
+    std::vector<std::pair<std::string, luciole::SortField>> choices;
+    choices.reserve(1 + luciole::kDetailsColumnCount);
+    choices.emplace_back(i18n::tr("common.name"), luciole::SortField::Name);
+    for (const auto column : luciole::kDefaultDetailsColumnOrder) {
+      choices.emplace_back(i18n::tr(luciole::detailsColumnLabelKey(column)), luciole::detailsColumnSort(column));
+    }
+    return choices;
   }
   // Like Noctalia's settings rows: every row is at least one control tall, so toggle, slider, dropdown and stepper
   // rows share one height whatever their control measures; descriptions grow a row past it.

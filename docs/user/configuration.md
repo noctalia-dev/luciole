@@ -116,7 +116,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `restore_last_window` | `false` | Reopen the last closed window's panes and tabs once, in a new window or at startup without a location |
 | `single_window` | `false` | Keep one window. Running `luciole` alone raises it. Launches with a path, FileManager1 show-items requests, New Window and `--new-window` open tabs. Tab-moving entries leave the menus. |
 | `terminal_command` | `""` | Terminal command with optional arguments, for example `"foot"`; empty uses `$TERMINAL`, then automatic discovery. See [Opening files](opening-files.md) |
-| `sort_by` | `"name"` | `"name"`, `"type"`, `"size"`, `"modified"`, `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"`, `"items"` |
+| `sort_by` | `"name"` | `"name"` or any [list column](#list-columns) name from `column_order`, including media columns |
 | `group_by` | `"none"` | `"none"`, `"type"`, `"modified"`; List/Grid headings, with sorting inside each group. Follows optional per-folder saving; Columns and file pickers stay ungrouped |
 | `sort_descending` | `false` | Reverse sort direction |
 | `directories_first` | `true` | Group folders, and links to local folders, before files |
