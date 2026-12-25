@@ -475,8 +475,6 @@ void SettingsDialog::addListColumnsPage() {
   addBool(P::ShowPermissionsColumn, i18n::tr("common.permissions"));
   addBool(P::ShowLocationColumn, i18n::tr("common.location"));
   addBool(P::ShowItemsColumn, i18n::tr("common.items"));
-  card(i18n::tr("settings.card.column-widths"));
-  addNumber(P::NameColumnWidth, i18n::tr("settings.column-widths.name"), widths(160, 16384, true));
   addBool(P::ShowDimensionsColumn, i18n::tr("common.dimensions"));
   addBool(P::ShowDurationColumn, i18n::tr("common.duration"));
   addBool(P::ShowBitRateColumn, i18n::tr("common.bit-rate"));
