@@ -692,6 +692,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     std::shared_ptr<const std::vector<std::pair<std::size_t, std::string>>> links =
         std::make_shared<const std::vector<std::pair<std::size_t, std::string>>>();
     std::unordered_set<std::size_t> directoryLinks;
+    // The newest link pass; older ones may still wait or run, and their results are dropped.
+    std::uint64_t linkPass = 0;
     // A local listing's folders by name, for the icon pass. Links get their icons from the link pass, which already
     // follows them, so a link to a hung mount blocks one worker rather than both.
     std::shared_ptr<const std::vector<std::string>> iconCandidates = std::make_shared<const std::vector<std::string>>();
@@ -1813,9 +1815,12 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
 
   // Follows the published links on a shared link worker; see kLinkWorkers.
   void resolveLinks() {
-    LinkWorkers::shared().run([weak = weak_from_this(), listed = scan] {
+    LinkWorkers::shared().run([weak = weak_from_this(), listed = scan, pass = ++scan->linkPass] {
       const auto state = weak.lock();
-      if (!state || state->scan != listed || g_cancellable_is_cancelled(listed->cancellable.get()) != FALSE) {
+      if (!state
+          || state->scan != listed
+          || listed->linkPass != pass
+          || g_cancellable_is_cancelled(listed->cancellable.get()) != FALSE) {
         return false;
       }
       state->followLinks();
@@ -1830,6 +1835,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
       LinkTargetCheck linksToDirectory;
       std::unordered_set<std::size_t> directoryLinks;
       std::vector<std::pair<std::string, FileIconSource>> icons;
+      std::uint64_t pass = 0;
       bool complete = false;
     };
     auto* task = g_task_new(
@@ -1838,7 +1844,8 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
           const std::unique_ptr<Request> request(static_cast<Request*>(data));
           LinkWorkers::shared().finished();
           auto& job = *static_cast<Job*>(g_task_get_task_data(G_TASK(result)));
-          if (const auto state = request->state.lock(); state && state->scan == request->scan && job.complete) {
+          if (const auto state = request->state.lock();
+              state && state->scan == request->scan && job.pass == request->scan->linkPass && job.complete) {
             state->linksFollowed(std::move(job.directoryLinks), std::move(job.icons));
           }
         },
@@ -1852,6 +1859,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             .linksToDirectory = linksToDirectory,
             .directoryLinks = {},
             .icons = {},
+            .pass = scan->linkPass,
             .complete = false
         },
         [](gpointer data) { delete static_cast<Job*>(data); }

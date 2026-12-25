@@ -1303,6 +1303,38 @@ namespace {
     TEST_CHECK(*entry(session, "folder-link").icon == *entry(session, "file").icon);
   }
 
+  // A link pass that answers after a newer one started must not restore the target kinds it read earlier.
+  void testLateLinkPassIsDropped(Pump& pump) {
+    Fixture fixture;
+    // The target lies outside the listed folder, so its creation triggers no rescan.
+    Fixture external;
+    const auto target = external.path / "folder";
+    fs::create_directory_symlink(target, fixture.path / "folder-link");
+    struct Gate {
+      std::atomic<int> started = 0;
+      std::atomic<bool> open = false;
+    };
+    const auto gate = std::make_shared<Gate>();
+    DirectorySession session(0, {}, [gate](const std::string& path) {
+      const bool directory = luciole::linksToDirectory(path);
+      if (++gate->started == 1) {
+        gate->open.wait(false);
+      }
+      return directory;
+    });
+    session.open(fixture.location());
+    ready(pump, session);
+    pump.until([&] { return gate->started == 1; });
+    fs::create_directory(target);
+    session.recheckLinks();
+    pump.until([&] { return linksToDirectory(session, "folder-link"); });
+    gate->open = true;
+    gate->open.notify_all();
+    const auto settled = std::chrono::steady_clock::now() + 80ms;
+    pump.until([&] { return std::chrono::steady_clock::now() >= settled; });
+    TEST_CHECK(linksToDirectory(session, "folder-link"));
+  }
+
   void testNetworkFilesystem() {
     const Fixture fixture;
     TEST_CHECK(!luciole::networkFilesystem(fixture.path.native()));
@@ -1999,6 +2031,7 @@ int main() {
     testUnstampedLargeDirectoryDeletion(pump);
     testProviderStaticStampReconciliation(pump);
     testSlowLinkTarget(pump);
+    testLateLinkPassIsDropped(pump);
     testDeferredSniffing(pump);
     testBrowseCatalogue(pump);
     testCatalogueContinuity();
